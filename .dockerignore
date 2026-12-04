@@ -1,10 +1,12 @@
-node_modules
-dist
+# 工作区之后 node_modules / dist / test 都在子目录里，
+# 所以用 ** 前缀，否则根级规则匹配不到 packages/core/node_modules
+**/node_modules
+**/dist
+**/test
 data
 .git
 .github
 .vscode
-test
 docs
 probe-out
 probe-raw
