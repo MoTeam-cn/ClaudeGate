@@ -219,7 +219,7 @@ export default {
     "namePlaceholder": "例如 Claude Code",
     "fingerprintMode": "指纹模式",
     "modeClaudeCode": "Claude Code（网关补全指纹头）",
-    "formHint": "限额填 0 表示不限；指纹模式决定转发时伪装成什么客户端。",
+    "formHint": "限额填 0 表示不限；允许模型 / 协议留空表示都不限制。指纹模式决定转发时伪装成什么客户端。",
     "modePassthrough": "透传（原样转发客户端头）",
     "rateLimit": "限流（每分钟）",
     "dailyRequests": "每日请求",

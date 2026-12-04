@@ -109,26 +109,24 @@ function openAdd(): void {
 }
 
 /**
- * 从粘贴的内容里取 code / state。
+ * 从粘贴的内容里取 code / state —— 纯正则抠参数，不解析 URL。
  *
- * 用户粘的通常是整条回调地址（https://…/callback?code=xxx&state=yyy），
- * 也可能是只带查询串的片段，或者干脆只贴了 code。三种都认。
+ * 用户粘的可能是整条回调地址、只带查询串的片段，也可能就是 code 本身。
+ * 正则对这三种一视同仁：有 code= 就取它后面的值，没有就把整段当 code。
+ * 不用 new URL() 是因为它要求输入是合法绝对地址，用户少粘一个 http:// 就白屏。
  */
 function extractOAuth(input: string): { code: string; state: string } {
   const s = input.trim();
   if (!s) return { code: "", state: "" };
-  const fromQuery = (q: string) => {
-    const p = new URLSearchParams(q.replace(/^\?/, ""));
-    return { code: p.get("code") ?? "", state: p.get("state") ?? "" };
+  const grab = (name: string): string => {
+    /* 允许整段就以 code= 开头（用户可能只粘了查询串） */
+    const m = new RegExp("(?:^|[?&#])" + name + "=([^&#\\s]+)").exec(s);
+    return m ? decodeURIComponent(m[1]) : "";
   };
-  try {
-    const u = new URL(s);
-    return { code: u.searchParams.get("code") ?? "", state: u.searchParams.get("state") ?? "" };
-  } catch {
-    if (s.includes("?")) return fromQuery(s.slice(s.indexOf("?")));
-    if (s.includes("code=")) return fromQuery(s);
-    return { code: s, state: "" };
-  }
+  const code = grab("code");
+  const state = grab("state");
+  /* 没有 code= 参数，说明用户直接贴的就是 code 本身 */
+  return { code: code || s, state };
 }
 
 /* 粘进来的东西解析出了什么，用来在界面上给个即时反馈 */

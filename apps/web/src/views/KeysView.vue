@@ -24,6 +24,8 @@ interface KeyRecord {
   rateLimitPerMin: number;
   dailyRequestLimit: number;
   dailyTokenLimit: number;
+  allowedModels: string[];
+  allowedProtocols: string[];
   usageToday: { requests: number; tokens: number };
 }
 
@@ -34,8 +36,8 @@ interface KeyForm {
   rateLimitPerMin: number;
   dailyRequestLimit: number;
   dailyTokenLimit: number;
-  allowedModels: string;
-  allowedProtocols: string;
+  allowedModels: string[];
+  allowedProtocols: string[];
 }
 
 /**
@@ -54,6 +56,11 @@ const rows = computed(() => data.value ?? []);
 const secret = ref({ show: false, value: "" });
 
 /* ---------- 新建 / 编辑 ---------- */
+interface CatalogModel { id: string; label: string; family: string; hidden: boolean }
+interface Catalog { models?: CatalogModel[] }
+/* 允许模型的下拉要说人话，所以顺手把目录拉一次；拉不到就退回空列表，不影响存别的字段 */
+const catalog = ref<Catalog | null>(null);
+
 const showEdit = ref(false);
 const editing = ref<KeyRecord | null>(null);
 const form = ref<KeyForm>(blankForm());
@@ -62,7 +69,7 @@ function blankForm(): KeyForm {
   return {
     name: "", fingerprintMode: "claude_code", quotaEnabled: false,
     rateLimitPerMin: 0, dailyRequestLimit: 0, dailyTokenLimit: 0,
-    allowedModels: "", allowedProtocols: ""
+    allowedModels: [], allowedProtocols: []
   };
 }
 
@@ -81,11 +88,24 @@ function openEdit(k: KeyRecord): void {
     rateLimitPerMin: k.rateLimitPerMin,
     dailyRequestLimit: k.dailyRequestLimit,
     dailyTokenLimit: k.dailyTokenLimit,
-    allowedModels: "",
-    allowedProtocols: ""
+    allowedModels: [...(k.allowedModels ?? [])],
+    allowedProtocols: [...(k.allowedProtocols ?? [])]
   };
   showEdit.value = true;
 }
+
+/* 协议：core 里 Protocol 只有 anthropic / openai 对用户可用，admin 是面板自己、other 兜底 */
+const protocolOptions = computed(() => [
+  { label: "Anthropic（/v1/messages）", value: "anthropic" },
+  { label: "OpenAI（/v1/chat/completions）", value: "openai" }
+]);
+
+/* 模型清单来自 catalog，隐藏的模型不给选 */
+const modelOptions = computed(() =>
+  (catalog.value?.models ?? [])
+    .filter((m) => !m.hidden)
+    .map((m) => ({ label: m.label + "（" + m.id + "）", value: m.id }))
+);
 
 const modeOptions = computed(() => [
   { label: t("keys.modeClaudeCode"), value: "claude_code" },
@@ -221,7 +241,19 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
 
 const saveKey = computed(() => (editing.value ? "save:" + editing.value.id : "create"));
 
-onMounted(() => void load());
+async function loadCatalog(): Promise<void> {
+  try {
+    catalog.value = await get<Catalog>("/models");
+  } catch {
+    /* 目录拉不到不该挡住新建 Key —— 下拉空着就行 */
+    catalog.value = null;
+  }
+}
+
+onMounted(() => {
+  void load();
+  void loadCatalog();
+});
 </script>
 
 <template>
@@ -284,10 +316,24 @@ onMounted(() => void load());
         </n-form-item>
         <div class="row" style="gap: 12px; align-items: flex-start;">
           <n-form-item :label="t('keys.allowedModels')" style="flex: 1 1 0;">
-            <n-input v-model:value="form.allowedModels" :placeholder="t('keys.allowedModelsPlaceholder')" />
+            <n-select
+              v-model:value="form.allowedModels"
+              multiple
+              filterable
+              clearable
+              :options="modelOptions"
+              :placeholder="t('keys.allowedModelsPlaceholder')"
+              :max-tag-count="2"
+            />
           </n-form-item>
           <n-form-item :label="t('keys.allowedProtocols')" style="flex: 1 1 0;">
-            <n-input v-model:value="form.allowedProtocols" :placeholder="t('keys.allowedProtocolsPlaceholder')" />
+            <n-select
+              v-model:value="form.allowedProtocols"
+              multiple
+              clearable
+              :options="protocolOptions"
+              :placeholder="t('keys.allowedProtocolsPlaceholder')"
+            />
           </n-form-item>
         </div>
       </n-form>

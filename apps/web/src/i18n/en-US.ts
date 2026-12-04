@@ -219,7 +219,7 @@ export default {
     "namePlaceholder": "e.g. Claude Code",
     "fingerprintMode": "Fingerprint mode",
     "modeClaudeCode": "Claude Code (gateway fills fingerprint headers)",
-    "formHint": "0 means unlimited. Fingerprint mode decides which client the request impersonates.",
+    "formHint": "0 means unlimited; leaving allowed models / protocols empty means no restriction. Fingerprint mode decides which client the request impersonates.",
     "modePassthrough": "Passthrough (forward client headers as-is)",
     "rateLimit": "Rate limit (per minute)",
     "dailyRequests": "Daily requests",
