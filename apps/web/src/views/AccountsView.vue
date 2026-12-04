@@ -40,16 +40,21 @@ const { t } = useI18n();
 const dialog = useDialog();
 const now = useNow();
 
-const { data, loading, run } = useAsync(() => get<Account[]>("/accounts"));
+const { data, loading, error, run } = useAsync(() => get<Account[]>("/accounts"));
 const load = (silent = false): Promise<unknown> => run({ silent });
-const { busy, exec } = useAction();
+const { isBusy, exec } = useAction();
 
 const rows = computed(() => data.value ?? []);
 
 /* ---------- 单账号操作 ---------- */
+/**
+ * 单账号操作。
+ * loading 键是 <动作>:<账号 id> —— 每个账号各自转圈，
+ * 同时点三个「查用量」互不影响。
+ */
 async function op(a: Account, action: string, successKey: string): Promise<void> {
   const r = await exec(action + ":" + a.id, () => post("/accounts/" + a.id + "/" + action), { success: successKey });
-  if (r !== null) await load(true);
+  if (r.ok) await load(true);
 }
 
 async function remove(a: Account): Promise<void> {
@@ -60,7 +65,7 @@ async function remove(a: Account): Promise<void> {
     negativeText: t("common.cancel"),
     onPositiveClick: async () => {
       const r = await exec("del:" + a.id, () => del("/accounts/" + a.id), { success: "common.deleted" });
-      if (r !== null) await load(true);
+      if (r.ok) await load(true);
     }
   });
 }
@@ -75,23 +80,17 @@ function openRename(a: Account): void {
 async function submitRename(): Promise<void> {
   const r = await exec("rename:" + rename.value.id, () =>
     patch("/accounts/" + rename.value.id, { label: rename.value.value.trim() }), { success: "common.saved" });
-  if (r !== null) {
+  if (r.ok) {
     rename.value.show = false;
     await load(true);
   }
 }
 
 /* ---------- 批量 ---------- */
-const batchBusy = ref("");
-
+/* 批量按钮自己一个 loading 键，和单账号的键不冲突 */
 async function bulk(kind: "usage" | "token"): Promise<void> {
-  batchBusy.value = kind;
-  try {
-    await exec(kind, () => post("/accounts/" + kind, { all: true }));
-    await load(true);
-  } finally {
-    batchBusy.value = "";
-  }
+  const r = await exec("bulk-" + kind, () => post("/accounts/" + kind, { all: true }));
+  if (r.ok) await load(true);
 }
 
 /* ---------- 添加 ---------- */
@@ -103,17 +102,17 @@ function openAdd(): void {
 
 async function startOAuth(): Promise<void> {
   const r = await exec("oauth-start", () => post<{ state: string; authorizeUrl: string }>("/oauth/start"));
-  if (!r) return;
-  add.value.state = r.state;
-  add.value.url = r.authorizeUrl;
-  window.open(r.authorizeUrl, "_blank");
+  if (!r.ok || !r.value) return;
+  add.value.state = r.value.state;
+  add.value.url = r.value.authorizeUrl;
+  window.open(r.value.authorizeUrl, "_blank");
 }
 
 async function finishOAuth(): Promise<void> {
   if (!add.value.state || !add.value.code.trim()) return;
   const r = await exec("oauth-finish", () =>
     post("/oauth/finish", { state: add.value.state, code: add.value.code.trim() }), { success: "accounts.added" });
-  if (r !== null) {
+  if (r.ok) {
     add.value.show = false;
     await load();
   }
@@ -127,7 +126,7 @@ async function addBySecret(): Promise<void> {
     secret,
     label: add.value.label.trim()
   }), { success: "accounts.added" });
-  if (r !== null) {
+  if (r.ok) {
     add.value.show = false;
     await load();
   }
@@ -138,15 +137,15 @@ const relogin = ref({ show: false, target: null as Account | null, state: "", ur
 
 async function openRelogin(a: Account): Promise<void> {
   relogin.value = { show: true, target: a, state: "", url: "", code: "" };
-  const r = await exec("relogin-start", () =>
+  const r = await exec("relogin-start:" + a.id, () =>
     post<{ state: string; authorizeUrl: string }>("/oauth/relogin/start", { id: a.id }));
-  if (!r) {
+  if (!r.ok || !r.value) {
     relogin.value.show = false;
     return;
   }
-  relogin.value.state = r.state;
-  relogin.value.url = r.authorizeUrl;
-  window.open(r.authorizeUrl, "_blank");
+  relogin.value.state = r.value.state;
+  relogin.value.url = r.value.authorizeUrl;
+  window.open(r.value.authorizeUrl, "_blank");
 }
 
 async function finishRelogin(): Promise<void> {
@@ -154,7 +153,7 @@ async function finishRelogin(): Promise<void> {
   const r = await exec("relogin-finish", () =>
     post("/oauth/relogin/finish", { state: relogin.value.state, code: relogin.value.code.trim() }),
     { success: "accounts.relogined" });
-  if (r !== null) {
+  if (r.ok) {
     relogin.value.show = false;
     await load();
   }
@@ -244,10 +243,16 @@ const columns = computed<DataTableColumns<Account>>(() => [
     render: (a) => h(NSpace, { justify: "end", size: "small" }, {
       default: () => [
         h(NButton, {
-          size: "tiny", loading: busy.value === "usage:" + a.id, onClick: () => void op(a, "usage", "accounts.usageDone")
+          size: "tiny",
+          loading: isBusy("usage:" + a.id),
+          disabled: isBusy("refresh:" + a.id),
+          onClick: () => void op(a, "usage", "accounts.usageDone")
         }, { default: () => t("accounts.queryUsage") }),
         h(NButton, {
-          size: "tiny", loading: busy.value === "refresh:" + a.id, onClick: () => void op(a, "refresh", "common.updated")
+          size: "tiny",
+          loading: isBusy("refresh:" + a.id),
+          disabled: isBusy("usage:" + a.id),
+          onClick: () => void op(a, "refresh", "common.updated")
         }, { default: () => t("accounts.refreshInfo") }),
         h(NDropdown, {
           trigger: "click", options: moreOptions(a), onSelect: (k: string) => onMore(a, k)
@@ -261,14 +266,18 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('accounts.title')" :subtitle="t('accounts.subtitle', { n: rows.length })" />
+  <page-header :title="t('accounts.title')" :subtitle="t('accounts.subtitle', { n: rows.length })" :loading="loading" :error="!!error" />
 
   <n-card size="small">
     <template #header>
       <n-space align="center" :size="8">
         <n-button size="small" type="primary" @click="openAdd">{{ t('accounts.add') }}</n-button>
-        <n-button size="small" :loading="batchBusy === 'usage'" @click="bulk('usage')">{{ t('accounts.usageAll') }}</n-button>
-        <n-button size="small" :loading="batchBusy === 'token'" @click="bulk('token')">{{ t('accounts.tokenAll') }}</n-button>
+        <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
+          {{ t('accounts.usageAll') }}
+        </n-button>
+        <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
+          {{ t('accounts.tokenAll') }}
+        </n-button>
         <n-button size="small" quaternary @click="load()">{{ t('accounts.refreshList') }}</n-button>
       </n-space>
     </template>
@@ -282,10 +291,10 @@ onMounted(() => void load());
       <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
         <n-space vertical size="medium">
           <n-alert type="info" :bordered="false" style="font-size: 12px;">{{ t('accounts.oauthHint') }}</n-alert>
-          <n-button :loading="busy === 'oauth-start'" @click="startOAuth">{{ t('accounts.startAuth') }}</n-button>
+          <n-button :loading="isBusy('oauth-start')" @click="startOAuth">{{ t('accounts.startAuth') }}</n-button>
           <copy-field v-if="add.url" :value="add.url" textarea />
           <n-input v-model:value="add.code" :placeholder="t('accounts.pasteCode')" />
-          <n-button type="primary" :loading="busy === 'oauth-finish'" :disabled="!add.state" @click="finishOAuth">
+          <n-button type="primary" :loading="isBusy('oauth-finish')" :disabled="!add.state" @click="finishOAuth">
             {{ t('accounts.finishAdd') }}
           </n-button>
         </n-space>
@@ -301,7 +310,7 @@ onMounted(() => void load());
               <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
             </n-form-item>
           </n-form>
-          <n-button type="primary" :loading="busy === 'add'" @click="addBySecret">{{ t('accounts.add') }}</n-button>
+          <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t('accounts.add') }}</n-button>
         </n-space>
       </n-tab-pane>
 
@@ -315,7 +324,7 @@ onMounted(() => void load());
               <n-input v-model:value="add.secret" type="password" show-password-on="click" />
             </n-form-item>
           </n-form>
-          <n-button type="primary" :loading="busy === 'add'" @click="addBySecret">{{ t('accounts.add') }}</n-button>
+          <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t('accounts.add') }}</n-button>
         </n-space>
       </n-tab-pane>
     </n-tabs>
@@ -328,7 +337,7 @@ onMounted(() => void load());
       <n-alert type="info" :bordered="false" style="font-size: 12px;">{{ t('accounts.reloginHint') }}</n-alert>
       <copy-field v-if="relogin.url" :value="relogin.url" textarea />
       <n-input v-model:value="relogin.code" :placeholder="t('accounts.pasteCode')" />
-      <n-button type="primary" :loading="busy === 'relogin-finish'" :disabled="!relogin.state" @click="finishRelogin">
+      <n-button type="primary" :loading="isBusy('relogin-finish')" :disabled="!relogin.state" @click="finishRelogin">
         {{ t('accounts.finishRelogin') }}
       </n-button>
     </n-space>
@@ -344,7 +353,7 @@ onMounted(() => void load());
     <template #footer>
       <n-space justify="end">
         <n-button @click="rename.show = false">{{ t('common.cancel') }}</n-button>
-        <n-button type="primary" :loading="busy === 'rename:' + rename.id" @click="submitRename">{{ t('common.save') }}</n-button>
+        <n-button type="primary" :loading="isBusy('rename:' + rename.id)" @click="submitRename">{{ t('common.save') }}</n-button>
       </n-space>
     </template>
   </n-modal>

@@ -48,6 +48,10 @@ jobs:
       - name: 前端类型检查与构建
         run: npm -w @claudegate/web run build
 
+      # 三个加载反馈（顶部条 / 页内条 / 右上角图标）都读这一份状态
+      - name: 前端请求追踪
+        run: npm -w @claudegate/web run test
+
       # 端到端：core 挂到 Fastify 上之后，SSE 还是真流式、指纹头照样注入
       - name: Fastify 路由端到端（Node）
         run: node --experimental-strip-types apps/api/test/app.test.ts

@@ -17,7 +17,7 @@ const pageSize = 100;
 const level = ref<string | null>(null);
 const search = ref("");
 
-const { data, loading, run } = useAsync(() => {
+const { data, loading, error, run } = useAsync(() => {
   const q: Record<string, unknown> = { limit: pageSize, offset: (page.value - 1) * pageSize };
   if (level.value) q.level = level.value;
   if (search.value.trim()) q.search = search.value.trim();
@@ -56,7 +56,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('runtimeLogs.title')" :subtitle="t('runtimeLogs.subtitle', { n: total })" />
+  <page-header :title="t('runtimeLogs.title')" :subtitle="t('runtimeLogs.subtitle', { n: total })" :loading="loading" :error="!!error" />
 
   <n-card size="small">
     <template #header>
@@ -69,7 +69,7 @@ onMounted(() => void load());
           v-model:value="search" style="width: 220px;"
           :placeholder="t('runtimeLogs.searchPlaceholder')" @keyup.enter="requery"
         />
-        <n-button size="small" @click="requery">{{ t('common.query') }}</n-button>
+        <n-button size="small" :loading="loading" @click="requery">{{ t('common.query') }}</n-button>
         <n-button size="small" quaternary @click="load">{{ t('common.refresh') }}</n-button>
       </n-space>
     </template>

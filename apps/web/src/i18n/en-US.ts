@@ -37,6 +37,8 @@ export default {
     "saveFailed": "Failed to save",
     "deleteFailed": "Failed to delete",
     "opFailed": "Operation failed",
+    "inflight": "{n} request(s) in flight",
+    "idle": "Idle",
     "saved": "Saved",
     "deleted": "Deleted",
     "created": "Created",

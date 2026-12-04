@@ -159,3 +159,23 @@ GET    /api/templates/:id/manifest   模板自述文件
 
 当前语言存在 `localStorage.cg_locale`，没存过就按浏览器 `navigator.language` 猜。
 切换入口在右上角。
+
+## 加载反馈
+
+三处反馈共用 `api/client.ts` 里的同一份 `requestState`（axios 拦截器维护）：
+
+| 位置 | 组件 | 数据源 |
+|---|---|---|
+| 页面顶部横条 | `TopProgress.vue`（naive-ui `useLoadingBar`） | 路由切换 + 在途请求数；出错时变红 |
+| 页面标题下细条 | `RequestBar.vue` 经 `PageHeader` 传入 | 该页 `useAsync` 的 loading |
+| 右上角转圈 | `RequestIndicator.vue` | 在途请求数，悬停看是哪个请求 |
+
+> 页内那条进度条的百分比是**按经过时间推的**，不是真实字节进度 —— JSON 响应拿不到总长度，
+> nprogress 这类库也是这么做的。它表达的是「还没完」，所以停在 90% 附近，真结束才补到 100。
+
+按钮级 loading 用 `useAction()` 的键：每个操作一个键，绑到按钮的 `:loading=` 上，
+互不干扰（号池页同时点三个「查用量」，三个按钮各转各的）。
+同一个按钮上的其它操作会 `:disabled` 掉，避免重复提交。
+
+返回值是 `{ ok, value }` 而不是 `value | null`：早先版本失败与「成功但返回 null」都是 null，
+调用方分不开，按钮 loading 也就在错的时机收掉。

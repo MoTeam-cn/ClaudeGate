@@ -29,9 +29,9 @@ interface TemplatesPayload {
 }
 
 const { t } = useI18n();
-const { data, loading, run } = useAsync(() => get<TemplatesPayload>("/templates"));
+const { data, loading, error, run } = useAsync(() => get<TemplatesPayload>("/templates"));
 const load = (): Promise<unknown> => run();
-const { busy, exec } = useAction();
+const { isBusy, exec } = useAction();
 
 const rows = computed(() => data.value?.templates ?? []);
 
@@ -40,16 +40,16 @@ async function activate(row: TemplateRow): Promise<void> {
     await post("/templates/" + row.id + "/activate");
     return row.mount;
   }, { success: "templates.activated" });
-  if (r) {
+  if (r.ok && r.value) {
     await load();
     /* 直接跳到新模板 —— 后端只改了一个设置，界面得自己换 */
-    location.href = r;
+    location.href = r.value;
   }
 }
 
 async function unregister(row: TemplateRow): Promise<void> {
   const r = await exec("del:" + row.id, () => del("/templates/" + row.id), { success: "common.deleted" });
-  if (r !== null) await load();
+  if (r.ok) await load();
 }
 
 const columns = computed<DataTableColumns<TemplateRow>>(() => [
@@ -90,7 +90,7 @@ const columns = computed<DataTableColumns<TemplateRow>>(() => [
           size: "tiny",
           type: r.active ? "primary" : "default",
           disabled: r.active,
-          loading: busy.value === "act:" + r.id,
+          loading: isBusy("act:" + r.id),
           onClick: () => void activate(r)
         }, { default: () => (r.active ? t("templates.active") : t("templates.activate")) }),
         r.builtin
@@ -108,7 +108,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('templates.title')" :subtitle="t('templates.subtitle')" />
+  <page-header :title="t('templates.title')" :subtitle="t('templates.subtitle')" :loading="loading" :error="!!error" />
 
   <n-card size="small" :title="t('templates.activeHint', { id: data?.active ?? '-' })">
     <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small"
@@ -124,7 +124,7 @@ onMounted(() => void load());
       <n-alert type="info" :bordered="false" style="font-size: 12px;">
         {{ t('templates.userDir') }}: <span class="cg-mono">{{ data?.userDir }}</span>
       </n-alert>
-      <n-button size="small" quaternary @click="load">{{ t('common.refresh') }}</n-button>
+      <n-button size="small" quaternary :loading="loading" @click="load">{{ t('common.refresh') }}</n-button>
     </n-space>
   </n-card>
 </template>

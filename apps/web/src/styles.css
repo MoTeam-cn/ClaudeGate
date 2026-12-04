@@ -45,6 +45,14 @@ body {
 .cg-page-head__title { font-size: 20px; font-weight: 600; }
 .cg-page-head__sub { font-size: 13px; opacity: 0.6; }
 
+.cg-inflight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 34px;
+  justify-content: flex-end;
+}
+
 .cg-mono {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 12px;

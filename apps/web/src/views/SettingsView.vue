@@ -24,7 +24,7 @@ interface KeyInfo { keyFile: string; envFile: string; envMirrored: boolean; mast
 interface ModelsStatus { source?: string; count?: number; error?: string | null }
 
 const { t } = useI18n();
-const { busy, exec } = useAction();
+const { isBusy, exec } = useAction();
 
 const form = ref<Settings>({
   guardMode: "strict", stegoMode: "block", reqIdInResponse: "error",
@@ -33,7 +33,7 @@ const form = ref<Settings>({
 const keyInfo = ref<KeyInfo | null>(null);
 const models = ref<ModelsStatus | null>(null);
 
-const { data, loading, run } = useAsync(async () => {
+const { loading, error, run } = useAsync(async () => {
   const s = await get<Settings>("/settings");
   const k = await get<KeyInfo>("/admin/key");
   const m = await get<ModelsStatus>("/models");
@@ -67,29 +67,29 @@ const reqIdOptions = computed(() => [
 
 async function save(): Promise<void> {
   const r = await exec("save", () => post("/settings", form.value), { success: "settings.savedHint" });
-  if (r !== null) await load();
+  if (r.ok) await load();
 }
 
 const newKey = ref({ show: false, value: "" });
 
 async function resetAdminKey(): Promise<void> {
   const r = await exec("resetKey", () => post<{ key: string }>("/admin/key/reset"));
-  if (r) {
-    newKey.value = { show: true, value: r.key };
+  if (r.ok && r.value) {
+    newKey.value = { show: true, value: r.value.key };
     await load();
   }
 }
 
 async function refreshModels(): Promise<void> {
   const r = await exec("models", () => post("/models/refresh"), { success: "settings.modelsRefreshed" });
-  if (r !== null) await load();
+  if (r.ok) await load();
 }
 
 onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('settings.title')" :subtitle="t('settings.subtitle')" />
+  <page-header :title="t('settings.title')" :subtitle="t('settings.subtitle')" :loading="loading" :error="!!error" />
 
   <n-spin :show="loading">
     <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
@@ -136,7 +136,7 @@ onMounted(() => void load());
             </n-text>
             <n-popconfirm @positive-click="resetAdminKey">
               <template #trigger>
-                <n-button size="small" type="warning">{{ t('settings.resetKey') }}</n-button>
+                <n-button size="small" type="warning" :loading="isBusy('resetKey')">{{ t('settings.resetKey') }}</n-button>
               </template>
               {{ t('settings.resetKeyConfirm') }}
             </n-popconfirm>
@@ -152,7 +152,7 @@ onMounted(() => void load());
               <n-tag size="small">{{ t('settings.modelCount', { n: models?.count ?? 0 }) }}</n-tag>
             </n-space>
             <n-text v-if="models?.error" type="error" style="font-size: 12px;">{{ models.error }}</n-text>
-            <n-button size="small" :loading="busy === 'models'" @click="refreshModels">
+            <n-button size="small" :loading="isBusy('models')" @click="refreshModels">
               {{ t('settings.refreshModels') }}
             </n-button>
           </n-space>
@@ -161,7 +161,7 @@ onMounted(() => void load());
     </n-grid>
 
     <div style="margin-top: 16px;">
-      <n-button type="primary" :loading="busy === 'save'" @click="save">{{ t('common.save') }}</n-button>
+      <n-button type="primary" :loading="isBusy('save')" @click="save">{{ t('common.save') }}</n-button>
     </div>
   </n-spin>
 

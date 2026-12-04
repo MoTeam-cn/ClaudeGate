@@ -37,6 +37,8 @@ export default {
     "saveFailed": "保存失败",
     "deleteFailed": "删除失败",
     "opFailed": "操作失败",
+    "inflight": "{n} 个请求进行中",
+    "idle": "空闲",
     "saved": "已保存",
     "deleted": "已删除",
     "created": "已创建",

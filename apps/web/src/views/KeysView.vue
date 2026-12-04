@@ -37,9 +37,9 @@ interface KeyForm {
 }
 
 const { t } = useI18n();
-const { data, loading, run } = useAsync(() => get<KeyRecord[]>("/keys"));
+const { data, loading, error, run } = useAsync(() => get<KeyRecord[]>("/keys"));
 const load = (): Promise<unknown> => run();
-const { busy, exec } = useAction();
+const { isBusy, exec } = useAction();
 
 const rows = computed(() => data.value ?? []);
 
@@ -85,23 +85,27 @@ const modeOptions = computed(() => [
 /* 明文只出现一次 —— 三处共用同一个弹窗 */
 const secret = ref({ show: false, value: "" });
 
+/**
+ * 保存。
+ * 关键点：用 exec 的 ok 判断成败，不是看返回值 —— 编辑走 PATCH 本来就回 null，
+ * 早先按 null 判就会把「成功」当成「失败」，弹窗一直不关。
+ */
 async function save(): Promise<void> {
   const payload = { ...form.value, name: form.value.name.trim() || "key" };
-  const key = editing.value ? "save" : "create";
-  const done = await exec(key, async () => {
-    if (editing.value) {
-      await patch("/keys/" + editing.value.id, payload);
-      return null;
+  const key = editing.value ? "save:" + editing.value.id : "create";
+
+  if (editing.value) {
+    const r = await exec(key, () => patch("/keys/" + editing.value?.id, payload), { success: "common.saved" });
+    if (r.ok) {
+      showEdit.value = false;
+      await load();
     }
-    return post<{ plaintext: string }>("/keys", payload);
-  }, { success: editing.value ? "common.saved" : "common.created" });
-  if (done === null && editing.value) {
-    showEdit.value = false;
-    await load();
     return;
   }
-  if (done && !editing.value) {
-    secret.value = { show: true, value: done.plaintext };
+
+  const r = await exec(key, () => post<{ plaintext: string }>("/keys", payload), { success: "common.created" });
+  if (r.ok && r.value) {
+    secret.value = { show: true, value: r.value.plaintext };
     showEdit.value = false;
     await load();
   }
@@ -109,20 +113,20 @@ async function save(): Promise<void> {
 
 async function resetSecret(k: KeyRecord): Promise<void> {
   const r = await exec("reset:" + k.id, () => post<{ plaintext: string }>("/keys/" + k.id + "/reset"));
-  if (r) {
-    secret.value = { show: true, value: r.plaintext };
+  if (r.ok && r.value) {
+    secret.value = { show: true, value: r.value.plaintext };
     await load();
   }
 }
 
 async function toggle(k: KeyRecord): Promise<void> {
   const r = await exec("toggle:" + k.id, () => patch("/keys/" + k.id, { enabled: !k.enabled }));
-  if (r !== null) await load();
+  if (r.ok) await load();
 }
 
 async function remove(k: KeyRecord): Promise<void> {
   const r = await exec("del:" + k.id, () => del("/keys/" + k.id), { success: "common.deleted" });
-  if (r !== null) await load();
+  if (r.ok) await load();
 }
 
 /* ---------- 表格 ---------- */
@@ -159,19 +163,37 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
   },
   {
     title: t("keys.colEnabled"), key: "enabled", width: 80,
-    render: (k) => h(NSwitch, { value: k.enabled, size: "small", onUpdateValue: () => void toggle(k) })
+    render: (k) => h(NSwitch, {
+      value: k.enabled,
+      size: "small",
+      loading: isBusy("toggle:" + k.id),
+      onUpdateValue: () => void toggle(k)
+    })
   },
   {
-    title: t("keys.colActions"), key: "act", width: 230, align: "right",
+    title: t("keys.colActions"), key: "act", width: 240, align: "right",
     render: (k) => h(NSpace, { justify: "end", size: "small" }, {
       default: () => [
-        h(NButton, { size: "tiny", onClick: () => openEdit(k) }, { default: () => t("common.edit") }),
+        h(NButton, {
+          size: "tiny",
+          disabled: isBusy("reset:" + k.id) || isBusy("del:" + k.id),
+          onClick: () => openEdit(k)
+        }, { default: () => t("common.edit") }),
         h(NPopconfirm, { onPositiveClick: () => void resetSecret(k) }, {
-          trigger: () => h(NButton, { size: "tiny" }, { default: () => t("keys.resetSecret") }),
+          trigger: () => h(NButton, {
+            size: "tiny",
+            loading: isBusy("reset:" + k.id),
+            disabled: isBusy("del:" + k.id)
+          }, { default: () => t("keys.resetSecret") }),
           default: () => t("keys.resetConfirm")
         }),
         h(NPopconfirm, { onPositiveClick: () => void remove(k) }, {
-          trigger: () => h(NButton, { size: "tiny", type: "error" }, { default: () => t("common.delete") }),
+          trigger: () => h(NButton, {
+            size: "tiny",
+            type: "error",
+            loading: isBusy("del:" + k.id),
+            disabled: isBusy("reset:" + k.id)
+          }, { default: () => t("common.delete") }),
           default: () => t("keys.removeConfirm")
         })
       ]
@@ -179,11 +201,13 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
   }
 ]);
 
+const saveKey = computed(() => (editing.value ? "save:" + editing.value.id : "create"));
+
 onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('keys.title')" :subtitle="t('keys.subtitle')" />
+  <page-header :title="t('keys.title')" :subtitle="t('keys.subtitle')" :loading="loading" :error="!!error" />
 
   <n-card size="small">
     <template #header>
@@ -230,8 +254,9 @@ onMounted(() => void load());
     </n-form>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="showEdit = false">{{ t('common.cancel') }}</n-button>
-        <n-button type="primary" :loading="busy !== ''" @click="save">{{ t('common.save') }}</n-button>
+        <n-button :disabled="isBusy(saveKey)" @click="showEdit = false">{{ t('common.cancel') }}</n-button>
+        <!-- 只在这一个键上转圈，别被同一页其它操作带着转 -->
+        <n-button type="primary" :loading="isBusy(saveKey)" @click="save">{{ t('common.save') }}</n-button>
       </n-space>
     </template>
   </n-modal>

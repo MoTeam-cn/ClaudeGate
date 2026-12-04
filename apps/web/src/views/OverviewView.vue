@@ -27,7 +27,7 @@ interface Overview {
 
 const { t } = useI18n();
 const now = useNow();
-const { data, loading, run } = useAsync(() => get<Overview>("/overview"));
+const { data, loading, error, run } = useAsync(() => get<Overview>("/overview"));
 const load = (): Promise<unknown> => run();
 
 const cards = computed(() => {
@@ -49,7 +49,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('overview.title')" :subtitle="t('overview.subtitle')" />
+  <page-header :title="t('overview.title')" :subtitle="t('overview.subtitle')" :loading="loading" :error="!!error" />
 
   <n-spin :show="loading">
     <stat-grid :items="cards" />
