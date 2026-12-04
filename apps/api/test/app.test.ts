@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import { fileURLToPath } from "node:url";
 
 import { createRuntime } from "@claudegate/core/src/server.ts";
 import { createMockUpstream } from "@claudegate/core/test/helpers/mock-upstream.ts";
@@ -31,6 +32,8 @@ function ok(name: string, cond: boolean, detail?: string): void {
 function eq(name: string, a: unknown, b: unknown): void {
   ok(name, a === b, "expected=" + JSON.stringify(b) + " actual=" + JSON.stringify(a));
 }
+
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 const watchdog = setTimeout(() => { console.log("\n!! 超时"); process.exit(3); }, 60000);
 
@@ -155,8 +158,32 @@ const headHello = await new Promise<number>((resolve, reject) => {
 });
 eq("HEAD /api/hello 200（没被 exposeHeadRoutes 撞掉）", headHello, 200);
 
-const panel = await plain("/panel");
-eq("旧面板页仍然可达", panel.status, 200);
+/*
+ * 控制台是 apps/web 的 Vue 产物，由 @fastify/static 挂在 /panel 下。
+ * 产物要先 build 才有 —— 没有就跳过这几条（而不是假装通过）。
+ */
+const webIndex = path.join(REPO_ROOT, "apps", "web", "dist", "index.html");
+if (fs.existsSync(webIndex)) {
+  const panel = await plain("/panel");
+  eq("/panel 200", panel.status, 200);
+  ok("是新的 Vue 控制台，不是旧手写面板", panel.text.includes("ClaudeGate 控制台"),
+    panel.text.slice(0, 120));
+  ok("外壳不缓存", !panel.text.includes("panel.css"), "还引用着旧面板的样式表");
+
+  eq("/panel/ 带斜杠也 200", (await plain("/panel/")).status, 200);
+
+  const assetPath = (panel.text.match(/\/panel\/assets\/[A-Za-z0-9_.-]+\.js/) ?? [])[0];
+  ok("index.html 引用了带指纹的资源", !!assetPath, panel.text.slice(0, 200));
+  if (assetPath) {
+    eq("那个资源能取到", (await plain(assetPath)).status, 200);
+  }
+
+  /* 旧面板的东西必须彻底没了 */
+  eq("旧面板资源已删除", (await plain("/panel/assets/core.js")).status, 404);
+  eq("旧面板 API 已删除", (await plain("/panel/api?action=overview")).status, 404);
+} else {
+  console.log("  SKIP  控制台产物不存在（先 npm -w @claudegate/web run build），跳过 /panel 断言");
+}
 
 /* ================= B. 鉴权 ================= */
 console.log("\n=== B. 鉴权 ===");

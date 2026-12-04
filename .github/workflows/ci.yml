@@ -34,13 +34,19 @@ jobs:
       - name: 测试
         run: npm test
 
-      - name: 构建
-        run: npm run build
+      # core 仍要求能编译成 JS 产物（Bun 直跑 TS，但保留这条防止类型擦除之外的坑）
+      - name: 构建 core
+        run: npm run build:dist
 
       # 桥接验证（Node 侧）：hijack 真流式、legacy (req,res) 桥接、
       # 10MB body 不被内容类型解析器吃掉
       - name: Fastify 桥接验证（Node）
         run: node --experimental-strip-types apps/api/spike.ts
+
+      # 控制台前端（Vue 3 + naive-ui）。放在 api 端到端之前 ——
+      # app.test.ts 会验 /panel 真的下发了产物
+      - name: 前端类型检查与构建
+        run: npm -w @claudegate/web run build
 
       # 端到端：core 挂到 Fastify 上之后，SSE 还是真流式、指纹头照样注入
       - name: Fastify 路由端到端（Node）
