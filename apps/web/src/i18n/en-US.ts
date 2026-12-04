@@ -112,7 +112,21 @@ export default {
     "lastRun": "Last scan",
     "lastResult": "{ok} refreshed, {bad} failed",
     "never": "never",
-    "requestPathRefreshes": "{n} refreshes happened on the request path — the scanner is not keeping up"
+    "requestPathRefreshes": "{n} refreshes happened on the request path — the scanner is not keeping up",
+    "sticky": "Sticky sessions",
+    "statRequests": "Total requests",
+    "stat24h": "Last 24h",
+    "runtimeEntries": "Runtime logs",
+    "blocked": "Blocked",
+    "errors": "Errors",
+    "reqId": "Response reqId",
+    "stuckTitle": "Stuck accounts",
+    "stuckNone": "No account is stuck.",
+    "refreshing": "Refreshing",
+    "thisRound": "This round",
+    "totalRefreshed": "Total refreshed",
+    "reqPathTitle": "On-path refreshes",
+    "nextRun": "Next scan"
   },
   "accounts": {
     "title": "Accounts",
@@ -307,6 +321,19 @@ export default {
     "modelCount": "{n} entries",
     "refreshModels": "Refresh from upstream",
     "modelsRefreshed": "Refresh triggered",
-    "savedHint": "Saved (some items need a container restart)"
+    "savedHint": "Saved (some items need a container restart)",
+    "sourceTitle": "Where settings come from",
+    "sourceHint": "Values changed here are stored and override .env. Guard options apply immediately; log limits apply on the next prune.",
+    "dirty": "{n} unsaved",
+    "synced": "In sync",
+    "hotNow": "Immediate",
+    "hotLater": "On next prune",
+    "hotReadonly": "Read-only",
+    "saveHint": "Only changed items are submitted",
+    "revert": "Revert",
+    "pruneNow": "Prune logs now",
+    "pruned": "Logs pruned",
+    "resetKeyHint": "Resetting issues a new sign-in key; the current session keeps working",
+    "modelsSource": "Source"
   }
 };

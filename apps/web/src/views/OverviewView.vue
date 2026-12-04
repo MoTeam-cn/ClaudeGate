@@ -2,50 +2,51 @@
 import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NGi, NGrid, NProgress,
-  NSkeleton, NSpace, NStatistic, NTag, NTooltip
+  NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NGi, NGrid, NIcon,
+  NProgress, NSkeleton, NStatistic, NTag, NTooltip
 } from "naive-ui";
+import { RefreshOutline } from "@vicons/ionicons5";
 
 import { useOverview } from "../composables/useOverview";
 import { useIsMobile } from "../composables/useMedia";
 import { useNow } from "../composables/useNow";
-import { fmtTime, timeAgo } from "../utils/format";
+import { countdown, fmtTime, timeAgo } from "../utils/format";
 
 /**
  * 概览。
  *
- * 一屏回答三个问题：号池还能不能用、今天跑了多少、配置长什么样。
- * 号池那一栏用**堆叠条 + 分类计数**而不是四个并排数字 ——
- * 比例一眼能看出来，比读四个数再心算快。
+ * 一屏回答四个问题：还有号能跑吗、跑了多少、哪里卡住了、配置长什么样。
+ * 「哪里卡住了」是最容易变成空白的一栏 —— 冷却中和额度用尽的号会单独列出来
+ * **带倒计时**，不然用户只能看到一个数字然后自己去号池页翻。
  */
 const { t } = useI18n();
 const now = useNow();
 const isMobile = useIsMobile();
-const { data, loading, refresh } = useOverview();
+const { data, loading, error, refresh } = useOverview();
 
 onMounted(() => void refresh());
 
 const pool = computed(() => data.value?.pool ?? null);
+const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
 
-/** 体检结论：空池 / 全挂 / 部分不可用 / 健康 */
 const health = computed(() => {
   const p = pool.value;
   if (!p) return null;
   if (p.total === 0) return { type: "warning" as const, text: t("overview.hintEmpty") };
   if (p.active === 0) return { type: "error" as const, text: t("overview.hintDead") };
-  if (p.error + p.exhausted > 0) return { type: "warning" as const, text: t("overview.hintPartial") };
+  if (p.errored + p.exhausted > 0) return { type: "warning" as const, text: t("overview.hintPartial") };
   return { type: "success" as const, text: t("overview.hintOk") };
 });
 
-/** 号池构成：每条一个百分比条，颜色和状态标签一致 */
+/** 号池构成：每条一个百分比条，颜色和状态标签保持一致 */
 const poolRows = computed(() => {
   const p = pool.value;
   if (!p || p.total === 0) return [];
-  const rows: Array<{ key: string; label: string; n: number; color: string }> = [
+  const rows = [
     { key: "active", label: t("accounts.statusActive"), n: p.active, color: "#34d399" },
     { key: "cooling", label: t("accounts.statusCooling"), n: p.cooling, color: "#fbbf24" },
     { key: "exhausted", label: t("accounts.statusExhausted"), n: p.exhausted, color: "#f97316" },
-    { key: "error", label: t("accounts.statusError"), n: p.error, color: "#f87171" },
+    { key: "errored", label: t("accounts.statusError"), n: p.errored, color: "#f87171" },
     { key: "disabled", label: t("accounts.statusDisabled"), n: p.disabled, color: "#5d6779" }
   ];
   return rows
@@ -53,7 +54,19 @@ const poolRows = computed(() => {
     .map((r) => ({ ...r, pct: Math.round((r.n / p.total) * 100) }));
 });
 
-const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
+/** 被卡住的号：冷却中 + 额度用尽，带倒计时 */
+const stuck = computed(() => {
+  const p = pool.value;
+  if (!p) return [];
+  const out: Array<{ key: string; label: string; until: number; why: string; type: "warning" | "error" }> = [];
+  for (const a of p.coolingList ?? []) {
+    out.push({ key: "c" + a.id, label: a.label, until: a.until, why: t("accounts.statusCooling"), type: "warning" });
+  }
+  for (const a of p.exhaustedList ?? []) {
+    out.push({ key: "e" + a.id, label: a.label, until: a.until, why: a.reason || t("accounts.statusExhausted"), type: "error" });
+  }
+  return out.sort((x, y) => x.until - y.until);
+});
 </script>
 
 <template>
@@ -61,56 +74,81 @@ const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
     <div class="row">
       <div class="spacer" />
       <n-button size="small" quaternary :loading="loading" @click="refresh(true)">
+        <template #icon><n-icon :component="RefreshOutline" /></template>
         {{ t("common.refresh") }}
       </n-button>
     </div>
 
-    <n-alert v-if="health && !loading" :type="health.type" :bordered="false">
-      {{ health.text }}
-    </n-alert>
+    <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
 
     <div v-if="loading && !data" class="auto-grid">
-      <n-skeleton v-for="i in 4" :key="i" height="96px" :sharp="false" />
+      <n-skeleton v-for="i in 4" :key="i" height="104px" :sharp="false" />
     </div>
 
     <template v-else-if="data">
-      <!-- 四个关键数：号池、Key、今日请求、今日 token -->
+      <n-alert v-if="health" :type="health.type" :bordered="false">{{ health.text }}</n-alert>
+
+      <!-- 四个关键数，每个下面挂一行能继续读的细节 -->
       <n-grid cols="1 480:2 900:4" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
         <n-gi>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.poolTotal')" :value="data.pool.total">
               <template #suffix>
-                <span class="dim" style="font-size: 12px;">/ {{ data.pool.active }} {{ t('overview.poolActive') }}</span>
+                <span class="dim" style="font-size: 12px;">/ {{ data.pool.active }} {{ t("overview.poolActive") }}</span>
               </template>
             </n-statistic>
+            <div class="row" style="margin-top: 10px; gap: 6px;">
+              <n-tag size="tiny" :bordered="false">{{ t("accounts.kindOauth") }} {{ data.pool.oauth }}</n-tag>
+              <n-tag size="tiny" :bordered="false">{{ t("accounts.kindKey") }} {{ data.pool.apikey }}</n-tag>
+              <n-tag v-if="data.pool.sticky" size="tiny" :bordered="false" type="info">
+                {{ t("overview.sticky") }} {{ data.pool.sticky }}
+              </n-tag>
+            </div>
           </n-card>
         </n-gi>
+
         <n-gi>
           <n-card size="small" hoverable>
-            <n-statistic :label="t('overview.keys')" :value="data.keys" />
+            <n-statistic :label="t('overview.statRequests')" :value="data.stats.totalRequests" />
+            <div class="row" style="margin-top: 10px; gap: 6px;">
+              <n-tag size="tiny" :bordered="false" :type="data.stats.blocked ? 'warning' : 'default'">
+                {{ t("overview.blocked") }} {{ data.stats.blocked }}
+              </n-tag>
+              <n-tag size="tiny" :bordered="false" :type="data.stats.errors ? 'error' : 'default'">
+                {{ t("overview.errors") }} {{ data.stats.errors }}
+              </n-tag>
+            </div>
           </n-card>
         </n-gi>
+
         <n-gi>
           <n-card size="small" hoverable>
-            <n-statistic :label="t('overview.todayRequests')" :value="data.today.requests" />
+            <n-statistic :label="t('overview.stat24h')" :value="data.stats.last24h" />
+            <div class="row" style="margin-top: 10px;">
+              <n-tag size="tiny" :bordered="false">{{ t("overview.runtimeEntries") }} {{ data.stats.runtimeEntries }}</n-tag>
+            </div>
           </n-card>
         </n-gi>
+
         <n-gi>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.todayTokens')" :value="data.today.tokens" />
+            <div class="row" style="margin-top: 10px;">
+              <n-tag size="tiny" :bordered="false">{{ t("overview.todayRequests") }} {{ data.today.requests }}</n-tag>
+            </div>
           </n-card>
         </n-gi>
       </n-grid>
 
-      <n-grid cols="1 860:2" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
+      <n-grid cols="1 900:2" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
         <!-- 号池构成 -->
         <n-gi>
           <n-card size="small" :title="t('overview.poolTitle')">
-            <div v-if="poolRows.length" class="stack">
-              <div v-for="r in poolRows" :key="r.key" class="pool-row">
-                <div class="pool-head">
+            <div v-if="poolRows.length" class="stack" style="gap: 10px;">
+              <div v-for="r in poolRows" :key="r.key">
+                <div class="row" style="justify-content: space-between; font-size: 12.5px;">
                   <span>{{ r.label }}</span>
-                  <span class="num dim">{{ r.n }}</span>
+                  <span class="num dim">{{ r.n }} · {{ r.pct }}%</span>
                 </div>
                 <n-progress
                   type="line"
@@ -126,59 +164,105 @@ const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
           </n-card>
         </n-gi>
 
-        <!-- 上游与策略 -->
+        <!-- 卡住的号：带倒计时，能直接看出还要等多久 -->
         <n-gi>
-          <n-card size="small" :title="t('overview.policy')">
-            <n-descriptions :column="1" label-placement="left" size="small" bordered>
-              <n-descriptions-item :label="t('overview.publicUrl')">
-                <span class="mono">{{ data.publicUrl || t("overview.notSet") }}</span>
-              </n-descriptions-item>
-              <n-descriptions-item :label="t('overview.upstream')">
-                <span class="mono">{{ data.upstreamBase }}</span>
-              </n-descriptions-item>
-              <n-descriptions-item :label="t('overview.guard')">
-                <n-tag size="small" :bordered="false" type="info">{{ data.guardMode }}</n-tag>
-                <n-tag size="small" :bordered="false" style="margin-left: 6px;">{{ t("overview.stego") }} {{ data.stegoMode }}</n-tag>
-              </n-descriptions-item>
-              <n-descriptions-item :label="t('overview.injectMissing')">
-                <n-tag size="small" :bordered="false" :type="data.injectMissing ? 'warning' : 'default'">
-                  {{ data.injectMissing ? t("common.enabled") : t("common.disabled") }}
-                </n-tag>
-              </n-descriptions-item>
-            </n-descriptions>
+          <n-card size="small" :title="t('overview.stuckTitle')">
+            <div v-if="stuck.length" class="stack" style="gap: 8px;">
+              <div v-for="s in stuck" :key="s.key" class="row" style="justify-content: space-between; gap: 8px;">
+                <div class="cell" style="min-width: 0;">
+                  <n-tag size="tiny" :bordered="false" :type="s.type">{{ s.why }}</n-tag>
+                  <span style="font-size: 12.5px;">{{ s.label }}</span>
+                </div>
+                <n-tooltip>
+                  <template #trigger>
+                    <span class="num dim">{{ countdown(s.until * 1000, now) }}</span>
+                  </template>
+                  {{ fmtTime(s.until * 1000, true) }}
+                </n-tooltip>
+              </div>
+            </div>
+            <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.stuckNone") }}</div>
           </n-card>
         </n-gi>
       </n-grid>
 
+      <!-- 上游与策略 -->
+      <n-card size="small" :title="t('overview.policy')">
+        <n-descriptions :column="isMobile ? 1 : 2" size="small" label-placement="left" bordered>
+          <n-descriptions-item :label="t('overview.publicUrl')">
+            <span class="mono">{{ data.publicUrl || t("overview.notSet") }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('overview.upstream')">
+            <span class="mono">{{ data.upstreamBase }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('overview.guard')">
+            <div class="row" style="gap: 6px;">
+              <n-tag size="small" :bordered="false" type="info">{{ data.guardMode }}</n-tag>
+              <n-tag size="small" :bordered="false">{{ t("overview.stego") }} {{ data.stegoMode }}</n-tag>
+              <n-tag size="small" :bordered="false" :type="data.injectMissing ? 'warning' : 'default'">
+                {{ t("overview.injectMissing") }} {{ data.injectMissing ? t("common.enabled") : t("common.disabled") }}
+              </n-tag>
+            </div>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('overview.reqId')">
+            <n-tag size="small" :bordered="false">{{ data.reqIdInResponse }}</n-tag>
+          </n-descriptions-item>
+        </n-descriptions>
+      </n-card>
+
       <!-- 令牌刷新 -->
       <n-card v-if="refreshInfo" size="small" :title="t('overview.tokenRefresh')">
-        <n-space align="center" :size="8" style="margin-bottom: 10px;">
-          <n-tag size="small" :bordered="false" :type="refreshInfo.enabled ? 'success' : 'default'">
-            {{ refreshInfo.enabled ? t("overview.refreshEnabled") : t("overview.refreshDisabled") }}
-          </n-tag>
-          <span class="dim" style="font-size: 12px;">
-            {{ t("overview.interval") }} {{ refreshInfo.intervalSec }}s · {{ t("overview.lead") }} {{ refreshInfo.leadSec }}s
-          </span>
-        </n-space>
-        <n-descriptions :column="isMobile ? 1 : 3" size="small" label-placement="top">
-          <n-descriptions-item :label="t('overview.lastRun')">
+        <template #header-extra>
+          <div class="row" style="gap: 6px;">
+            <n-tag size="small" :bordered="false" :type="refreshInfo.enabled ? 'success' : 'default'">
+              {{ refreshInfo.enabled ? t("overview.refreshEnabled") : t("overview.refreshDisabled") }}
+            </n-tag>
+            <n-tag v-if="refreshInfo.busy" size="small" :bordered="false" type="info">{{ t("overview.refreshing") }}</n-tag>
+          </div>
+        </template>
+
+        <n-grid cols="1 640:2 1100:4" responsive="screen" :x-gap="16" :y-gap="12" item-responsive>
+          <n-gi>
+            <div class="faint" style="font-size: 11.5px;">{{ t("overview.lastRun") }}</div>
             <n-tooltip>
               <template #trigger>
-                <span>{{ timeAgo(t, refreshInfo.lastRunAt, now) }}</span>
+                <div style="font-size: 13px;">{{ timeAgo(t, refreshInfo.lastRunAt, now) }}</div>
               </template>
               {{ refreshInfo.lastRunAt ? fmtTime(refreshInfo.lastRunAt, true) : t("overview.never") }}
             </n-tooltip>
-          </n-descriptions-item>
-          <n-descriptions-item :label="t('overview.lastResult')">
-            <n-tag size="small" :bordered="false" type="success">+{{ refreshInfo.lastRefreshed }}</n-tag>
-            <n-tag size="small" :bordered="false" :type="refreshInfo.lastFailed ? 'error' : 'default'" style="margin-left: 6px;">
-              -{{ refreshInfo.lastFailed }}
-            </n-tag>
-          </n-descriptions-item>
-          <n-descriptions-item :label="t('overview.requestPathRefreshes')">
-            <span class="num">{{ refreshInfo.requestPathRefreshes }}</span>
-          </n-descriptions-item>
-        </n-descriptions>
+          </n-gi>
+          <n-gi>
+            <div class="faint" style="font-size: 11.5px;">{{ t("overview.thisRound") }}</div>
+            <div class="row" style="gap: 6px;">
+              <n-tag size="tiny" :bordered="false" type="success">+{{ refreshInfo.lastRefreshed }}</n-tag>
+              <n-tag size="tiny" :bordered="false" :type="refreshInfo.lastFailed ? 'error' : 'default'">
+                -{{ refreshInfo.lastFailed }}
+              </n-tag>
+              <span class="dim" style="font-size: 11.5px;">/ {{ refreshInfo.lastScanned }}</span>
+            </div>
+          </n-gi>
+          <n-gi>
+            <div class="faint" style="font-size: 11.5px;">{{ t("overview.totalRefreshed") }}</div>
+            <div class="row" style="gap: 6px;">
+              <span class="num">+{{ refreshInfo.totalRefreshed }}</span>
+              <span class="num dim">-{{ refreshInfo.totalFailed }}</span>
+            </div>
+          </n-gi>
+          <n-gi>
+            <div class="faint" style="font-size: 11.5px;">{{ t("overview.reqPathTitle") }}</div>
+            <div class="num">{{ refreshInfo.requestPathRefreshes }}</div>
+          </n-gi>
+        </n-grid>
+
+        <div class="row" style="margin-top: 12px; gap: 8px;">
+          <span class="dim" style="font-size: 12px;">
+            {{ t("overview.interval") }} {{ refreshInfo.intervalSec }}s · {{ t("overview.lead") }} {{ refreshInfo.leadSec }}s
+          </span>
+          <span v-if="refreshInfo.nextRunAt" class="faint" style="font-size: 11.5px;">
+            · {{ t("overview.nextRun") }} {{ countdown(refreshInfo.nextRunAt, now) }}
+          </span>
+        </div>
+
         <n-alert v-if="refreshInfo.lastError" type="error" :bordered="false" style="margin-top: 10px; font-size: 12px;">
           {{ refreshInfo.lastError }}
         </n-alert>
@@ -186,17 +270,3 @@ const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
     </template>
   </div>
 </template>
-
-<style scoped>
-.pool-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pool-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-}
-</style>

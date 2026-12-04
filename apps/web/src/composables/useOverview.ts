@@ -3,50 +3,65 @@ import { ref } from "vue";
 import { get } from "../api/client";
 
 /**
- * 概览数据做成共享的：侧栏页脚和概览页都要用同一份。
+ * 概览数据做成共享的：顶栏的号池标签和概览页都要用同一份。
  *
- * 之前各页各取一次，切到概览会看到侧栏和页面里的数字不一致（两次请求落在不同时刻）。
- * 现在**单飞**：同时只发一个请求，共用同一份结果。
+ * 之前各页各取一次，切到概览会看到两处数字不一致（两次请求落在不同时刻）。
+ * 现在**单飞**：同一时刻只发一个请求，共用同一份结果；8 秒内不重复拉。
  */
 export interface PoolStat {
   total: number;
   active: number;
   cooling: number;
   exhausted: number;
+  sticky: number;
   disabled: number;
-  error: number;
+  /** 注意后端字段叫 errored 不叫 error */
+  errored: number;
+  oauth: number;
+  apikey: number;
+  coolingList: Array<{ id: string; label: string; until: number }>;
+  exhaustedList: Array<{ id: string; label: string; until: number; reason: string }>;
+}
+
+export interface TokenRefresh {
+  enabled: boolean;
+  intervalSec: number;
+  leadSec: number;
+  busy: boolean;
+  lastRunAt: number | null;
+  lastOkAt: number | null;
+  lastError: string | null;
+  lastScanned: number;
+  lastRefreshed: number;
+  lastFailed: number;
+  totalRefreshed: number;
+  totalFailed: number;
+  requestPathRefreshes: number;
+  nextRunAt: number | null;
 }
 
 export interface Overview {
   publicUrl: string;
   guardMode: string;
   stegoMode: string;
+  reqIdInResponse: string;
   injectMissing: boolean;
   upstreamBase: string;
-  keys: number;
   pool: PoolStat;
+  keys: number;
+  stats: { totalRequests: number; blocked: number; errors: number; last24h: number; runtimeEntries: number };
   today: { requests: number; tokens: number };
-  tokenRefresh: {
-    enabled: boolean;
-    intervalSec: number;
-    leadSec: number;
-    lastRunAt: number | null;
-    lastRefreshed: number;
-    lastFailed: number;
-    lastError: string | null;
-    requestPathRefreshes: number;
-  };
+  tokenRefresh: TokenRefresh;
 }
 
 const data = ref<Overview | null>(null);
 const loading = ref(false);
 const error = ref("");
-/** 上次成功的时间；太旧就允许再拉一次 */
 const fetchedAt = ref(0);
 
 let inflight: Promise<Overview | null> | null = null;
 
-/** 数据多旧算旧（毫秒）。切页回来时用，避免每次点都打一遍接口 */
+/** 多久算旧（毫秒）。切页回来时用，避免每点一次就多打一次接口 */
 const STALE_MS = 8000;
 
 export function useOverview() {
@@ -73,7 +88,7 @@ export function useOverview() {
     return inflight;
   }
 
-  /** 退出登录时清掉，换个账号不该看到旧的号池数字 */
+  /** 退出登录时清掉：换个账号不该看到旧的号池数字 */
   function reset(): void {
     data.value = null;
     fetchedAt.value = 0;

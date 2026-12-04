@@ -117,6 +117,75 @@ body {
   margin-top: 2px;
 }
 
+/* ---------- 顶栏 ---------- */
+
+/* 两行都吸顶：滚长表格时导航不会跑掉 */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(11, 13, 17, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--cg-line);
+}
+.app-header-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 18px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.brand-logo {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+.brand-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.app-header-nav {
+  padding: 0 10px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.app-header-nav .n-menu {
+  --n-item-height: 34px;
+}
+
+/* 顶栏右侧的全局加载状态 */
+.net {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 20px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--cg-dim);
+  font-size: 11px;
+  transition: color 0.2s;
+}
+.net.is-active {
+  color: var(--cg-accent);
+}
+.net-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cg-ok);
+}
+
+/* ---------- 内容区 ---------- */
+.app-main {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 16px 20px 0;
+}
+
 /* ---------- 表格里的单元格 ---------- */
 
 /* 单行、超长省略。表格行高统一，长内容进 tooltip */

@@ -112,7 +112,21 @@ export default {
     "lastRun": "上次巡检",
     "lastResult": "上轮刷新 {ok} 个，失败 {bad} 个",
     "never": "还没跑过",
-    "requestPathRefreshes": "有 {n} 次是在请求路径上临时刷的 —— 说明巡检没覆盖住"
+    "requestPathRefreshes": "有 {n} 次是在请求路径上临时刷的 —— 说明巡检没覆盖住",
+    "sticky": "会话绑定",
+    "statRequests": "累计请求",
+    "stat24h": "近 24 小时",
+    "runtimeEntries": "运行日志",
+    "blocked": "拦截",
+    "errors": "错误",
+    "reqId": "响应头 reqId",
+    "stuckTitle": "卡住的号",
+    "stuckNone": "没有被卡住的号。",
+    "refreshing": "正在刷新",
+    "thisRound": "本轮",
+    "totalRefreshed": "累计刷新",
+    "reqPathTitle": "请求路径上临时刷新",
+    "nextRun": "下次巡检"
   },
   "accounts": {
     "title": "号池",
@@ -307,6 +321,19 @@ export default {
     "modelCount": "{n} 个",
     "refreshModels": "从上游刷新",
     "modelsRefreshed": "已触发刷新",
-    "savedHint": "已保存（部分项需要重启容器才生效）"
+    "savedHint": "已保存（部分项需要重启容器才生效）",
+    "sourceTitle": "设置从哪来",
+    "sourceHint": "这里改的值落库并覆盖 .env；守卫那几项立即生效，日志上限在下次清理时生效。",
+    "dirty": "未保存 {n} 项",
+    "synced": "已同步",
+    "hotNow": "立即生效",
+    "hotLater": "下次清理生效",
+    "hotReadonly": "只读",
+    "saveHint": "只有改动过的项会被提交",
+    "revert": "还原",
+    "pruneNow": "立即清理日志",
+    "pruned": "日志已清理",
+    "resetKeyHint": "重置后会重新派发一个登录密钥，当前会话不受影响",
+    "modelsSource": "来源"
   }
 };
