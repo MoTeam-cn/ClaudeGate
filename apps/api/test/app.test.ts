@@ -34,6 +34,7 @@ function eq(name: string, a: unknown, b: unknown): void {
 }
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const ADMIN_KEY = "api-test-admin";
 
 const watchdog = setTimeout(() => { console.log("\n!! 超时"); process.exit(3); }, 60000);
 
@@ -116,10 +117,13 @@ function sseRequest(body: unknown): Promise<{
   });
 }
 
+/** 登录之后拿到的会话 Cookie，plain() 会自动带上 */
+let SESSION = "";
+
 function plain(
   pathname: string,
-  opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}
-): Promise<{ status: number; text: string; location: string }> {
+  opts: { method?: string; body?: unknown; headers?: Record<string, string>; withCsrf?: boolean } = {}
+): Promise<{ status: number; text: string; location: string; setCookie: string }> {
   return new Promise((resolve, reject) => {
     const payload = opts.body === undefined ? null : Buffer.from(JSON.stringify(opts.body));
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
@@ -127,6 +131,9 @@ function plain(
       headers["content-type"] = "application/json";
       headers["content-length"] = String(payload.length);
     }
+    if (SESSION && headers.cookie === undefined) headers.cookie = SESSION;
+    /* 改状态的方法要带这个头，和浏览器里 axios 的做法一致 */
+    if (opts.withCsrf !== false) headers["x-cg-csrf"] = "1";
     const req = http.request(
       { hostname: "127.0.0.1", port, path: pathname, method: opts.method ?? "GET", headers, agent: false },
       (res) => {
@@ -135,7 +142,8 @@ function plain(
         res.on("end", () => resolve({
           status: res.statusCode ?? 0,
           text: Buffer.concat(c).toString("utf8"),
-          location: String(res.headers.location ?? "")
+          location: String(res.headers.location ?? ""),
+          setCookie: String(res.headers["set-cookie"] ?? "")
         }));
       }
     );
@@ -143,6 +151,40 @@ function plain(
     req.end(payload ?? undefined);
   });
 }
+
+/* ================= A0. 控制台登录态 ================= */
+console.log("\n=== A0. 控制台登录态（Cookie 票据） ===");
+
+/* 没登录：接口一律 401 */
+eq("没有 Cookie /api/overview 401", (await plain("/api/overview")).status, 401);
+
+/* 旧做法（请求头里塞密钥）必须失效 —— 这正是这次要换掉的东西 */
+const oldHeader = await plain("/api/overview", { headers: { "x-admin-token": ADMIN_KEY } });
+eq("旧式 x-admin-token 已不作数", oldHeader.status, 401);
+
+/* 密钥错 */
+eq("错密钥登录 401",
+  (await plain("/api/session", { method: "POST", body: { key: "wrong" } })).status, 401);
+eq("空密钥登录 400",
+  (await plain("/api/session", { method: "POST", body: { key: "" } })).status, 400);
+
+/* 密钥对 */
+const logged = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
+eq("正确密钥登录 200", logged.status, 200);
+const cookie = logged.setCookie.split(";")[0] ?? "";
+ok("发了 cg_session Cookie", cookie.startsWith("cg_session="), cookie.slice(0, 40));
+ok("Cookie 是 HttpOnly", /httponly/i.test(logged.setCookie), logged.setCookie);
+ok("Cookie 是 SameSite=Strict", /samesite=strict/i.test(logged.setCookie), logged.setCookie);
+ok("票据是签名串而不是密钥明文", !logged.setCookie.includes(ADMIN_KEY));
+
+SESSION = cookie;
+eq("带上 Cookie 就能读", (await plain("/api/overview")).status, 200);
+
+/* CSRF：改状态的方法必须要那个头 */
+eq("POST 不带 x-cg-csrf 403",
+  (await plain("/api/settings", { method: "POST", body: { guardMode: "strict" }, withCsrf: false })).status, 403);
+eq("POST 带 x-cg-csrf 200",
+  (await plain("/api/settings", { method: "POST", body: { guardMode: "strict" } })).status, 200);
 
 /* ================= A. Fastify 真的在路由 ================= */
 console.log("\n=== A. 路由归 Fastify ===");
@@ -198,7 +240,7 @@ if (fs.existsSync(webIndex)) {
   eq("旧面板 API 已删除", (await plain("/panel/api?action=overview")).status, 404);
 
   /* 模板管理接口 */
-  const tpl = await plain("/api/templates", { headers: { "x-admin-token": "api-test-admin" } });
+  const tpl = await plain("/api/templates");
   eq("模板列表 200", tpl.status, 200);
   ok("列表里有 default", tpl.text.includes('"id":"default"'), tpl.text.slice(0, 200));
 } else {
@@ -251,8 +293,23 @@ ok("四个事件一个不漏", (sse.text.match(/^event: /gm) ?? []).length >= 4,
 ok("首字节 < 1s（没被 Fastify 攒着）", sse.firstByteMs > 0 && sse.firstByteMs < 1000, "firstByteMs=" + sse.firstByteMs);
 ok("分段到达而不是一次性", sse.chunks >= 2, "chunks=" + sse.chunks);
 
-/* ================= F. 关停 ================= */
-console.log("\n=== F. 关停 ===");
+/* ================= F. 登出 ================= */
+console.log("\n=== F. 登出 ===");
+/* 票据是无状态的，所以「登出」不能只清浏览器 Cookie —— 必须让服务端也认不出来。
+   会话代次 +1 就是干这个的。这里直接拿同一个 Cookie 再打一次验证。 */
+const cookieBefore = SESSION;
+eq("登出 200", (await plain("/api/session", { method: "DELETE" })).status, 200);
+SESSION = cookieBefore;
+eq("登出后旧 Cookie 立刻失效", (await plain("/api/overview")).status, 401);
+
+/* 重新登录还能用（代次变了，新票据对得上） */
+const relogin = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
+eq("重新登录 200", relogin.status, 200);
+SESSION = relogin.setCookie.split(";")[0] ?? "";
+eq("新票据可用", (await plain("/api/overview")).status, 200);
+
+/* ================= G. 关停 ================= */
+console.log("\n=== G. 关停 ===");
 await app.close();
 await runtime.close();
 await upstream.close();

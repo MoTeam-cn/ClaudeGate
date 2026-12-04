@@ -49,6 +49,15 @@ export interface Config {
   dataDir: string;
   secret: string;
 
+  /**
+   * 控制台挂载路径，默认 /panel。
+   * 改成别的（比如 /x9k2m）能让扫路径的脚本猜不到入口 —— 只是提高门槛，
+   * 真正的防线仍然是登录密钥。
+   */
+  panelPath: string;
+  /** 访问 / 时要不要 302 到控制台。把路径改隐蔽了还想留个便利入口就开着 */
+  panelRootRedirect: boolean;
+
   upstreamBase: string;
   upstreamProxy: string;
   /** 上游通道：auto / https / fetch */

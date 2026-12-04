@@ -14,7 +14,7 @@ import RequestIndicator from "./components/RequestIndicator.vue";
 import { NAV } from "./navigation";
 import { LOCALES, useAppLocale } from "./i18n";
 import type { LocaleCode } from "./i18n";
-import { clearToken } from "./api/client";
+import { logout as apiLogout } from "./api/session";
 
 const route = useRoute();
 const router = useRouter();
@@ -32,8 +32,8 @@ function go(key: string): void {
   void router.push({ name: key });
 }
 
-function logout(): void {
-  clearToken();
+async function logout(): Promise<void> {
+  await apiLogout();
   void router.replace({ name: "login" });
 }
 </script>

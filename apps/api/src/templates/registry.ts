@@ -57,6 +57,8 @@ const BUILTIN_ID = "default";
 export interface RegistryOptions {
   builtinDir: string;
   userDir: string;
+  /** 挂载前缀，来自 PANEL_PATH（默认 /panel）。模板挂到 <前缀>/t/<id>/ */
+  mountPrefix: string;
   settings: { get(key: string, fallback?: string): string | undefined; set(key: string, value: string): void };
 }
 
@@ -142,7 +144,7 @@ export function createTemplateRegistry(opts: RegistryOptions): TemplateRegistry 
     return list().map((t) => ({
       ...t,
       active: t.id === act,
-      mount: "/panel/t/" + t.id + "/"
+      mount: opts.mountPrefix + "/t/" + t.id + "/"
     }));
   }
 

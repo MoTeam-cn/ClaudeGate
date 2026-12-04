@@ -133,21 +133,9 @@ export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntim
   const deps: AdminDeps = { ctx: runtime.ctx, refreshUsage: createRefreshUsage(runtime.ctx) };
 
   /*
-   * 鉴权：整个 /api/* 一次性过。core 的 createPanelApi 里也有同样的
-   * adminKey.verify，但这里在 Fastify 层挡住，路由处理器就不必再判。
+   * 鉴权不在这里 —— apps/api/src/app.ts 有一条覆盖整个 /api/* 的 onRequest 钩子，
+   * 走的是 Cookie 会话票据（见 session.ts）。这里只负责把 REST 路径翻成 action。
    */
-  app.addHook("onRequest", async (req: FastifyRequest, reply: FastifyReply) => {
-    const url = req.raw.url ?? "";
-    if (!url.startsWith("/api/")) return;
-    /* /api/hello 是 core 的公开探活接口，不该被管理员令牌挡住 */
-    if (url === "/api/hello" || url === "/api/hello/") return;
-    const token = String(req.raw.headers["x-admin-token"] ?? "");
-    if (runtime.ctx.adminKey.verify(token)) return;
-    await reply.code(401).send({ error: { message: "管理员令牌无效或缺失", code: "unauthorized" } });
-  });
-
-  /* 登录用：令牌对就回 200，前端拿它确认密钥有效 */
-  app.get("/api/session", async () => ({ ok: true }));
 
   function urlOf(req: FastifyRequest): URL {
     return new URL(req.raw.url ?? "/", "http://localhost");

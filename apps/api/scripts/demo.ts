@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+/**
+ * 演示面板。
+ *
+ * 只为了看界面：塞一批假账号、假 Key、假日志，然后照常起服务。
+ * **不连上游**（IP_CHECK=off、不配代理），发出去的请求一律 401/找不到号，
+ * 所以这个入口只适合本地看效果，不要挂到公网。
+ *
+ * 运行：npm run demo
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { createRuntime } from "@claudegate/core/src/server.ts";
+import type { UsageSnapshot } from "@claudegate/core/src/types.ts";
+
+import { createApp } from "../src/app.ts";
+
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const DATA_DIR = process.env.DEMO_DATA_DIR ?? path.join(REPO, ".demo-data");
+const PORT = Number(process.env.PORT ?? 8088);
+const ADMIN = process.env.ADMIN_TOKEN ?? "demo-panel-key";
+
+/* 先把 process.env 铺开 —— 这样 PANEL_PATH / PANEL_ROOT_REDIRECT 之类的
+   环境变量也能直接试，不用改脚本；下面几项是演示场景的固定值，覆盖掉同名环境变量。 */
+const runtime = createRuntime({
+  ...process.env,
+  PORT: String(PORT),
+  HOST: process.env.HOST ?? "127.0.0.1",
+  DATA_DIR,
+  ADMIN_TOKEN: ADMIN,
+  SECRET: "demo-secret-not-for-production-use",
+  IP_CHECK: "off",
+  TOKEN_AUTO_REFRESH: "off",
+  LOG_LEVEL: "warn",
+  PUBLIC_URL: "http://127.0.0.1:" + PORT,
+  CG_ENV_FILE: ""
+});
+
+const { accounts, keys, logs, settings } = runtime.ctx;
+
+function usage(windows: Record<string, [number, number | null]>, sub = "max_5x"): UsageSnapshot {
+  const out: Record<string, { utilization: number | null; resetsAt: number | null; status?: string }> = {};
+  const now = Math.floor(Date.now() / 1000);
+  for (const k of Object.keys(windows)) {
+    const [util, resetInSec] = windows[k];
+    out[k] = { utilization: util, resetsAt: resetInSec === null ? null : now + resetInSec, status: util >= 0.95 ? "rejected" : "allowed" };
+  }
+  return { ok: true, source: "oauth", subscriptionType: sub, windows: out, fetchedAt: Date.now() };
+}
+
+function seed(): void {
+  if (accounts.list().length) {
+    console.log("已有数据，跳过播种（想重来就删掉 " + DATA_DIR + "）");
+    return;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const now = Date.now();
+
+  /* ---------- 号码 ---------- */
+  const a1 = accounts.create({ label: "主力号 · 长期", kind: "oauth", accessToken: "demo-a1", refreshToken: "demo-r1", expiresAt: nowSec + 7200, scope: "user:inference user:profile" });
+  accounts.update(a1.id, { email: "main@example.com" });
+  accounts.saveUsage(a1.id, usage({ five_hour: [0.62, 3 * 3600], seven_day: [0.31, 4 * 86400] }));
+  for (let i = 0; i < 128; i++) accounts.bumpRequest(a1.id);
+
+  const a2 = accounts.create({ label: "备用号", kind: "oauth", accessToken: "demo-a2", refreshToken: "demo-r2", expiresAt: nowSec + 5400, scope: "user:inference" });
+  accounts.update(a2.id, { email: "backup@example.com" });
+  accounts.saveUsage(a2.id, usage({ five_hour: [0.12, 4 * 3600], seven_day: [0.08, 6 * 86400] }));
+  for (let i = 0; i < 34; i++) accounts.bumpRequest(a2.id);
+
+  const a3 = accounts.create({ label: "Console · 生产", kind: "apikey", apiKey: "sk-ant-api03-DEMO-aaaaaaaaaaaaaaaaaaaaaaaa" });
+  accounts.saveUsage(a3.id, usage({ input_tokens: [0.44, 60], output_tokens: [0.71, 60] }, "console"));
+  for (let i = 0; i < 402; i++) accounts.bumpRequest(a3.id);
+
+  const a4 = accounts.create({ label: "旧号（429 冷却中）", kind: "oauth", accessToken: "demo-a4", refreshToken: "demo-r4", expiresAt: nowSec + 3600 });
+  accounts.update(a4.id, { email: "old@example.com" });
+  accounts.saveUsage(a4.id, usage({ five_hour: [0.97, 40 * 60], seven_day: [0.55, 5 * 86400] }));
+  accounts.markError(a4.id, "429 rate_limit_error: 5 小时窗口已满", 9 * 60 * 1000);
+
+  const a5 = accounts.create({ label: "订阅已到期", kind: "oauth", accessToken: "demo-a5", refreshToken: "demo-r5", expiresAt: nowSec + 1800 });
+  accounts.update(a5.id, { email: "expired@example.com" });
+  accounts.saveUsage(a5.id, usage({ five_hour: [1, 3600], seven_day: [1, 3 * 86400] }));
+  accounts.markExhausted(a5.id, "5 小时窗口用量已打满", nowSec + 3300);
+
+  const a6 = accounts.create({ label: "Console · 已停用", kind: "apikey", apiKey: "sk-ant-api03-DEMO-bbbbbbbbbbbbbbbbbbbbbbbb" });
+  accounts.update(a6.id, { status: "disabled" });
+  for (let i = 0; i < 12; i++) accounts.bumpRequest(a6.id);
+
+  const a7 = accounts.create({ label: "异常号（401）", kind: "oauth", accessToken: "demo-a7", refreshToken: "demo-r7", expiresAt: nowSec - 600 });
+  accounts.update(a7.id, { email: "broken@example.com" });
+  accounts.setStatus(a7.id, "error", "401 invalid x-api-key：这个号的 Key 被上游吊销了");
+
+  /* ---------- Key ---------- */
+  const k1 = keys.create({ name: "Claude Code", fingerprintMode: "claude_code", quotaEnabled: true, rateLimitPerMin: 60, dailyRequestLimit: 2000, dailyTokenLimit: 40_000_000 });
+  const k2 = keys.create({ name: "脚本 · 批量任务", fingerprintMode: "passthrough", quotaEnabled: true, dailyRequestLimit: 500 });
+  const k3 = keys.create({ name: "已停用", fingerprintMode: "claude_code" });
+  keys.update(k3.id, { enabled: false });
+
+  void k1; void k2;
+
+  /* ---------- 请求日志 ---------- */
+  const models = ["claude-opus-5-5", "claude-sonnet-4-5-20250929", "claude-haiku-4-5-20251001", "deepseek-v4.1-flash"];
+  const outcomes: Array<"ok" | "ok" | "ok" | "ok" | "blocked" | "error"> = ["ok", "ok", "ok", "ok", "blocked", "error"];
+  const paths = ["/v1/messages", "/v1/messages", "/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"];
+
+  for (let i = 0; i < 60; i++) {
+    const outcome = outcomes[i % outcomes.length];
+    const model = models[i % models.length];
+    const stream = i % 3 !== 0;
+    const ts = now - i * 97_000;
+    logs.writeRequest({
+      id: "demo-req-" + i,
+      ts,
+      clientIp: "192.168.1." + (10 + (i % 20)),
+      apiKeyId: i % 5 === 0 ? k2.id : k1.id,
+      apiKeyName: i % 5 === 0 ? k2.name : k1.name,
+      protocol: model.startsWith("deepseek") ? "openai" : "anthropic",
+      method: "POST",
+      path: paths[i % paths.length] ?? "/v1/messages",
+      model,
+      upstreamModel: model,
+      accountId: outcome === "ok" ? a1.id : null,
+      accountLabel: outcome === "ok" ? a1.label : null,
+      status: outcome === "ok" ? 200 : outcome === "blocked" ? 400 : 529,
+      outcome,
+      blockReason: outcome === "blocked" ? "stego_marker_detected" : null,
+      blockDetail: outcome === "blocked" ? "输出里带了已知的隐写码位" : null,
+      durationMs: 420 + ((i * 37) % 2600),
+      stream,
+      promptTokens: 800 + ((i * 613) % 9000),
+      completionTokens: stream ? 120 + ((i * 97) % 900) : 0,
+      cacheCreationTokens: stream ? 240 : 0,
+      cacheReadTokens: stream ? 1500 : 0,
+      errorMessage: outcome === "error" ? "upstream 529 overloaded_error" : null,
+      userAgent: "claude-cli/2.1.293 (external, cli)"
+    });
+  }
+
+  /* ---------- 运行日志 ---------- */
+  const boot = now - 3 * 3600_000;
+  const rt: Array<[string, string, string]> = [
+    ["info", "app", "claude-gateway listening on 127.0.0.1:8088"],
+    ["info", "app", "guard=strict injectMissing=false transport=https upstream=https://api.anthropic.com"],
+    ["info", "pool", "scheduler warmed up, 6 accounts"],
+    ["info", "token", "token auto refresh every 60s, lead 600s"],
+    ["info", "token", "refreshed 2 of 6 accounts"],
+    ["warn", "pool", "account 旧号（429 冷却中） cooling down, 9m left"],
+    ["info", "models", "catalog refreshed from builtin, 22 entries"],
+    ["error", "upstream", "upstream 529 overloaded_error on claude-opus-5-5"],
+    ["info", "quota", "api key 脚本 · 批量任务 used 12/500 today"],
+    ["warn", "security", "stego marker detected in output, request blocked"],
+    ["info", "pool", "account 订阅已到期 exhausted until 5h window resets"],
+    ["info", "app", "control panel login ok from 192.168.1.11"]
+  ];
+  for (let i = 0; i < rt.length; i++) {
+    const r = rt[i];
+    if (!r) continue;
+    logs.runtime(r[0], r[1], r[2]);
+    void boot;
+  }
+
+  settings.setMany({ guardMode: "strict", stegoMode: "block", reqIdInResponse: "error", logRetentionDays: 14, runtimeLogMax: 20000 });
+  logs.flush();
+
+  console.log("已播种：" + accounts.list().length + " 个账号、" + keys.list().length + " 个 Key、60 条请求日志");
+}
+
+seed();
+
+const app = createApp(runtime);
+
+try {
+  await app.listen({ port: PORT, host: process.env.HOST ?? "127.0.0.1" });
+} catch (e) {
+  console.error("起不来（端口被占？换个 PORT）：" + (e instanceof Error ? e.message : String(e)));
+  process.exit(1);
+}
+
+const panel = runtime.cfg.panelPath;
+const line = "=".repeat(66);
+console.log([
+  "",
+  line,
+  "  演示面板已启动（只有假数据，不连上游）",
+  "",
+  "    地址： http://127.0.0.1:" + PORT + panel,
+  "    密钥： " + ADMIN,
+  "",
+  "  数据目录： " + DATA_DIR + "（想重来就删掉它）",
+  line,
+  ""
+].join(String.fromCharCode(10)));
+
+/* 让脚本保持前台运行，Ctrl+C 退出 */
+process.on("SIGINT", () => {
+  void app.close().then(() => runtime.close()).then(() => process.exit(0));
+});

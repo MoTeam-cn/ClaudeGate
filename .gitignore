@@ -6,6 +6,9 @@ data-preview/
 .env.local
 *.log
 
+# 演示数据
+.demo-data/
+
 # 构建临时目录（火绒会拦 %TEMP%，Vite/esbuild 的 TEMP 指到这里）
 .tmp/
 

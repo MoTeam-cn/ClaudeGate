@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "start": "npm -w @claudegate/api run start",
+    "demo": "node --experimental-strip-types apps/api/scripts/demo.ts",
     "start:bun": "bun apps/api/src/server.ts",
     "dev": "npm -w @claudegate/api run dev",
     "typecheck": "npm -w @claudegate/core run typecheck",

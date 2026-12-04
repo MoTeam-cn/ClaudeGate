@@ -16,19 +16,7 @@
  */
 import http from "node:http";
 
-/* client.ts 只在函数体内碰 localStorage，给个假的就能在 Node 里跑 */
-const store: Record<string, string> = {};
-(globalThis as unknown as { localStorage: unknown }).localStorage = {
-  getItem: (k: string) => store[k] ?? null,
-  setItem: (k: string, v: string) => {
-    store[k] = v;
-  },
-  removeItem: (k: string) => {
-    delete store[k];
-  }
-};
-
-const { http: api, requestState } = await import("../src/api/client.ts");
+const { http: api, requestState, setUnauthorizedHandler } = await import("../src/api/client.ts");
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -87,8 +75,14 @@ ok("失败后 pending 归零", requestState.pending === 0, String(requestState.p
    结果顶层进度条永远读不到「刚才失败了」，红灯从来没亮过 */
 ok("失败计数 +1 且不被清掉", requestState.errorSeq === before + 1, before + " -> " + requestState.errorSeq);
 
-console.log("\n=== E. 401 清令牌 ===");
-store["cg_admin"] = "old-token";
+console.log("\n=== E. 401 通知路由 ===");
+/* 登录态现在在 HttpOnly Cookie 里，前端没有令牌可清 —— */
+/* 401 时 client 只负责「通知」，跳转由 router 决定（避免 client 依赖路由） */
+let notified = 0;
+setUnauthorizedHandler(() => {
+  notified += 1;
+});
+
 const s401 = http.createServer((_q, s) => {
   s.writeHead(401, { "content-type": "application/json" });
   s.end("{}");
@@ -97,7 +91,12 @@ await new Promise<void>((r) => s401.listen(0, "127.0.0.1", r));
 const p401 = (s401.address() as { port: number }).port;
 await api.get("http://127.0.0.1:" + p401 + "/x").catch(() => null);
 await sleep(10);
-ok("401 之后令牌被清掉", !store["cg_admin"], String(store["cg_admin"]));
+ok("401 触发了未授权回调", notified === 1, "notified=" + notified);
+
+/* /session 的 401 是「没登录」，不该再触发一次跳转 —— 否则登录页会自己把自己踢走 */
+await api.get("http://127.0.0.1:" + p401 + "/session").catch(() => null);
+await sleep(10);
+ok("/session 的 401 不触发回调", notified === 1, "notified=" + notified);
 
 server.close();
 s401.close();

@@ -180,6 +180,18 @@ function onMore(a: Account, key: string): void {
   else if (key === "remove") void remove(a);
 }
 
+/**
+ * 展示用的状态。
+ *
+ * 后端的 AccountStatus 只有 active / disabled / error / exhausted ——
+ * 「冷却中」不是一个状态，而是 active 加上一个还没到期的 cooldownUntil。
+ * 不在这儿翻一下，界面上就会把一个正在冷却的号显示成「可用」。
+ */
+function displayStatus(a: Account): string {
+  if (a.status === "active" && a.cooldownUntil && a.cooldownUntil * 1000 > now.value) return "cooling";
+  return a.status;
+}
+
 function countdownOf(a: Account): string {
   const until = a.cooldownUntil ?? (a.status === "exhausted" ? a.exhaustedUntil : null);
   if (!until || until * 1000 <= now.value) return "";
@@ -205,7 +217,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
     title: t("accounts.colStatus"), key: "status", width: 150,
     render: (a) => h(NSpace, { size: 4, align: "center" }, {
       default: () => [
-        h(StatusTag, { status: a.status, countdown: countdownOf(a) }),
+        h(StatusTag, { status: displayStatus(a), countdown: countdownOf(a) }),
         a.lastError
           ? h(NTooltip, {}, {
               trigger: () => h(NText, { type: "error", style: "font-size:11px;cursor:help" }, { default: () => "!" }),

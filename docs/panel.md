@@ -34,7 +34,8 @@
 =========================================================================
 ```
 
-密钥存在浏览器 `localStorage` 的 `cg_admin` 里，之后所有 `/api/*` 请求都带 `x-admin-token` 头
+密钥在登录时 POST 一次（`POST /api/session`），服务端回一个 **HttpOnly Cookie 票据**；
+之后浏览器只带 Cookie —— JS 从头到尾碰不到票据，localStorage 里也没有任何密钥可偷。
 （**不放 URL** —— URL 会进浏览器历史、Referer 和服务端日志）。
 
 忘了密钥：在「设置」里重置，或删掉 `data/admin-key.json` 重启重新派发。
@@ -179,3 +180,21 @@ GET    /api/templates/:id/manifest   模板自述文件
 
 返回值是 `{ ok, value }` 而不是 `value | null`：早先版本失败与「成功但返回 null」都是 null，
 调用方分不开，按钮 loading 也就在错的时机收掉。
+
+## 演示模式
+
+只想看界面的话：
+
+```bash
+npm run demo
+```
+
+起一个只带假数据的实例（7 个各种状态的账号、3 个 Key、60 条请求日志），
+默认 `http://127.0.0.1:8088/panel`，密钥 `demo-panel-key`。
+**不连上游**，别挂公网。数据在 `.demo-data/`，删掉就是重来。
+
+## URL 里没有 #
+
+路由用 history 模式，地址是真正的路径（`/panel/t/default/accounts`）。
+深链刷新时服务端会把外壳回下去，并注入 `<base href="<挂载点>/">`，
+所以相对资源路径在任何深度的 URL 下都解析到挂载点 —— 这也是模板能挂到任意目录的前提。

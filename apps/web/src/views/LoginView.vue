@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { NButton, NCard, NInput, NSpace, NText, useMessage } from "naive-ui";
 
-import { http, setToken, errText } from "../api/client";
+import { errText } from "../api/client";
+import { ensureSession, login } from "../api/session";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -14,6 +15,10 @@ const message = useMessage();
 const key = ref("");
 const busy = ref(false);
 
+function next(): string {
+  return typeof route.query.next === "string" ? route.query.next : "";
+}
+
 async function submit(): Promise<void> {
   const v = key.value.trim();
   if (!v) {
@@ -22,17 +27,21 @@ async function submit(): Promise<void> {
   }
   busy.value = true;
   try {
-    /* 先拿一次真请求验，错的密钥不写进 localStorage */
-    await http.get("/session", { headers: { "x-admin-token": v } });
-    setToken(v);
-    const next = typeof route.query.next === "string" ? route.query.next : "";
-    void router.replace(next || { name: "overview" });
+    /* 唯一一次把密钥发出去。之后浏览器手里只剩一个 HttpOnly Cookie，JS 读不到 */
+    await login(v);
+    key.value = "";
+    void router.replace(next() || "/");
   } catch (e) {
-    message.error(t("login.invalid") + "：" + errText(e));
+    message.error(t("login.invalid") + ": " + errText(e));
   } finally {
     busy.value = false;
   }
 }
+
+onMounted(async () => {
+  /* 票据还有效就直接进去，不用再输一遍 */
+  if (await ensureSession(true)) void router.replace(next() || "/");
+});
 </script>
 
 <template>
