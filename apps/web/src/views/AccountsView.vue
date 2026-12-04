@@ -46,6 +46,8 @@ interface Account {
   deviceId: string | null;
   /** OAuth 号的 account_uuid，full 模式下写进 metadata.user_id */
   accountUuid: string | null;
+  /** 后端在 DEVICE_ID_MODE=shared 时置 true：这一行显示的是全池共用那个 */
+  deviceIdShared?: boolean;
   createdAt: number | null;
 }
 
@@ -371,7 +373,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
        没生成过就明写待生成，别用空字符串让人以为是后端没实现 */
     title: t("accounts.colDevice"),
     key: "deviceId",
-    width: 140,
+    width: 168,
     render: (a) => {
       if (!a.deviceId) {
         return tip(
@@ -379,12 +381,18 @@ const columns = computed<DataTableColumns<Account>>(() => [
           () => lines(t("accounts.deviceHint"))
         );
       }
+      const cell = a.deviceIdShared
+        ? h("div", { class: "cell-line", style: "gap:4px" }, [
+            h("span", { class: "mono dim" }, a.deviceId!.slice(0, 8) + "…"),
+            h(NTag, { size: "tiny", bordered: false, type: "warning" }, { default: () => t("accounts.deviceShared") })
+          ])
+        : h("span", { class: "mono dim" }, a.deviceId!.slice(0, 8) + "…");
       return tip(
-        () => h("span", { class: "mono dim" }, a.deviceId!.slice(0, 8) + "…"),
+        () => cell,
         () => lines(
           a.deviceId,
           a.accountUuid ? t("accounts.accountUuid") + "：" + a.accountUuid : null,
-          t("accounts.deviceHint")
+          a.deviceIdShared ? t("accounts.deviceSharedHint") : t("accounts.deviceHint")
         ),
         420
       );

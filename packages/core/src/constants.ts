@@ -55,6 +55,8 @@ export const CC_VERSION = "2.1.293";
 export const CC_UA = "claude-cli/" + CC_VERSION + " (external, cli)";
 
 export const GUARD_MODES: readonly GuardMode[] = ["strict", "lenient", "off"];
+/* DEVICE_ID_MODE 认这三种写法，统一归一化到两个值 */
+export const DEVICE_ID_MODES = ["per-account", "shared", "per_account", "shared-all"] as const;
 export const OAUTH_MODES: readonly OAuthMode[] = ["claude_ai", "console", "design"];
 
 /** 由 Claude Code 或网关决定的头，不接受客户端伪造 */

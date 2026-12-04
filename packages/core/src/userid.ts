@@ -5,6 +5,26 @@ export function newDeviceId(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
+/**
+ * 全池共用的 device_id。
+ *
+ * DEVICE_ID_MODE=shared 时所有账号都用这一个，落在 settings 表里，首次用到时生成。
+ * 理由：出口只有一个 IP 的情况下，「一个 IP + 一台设备 + 几个号」比
+ * 「一个 IP + 三台设备」更像正常用户。
+ *
+ * 只用 get/set 两个方法，测试里塞个假对象就能跑。
+ */
+export function sharedDeviceId(settings: {
+  get(key: string, fallback?: string): string | undefined;
+  set(key: string, value: string): void;
+}): string {
+  const cur = settings.get("sharedDeviceId", "");
+  if (cur) return cur;
+  const fresh = newDeviceId();
+  settings.set("sharedDeviceId", fresh);
+  return fresh;
+}
+
 export type UserIdMode = "off" | "device" | "full";
 
 export interface UserIdRewriteOptions {

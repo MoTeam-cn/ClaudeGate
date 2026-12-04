@@ -9,6 +9,16 @@ export type GuardMode = "strict" | "lenient" | "off";
 export type StegoMode = "block" | "strip" | "log" | "off";
 /** 请求 ID 回显模式 */
 export type ReqIdMode = "error" | "always" | "off";
+/**
+ * device_id 的分配方式。
+ *
+ * - `per-account`：每个号一个（默认）。上游看到的是「一个号一台设备」
+ * - `shared`：全池共用一个。上游看到的是「同一台设备登了多个号」
+ *
+ * 怎么选看出口：出口 IP 只有一个、号也就几个时，共用更像「一台机器多个账号」，
+ * 比「一个 IP 后面冒出三台设备」自然；反过来号多、出口 IP 也多时，按号分配更能隔开风险。
+ */
+export type DeviceIdMode = "per-account" | "shared";
 export type OAuthMode = "claude_ai" | "console" | "design";
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -64,6 +74,8 @@ export interface Config {
   transport: "auto" | "https" | "fetch";
   /** metadata.user_id 的重写模式 */
   rewriteUserId: UserIdMode;
+  /** device_id 怎么分配：按号一个 / 全池共用 */
+  deviceIdMode: DeviceIdMode;
   tlsMin: string;
   /** 出站 TLS 密码套件；空串表示用 Node 默认 */
   tlsCiphers: string;

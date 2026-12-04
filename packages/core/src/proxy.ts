@@ -1,5 +1,5 @@
 import { buildUpstreamHeaders, upstreamRequest } from "./upstream.ts";
-import { rewriteUserId } from "./userid.ts";
+import { rewriteUserId, sharedDeviceId } from "./userid.ts";
 import {
   injectAttributionHeader,
   clientVersion,
@@ -186,7 +186,10 @@ async function sendOnce(
 
   /* 一个号固定一个 device_id，别让上游看到同一个号在到处漂 */
   if (account && body && typeof body === "object" && !Array.isArray(body)) {
-    const deviceId = ctx.accounts.ensureDeviceId(account.id);
+    /* 一个号固定一个 device_id；DEVICE_ID_MODE=shared 时全池共用同一个 */
+    const deviceId = cfg.deviceIdMode === "shared"
+      ? sharedDeviceId(ctx.settings)
+      : ctx.accounts.ensureDeviceId(account.id);
     const hdrSession = req.headers["x-claude-code-session-id"];
     const sessionId = typeof hdrSession === "string" && hdrSession ? hdrSession : crypto.randomUUID();
     const r = rewriteUserId(body as Record<string, unknown>, {

@@ -5,6 +5,7 @@ import { dayString } from "../store/apikeys.ts";
 import type { RequestLogQuery, RuntimeLogQuery } from "../types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, publicKey } from "./views.ts";
+import { sharedDeviceId } from "../userid.ts";
 import type { AdminDeps } from "./types.ts";
 
 function overview(deps: AdminDeps): Record<string, unknown> {
@@ -20,6 +21,8 @@ function overview(deps: AdminDeps): Record<string, unknown> {
     stegoMode: cfg.stegoMode,
     reqIdInResponse: cfg.reqIdInResponse,
     injectMissing: cfg.injectMissing,
+    /* 面板要能看出「设备指纹是按号分配还是全池共用」 */
+    deviceIdMode: cfg.deviceIdMode,
     upstreamBase: cfg.upstreamBase,
     pool: {
       total: snap.accounts,
@@ -70,9 +73,19 @@ export async function handleGet(
       sendJson(res, 200, { ok: true, data: deps.ctx.adminKey.info() });
       return;
 
-    case "accounts":
-      sendJson(res, 200, { ok: true, data: accounts.list().map(publicAccount) });
+    case "accounts": {
+      /* DEVICE_ID_MODE=shared 时全池一个 device_id：这里统一盖掉每行自己的那个，
+         面板才能如实显示「大家用的是同一个指纹」 */
+      const shared = cfg.deviceIdMode === "shared" ? sharedDeviceId(settings) : null;
+      sendJson(res, 200, {
+        ok: true,
+        data: accounts.list().map((a) => {
+          const base = publicAccount(a);
+          return shared ? { ...base, deviceId: shared, deviceIdShared: true } : base;
+        })
+      });
       return;
+    }
 
     /* 令牌后台巡检的状态：上次巡检时间、刷了几个、有没有错，
        以及「请求路径上兜底刷了几次」—— 这个数长期非零说明巡检没覆盖住 */

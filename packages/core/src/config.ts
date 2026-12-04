@@ -1,8 +1,8 @@
 import path from "node:path";
-import { PROD, DEFAULT_SCOPES, GUARD_MODES, OAUTH_MODES, BORINGSSL_CIPHERS, USER_ID_MODES, TRANSPORT_MODES } from "./constants.ts";
+import { PROD, DEFAULT_SCOPES, GUARD_MODES, OAUTH_MODES, BORINGSSL_CIPHERS, USER_ID_MODES, TRANSPORT_MODES, DEVICE_ID_MODES } from "./constants.ts";
 import { num, bool, stripSlash } from "./utils.ts";
 import { parseModelLimits } from "./model-limits.ts";
-import type { Config, GuardMode, OAuthMode, LogLevel, StegoMode, ReqIdMode } from "./types.ts";
+import type { Config, GuardMode, OAuthMode, LogLevel, StegoMode, ReqIdMode, DeviceIdMode } from "./types.ts";
 
 const LOG_LEVELS: readonly LogLevel[] = ["debug", "info", "warn", "error"];
 const STEGO_MODES: readonly StegoMode[] = ["block", "strip", "log", "off"];
@@ -74,6 +74,12 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     ? (rawReqId as ReqIdMode)
     : "error";
 
+  /* device_id 分配方式。写错的写法退回 per-account（保持原行为，不悄悄换成共享） */
+  const rawDeviceMode = String(env.DEVICE_ID_MODE ?? "per-account").toLowerCase();
+  const deviceIdMode: DeviceIdMode = (DEVICE_ID_MODES as readonly string[]).includes(rawDeviceMode)
+    ? (rawDeviceMode.startsWith("shared") ? "shared" : "per-account")
+    : "per-account";
+
   const rawLog = String(env.LOG_LEVEL ?? "info").toLowerCase();
   const logLevel: LogLevel = (LOG_LEVELS as readonly string[]).includes(rawLog)
     ? (rawLog as LogLevel)
@@ -135,6 +141,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     transport: (TRANSPORT_MODES as readonly string[]).includes(String(env.TRANSPORT ?? "auto").toLowerCase())
       ? (String(env.TRANSPORT ?? "auto").toLowerCase() as Config["transport"])
       : "auto",
+    deviceIdMode,
     rewriteUserId: (USER_ID_MODES as readonly string[]).includes(String(env.REWRITE_USER_ID ?? "device").toLowerCase())
       ? (String(env.REWRITE_USER_ID ?? "device").toLowerCase() as Config["rewriteUserId"])
       : "device",

@@ -16,6 +16,7 @@ import path from "node:path";
 
 import { createGateway } from "../src/server.ts";
 import { checkIdentity, IDENTITY_LINES, systemDigest } from "../src/security/identity.ts";
+import { sharedDeviceId } from "../src/userid.ts";
 import { BILLING_HEADER_PREFIX } from "../src/fingerprint/attribution.ts";
 import { signGatewayToken } from "../src/tokens.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
@@ -130,6 +131,31 @@ const laxToken = signGatewayToken(lax.cfg, "default");
 const off = await request(laxPort, "/v1/messages",
   { headers: { ...h, authorization: "Bearer " + laxToken }, body: MSG, raw: true });
 eq("IDENTITY_MODE=off 时不查", off.status, 200);
+
+/* ---- device_id 分配方式 ----
+   出口只有一个 IP 时，全池共用同一个 device_id 比「一个 IP 后面三台设备」更像正常用户 */
+eq("DEVICE_ID_MODE 默认按号分配", lax.cfg.deviceIdMode, "per-account");
+
+const sharedGw = createGateway({
+  PORT: "0", HOST: "127.0.0.1", DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cg-dev-")),
+  SECRET: "dev", CG_ENV_FILE: "", MODEL_VALIDATION: "off", LOG_LEVEL: "error",
+  DEVICE_ID_MODE: "shared", TRANSPORT: "https"
+});
+eq("DEVICE_ID_MODE=shared 生效", sharedGw.cfg.deviceIdMode, "shared");
+
+const badGw = createGateway({
+  PORT: "0", HOST: "127.0.0.1", DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cg-dev2-")),
+  SECRET: "dev2", CG_ENV_FILE: "", MODEL_VALIDATION: "off", LOG_LEVEL: "error",
+  DEVICE_ID_MODE: "whatever", TRANSPORT: "https"
+});
+eq("非法 DEVICE_ID_MODE 退回 per-account", badGw.cfg.deviceIdMode, "per-account");
+
+/* 共用 id：第一次生成并落库，第二次原样取回，且与真 Claude Code 同形（64 位十六进制） */
+const s1 = sharedDeviceId(sharedGw.settings);
+const s2 = sharedDeviceId(sharedGw.settings);
+ok("共用 device_id 稳定", s1 === s2, s1 + " vs " + s2);
+ok("共用 device_id 是 64 位十六进制", /^[0-9a-f]{64}$/.test(s1), s1);
+ok("共用 device_id 落到了 settings", sharedGw.settings.get("sharedDeviceId", "") === s1);
 
 clearTimeout(watchdog);
 console.log("\n" + (fail === 0 ? "全部通过" : failures.join("\n")));

@@ -214,6 +214,16 @@ const stuck = computed(() => {
               </n-tag>
             </div>
           </n-descriptions-item>
+          <n-descriptions-item :label="t('overview.deviceIdMode')">
+            <n-tooltip>
+              <template #trigger>
+                <n-tag size="small" :bordered="false" :type="data.deviceIdMode === 'shared' ? 'warning' : 'default'">
+                  {{ data.deviceIdMode === "shared" ? t("overview.deviceShared") : t("overview.devicePerAccount") }}
+                </n-tag>
+              </template>
+              {{ data.deviceIdMode === "shared" ? t("overview.deviceSharedHint") : t("overview.devicePerAccountHint") }}
+            </n-tooltip>
+          </n-descriptions-item>
           <n-descriptions-item :label="t('overview.reqId')">
             <n-tag size="small" :bordered="false">{{ reqIdText(data.reqIdInResponse) }}</n-tag>
           </n-descriptions-item>

@@ -46,6 +46,8 @@ export interface Overview {
   stegoMode: string;
   reqIdInResponse: string;
   injectMissing: boolean;
+  /** per-account：每号一个 device_id / shared：全池共用 */
+  deviceIdMode: "per-account" | "shared";
   upstreamBase: string;
   pool: PoolStat;
   keys: number;
