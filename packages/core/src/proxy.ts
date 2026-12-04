@@ -202,7 +202,7 @@ async function sendOnce(
   if (account && body && typeof body === "object" && !Array.isArray(body)) {
     /* 一个号固定一个 device_id；DEVICE_ID_MODE=shared 时全池共用同一个 */
     const deviceId = cfg.deviceIdMode === "shared"
-      ? sharedDeviceId(ctx.settings)
+      ? sharedDeviceId(ctx.settings, () => ctx.accounts.firstDeviceId())
       : ctx.accounts.ensureDeviceId(account.id);
     const r = rewriteUserId(body as Record<string, unknown>, {
       deviceId,

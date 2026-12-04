@@ -88,6 +88,20 @@ export function createAccountOps(db: Database) {
   }
 
   /**
+   * 号池里已经存在的某个 device_id（按建号时间最早的算）。
+   *
+   * 用途：从「按号分配」切到「全池共用」时**沿用某个号已经在用的指纹**，
+   * 而不是凭空生成一个新的 —— 否则所有号同时换设备，上游看到的是「这批号集体换了机器」，
+   * 比一开始就统一更可疑。想指定用哪个号，走 account.shareDevice。
+   */
+  function firstDeviceId(): string | null {
+    const row = raw
+      .prepare("SELECT device_id FROM accounts WHERE device_id IS NOT NULL AND device_id <> '' ORDER BY created_at ASC LIMIT 1")
+      .get() as { device_id: string } | undefined;
+    return row ? row.device_id : null;
+  }
+
+  /**
    * 版本号按号固定，且只升不降。
    *
    * 为什么不能直接用客户端报的：device_id 是按号固定的（一个号 = 一台设备），
@@ -141,6 +155,7 @@ export function createAccountOps(db: Database) {
     reviveDue,
     clearExhausted,
     ensureDeviceId,
+    firstDeviceId,
     ensureCcVersion,
     saveUsage,
     saveRateLimit

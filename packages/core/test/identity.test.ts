@@ -158,6 +158,30 @@ ok("共用 device_id 稳定", s1 === s2, s1 + " vs " + s2);
 ok("共用 device_id 是 64 位十六进制", /^[0-9a-f]{64}$/.test(s1), s1);
 ok("共用 device_id 落到了 settings", sharedGw.settings.get("sharedDeviceId", "") === s1);
 
+/* 切到「共用」时必须沿用某个号已经在用的指纹，不能凭空造一个新的
+   —— 否则所有号同时换设备，上游看到的是「这批号集体换了机器」 */
+function fakeSettings(initial: Record<string, string> = {}) {
+  const box = { ...initial };
+  return {
+    box,
+    get: (k: string, fb = "") => box[k] ?? fb,
+    set: (k: string, v: string) => { box[k] = v; }
+  };
+}
+const fs1 = fakeSettings();
+const adopted = sharedDeviceId(fs1, () => "abcdef0123456789".padEnd(64, "0"));
+eq("切共用时沿用已有的 device_id", adopted, "abcdef0123456789".padEnd(64, "0"));
+eq("沿用的值落了库", fs1.box.sharedDeviceId, adopted);
+
+const fs2 = fakeSettings({ sharedDeviceId: "keep-me" });
+eq("已固定过就不再采纳", sharedDeviceId(fs2, () => "other"), "keep-me");
+
+const fs3 = fakeSettings();
+ok("池子里一个 device_id 都没有时才新生成", /^[0-9a-f]{64}$/.test(sharedDeviceId(fs3, () => null)));
+
+/* 新复用池：清掉上一个测试留下的共用 id，避免串味 */
+resetSessionTracker();
+
 /* ---- 会话 id 裁决 ----
    一个会话只属于一个账号：派生值必须掺账号，否则号池里三个号共用一个会话，
    上游看到「同设备、同会话、三个号」——物理上不可能的组合 */

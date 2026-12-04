@@ -15,7 +15,7 @@ export async function postAccount(
   action: string,
   body: Record<string, unknown>
 ): Promise<boolean> {
-  const { cfg, accounts } = deps.ctx;
+  const { cfg, accounts, settings } = deps.ctx;
 
   switch (action) {
     case "account.create": {
@@ -230,6 +230,29 @@ export async function postAccount(
       const one = out.results[0] ?? null;
       deps.ctx.log.info("panel: token refresh " + id + " ok=" + String(one?.ok ?? false));
       sendJson(res, 200, { ok: true, data: one });
+      return true;
+    }
+
+    /*
+     * 指定「全池共用」用哪个号已经有的 device_id。
+     * 场景：单 IP 小号池，先在 A 号上跑出了一段时间的指纹，加 B 号时希望 B 也报 A 的那台设备 ——
+     * 而不是让网关凭空生成一个新的（那样 A、B 同时换设备，更可疑）。
+     */
+    case "account.shareDevice": {
+      const id = str(body.id);
+      const acc = accounts.get(id);
+      if (!acc) {
+        sendJson(res, 404, { ok: false, error: "账号不存在" });
+        return true;
+      }
+      const dev = acc.deviceId;
+      if (!dev) {
+        sendJson(res, 400, { ok: false, error: "这个号还没有 device_id（它还没成功转发过），没法拿来做共用指纹" });
+        return true;
+      }
+      settings.set("sharedDeviceId", dev);
+      cfg.deviceIdMode = "shared";
+      sendJson(res, 200, { ok: true, data: { sharedDeviceId: dev, deviceIdMode: cfg.deviceIdMode } });
       return true;
     }
 

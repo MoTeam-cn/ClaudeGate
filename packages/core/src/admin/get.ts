@@ -76,7 +76,9 @@ export async function handleGet(
     case "accounts": {
       /* DEVICE_ID_MODE=shared 时全池一个 device_id：这里统一盖掉每行自己的那个，
          面板才能如实显示「大家用的是同一个指纹」 */
-      const shared = cfg.deviceIdMode === "shared" ? sharedDeviceId(settings) : null;
+      const shared = cfg.deviceIdMode === "shared"
+        ? sharedDeviceId(settings, () => accounts.firstDeviceId())
+        : null;
       sendJson(res, 200, {
         ok: true,
         data: accounts.list().map((a) => {
@@ -139,6 +141,8 @@ export async function handleGet(
           reqIdInResponse: cfg.reqIdInResponse,
           injectMissing: cfg.injectMissing,
           deviceIdMode: cfg.deviceIdMode,
+          /* 已固定的共用指纹；没有就是 null（第一次用到时才落库） */
+          sharedDeviceId: settings.get("sharedDeviceId", "") || null,
           logRetentionDays: Number(settings.get("logRetentionDays", "14")),
           runtimeLogMax: Number(settings.get("runtimeLogMax", "20000"))
         }

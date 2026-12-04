@@ -14,15 +14,20 @@ export function newDeviceId(): string {
  *
  * 只用 get/set 两个方法，测试里塞个假对象就能跑。
  */
-export function sharedDeviceId(settings: {
-  get(key: string, fallback?: string): string | undefined;
-  set(key: string, value: string): void;
-}): string {
+export function sharedDeviceId(
+  settings: {
+    get(key: string, fallback?: string): string | undefined;
+    set(key: string, value: string): void;
+  },
+  /** 池子里已经存在的 device_id。切到共用模式时优先沿用它，而不是新生成一个 */
+  adopt?: () => string | null
+): string {
   const cur = settings.get("sharedDeviceId", "");
   if (cur) return cur;
-  const fresh = newDeviceId();
-  settings.set("sharedDeviceId", fresh);
-  return fresh;
+  const inherited = adopt?.() ?? null;
+  const chosen = inherited || newDeviceId();
+  settings.set("sharedDeviceId", chosen);
+  return chosen;
 }
 
 export type UserIdMode = "off" | "device" | "full";

@@ -259,8 +259,20 @@ function countdownOf(a: Account): string {
   return countdown(until * 1000, now.value);
 }
 
+/**
+ * 把某个号已经在用的 device_id 定为「全池共用」的那一个。
+ *
+ * 为什么需要手动指定：从「按号分配」切到「共用」时，如果网关自己生成一个新的，
+ * 所有号会同时换设备 —— 上游看到的是「这批号集体换了机器」。沿用一个老号的指纹才平滑。
+ */
+async function shareDevice(a: Account): Promise<void> {
+  const r = await exec("share:" + a.id, () => post("/accounts/" + a.id + "/device-share"), { success: "accounts.shareDone" });
+  if (r.ok) await load(true);
+}
+
 function moreOptions(a: Account) {
   return [
+    { label: t("accounts.shareDevice"), key: "share", disabled: !a.deviceId },
     { label: t("accounts.token"), key: "token", disabled: !a.hasRefreshToken },
     { label: t("accounts.relogin"), key: "relogin", disabled: a.kind !== "oauth" },
     { type: "divider", key: "d1" },
@@ -273,7 +285,8 @@ function moreOptions(a: Account) {
 }
 
 function onMore(a: Account, key: string): void {
-  if (key === "token") void op(a, "token", "accounts.tokenDone");
+  if (key === "share") void shareDevice(a);
+  else if (key === "token") void op(a, "token", "accounts.tokenDone");
   else if (key === "relogin") void openRelogin(a);
   else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
   else if (key === "reset") void op(a, "reset", "accounts.resetDone");
@@ -417,7 +430,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colActions"),
     key: "act",
-    width: 300,
+    width: 400,
     align: "right",
     render: (a) => {
       const primary = [
@@ -443,6 +456,13 @@ const columns = computed<DataTableColumns<Account>>(() => [
           default: () => [
             ...primary,
             h(NButton, { size: "tiny", quaternary: true, loading: isBusy("revive:" + a.id), onClick: () => void op(a, "revive", "accounts.reviveDone") }, { default: () => t("accounts.revive") }),
+            h(NButton, {
+              size: "tiny",
+              quaternary: true,
+              disabled: !a.deviceId,
+              loading: isBusy("share:" + a.id),
+              onClick: () => void shareDevice(a)
+            }, { default: () => t("accounts.shareDevice") }),
             h(NButton, { size: "tiny", quaternary: true, onClick: () => openRename(a) }, { default: () => t("accounts.rename") }),
             h(NButton, { size: "tiny", type: "error", ghost: true, loading: isBusy("delete:" + a.id), onClick: () => void remove(a) }, { default: () => t("common.delete") })
           ]

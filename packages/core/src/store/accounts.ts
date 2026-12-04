@@ -36,6 +36,8 @@ export interface AccountStore {
   clearExhausted(id: string): void;
   /** 取号专属 device_id；没有就生成并落库 */
   ensureDeviceId(id: string): string;
+  /** 号池里已经存在的某个 device_id（建号最早的那个），没有则 null */
+  firstDeviceId(): string | null;
   /**
    * 取这个号钉住的 Claude Code 版本号，**单调递增**：客户端报得更高就更新，
    * 报得更低则保持原值（真机自动更新不会回退）。
@@ -147,7 +149,7 @@ export function createAccountStore(db: Database): AccountStore {
   const ops = createAccountOps(db);
   const {
     setStatus, markOk, markError, bumpRequest, clearCooldowns, countByStatus,
-    markExhausted, reviveDue, clearExhausted, ensureDeviceId, ensureCcVersion,
+    markExhausted, reviveDue, clearExhausted, ensureDeviceId, firstDeviceId, ensureCcVersion,
     saveUsage, saveRateLimit
   } = ops;
 

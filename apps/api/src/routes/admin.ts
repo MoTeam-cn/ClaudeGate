@@ -97,6 +97,7 @@ const ROUTES: Mapping[] = [
   { method: "POST", url: "/api/accounts/:id/usage", action: "account.usage", fromParams: ["id"] },
   { method: "POST", url: "/api/accounts/:id/revive", action: "account.revive", fromParams: ["id"] },
   { method: "POST", url: "/api/accounts/:id/reset", action: "account.reset", fromParams: ["id"] },
+  { method: "POST", url: "/api/accounts/:id/device-share", action: "account.shareDevice", fromParams: ["id"] },
 
   /* OAuth */
   { method: "POST", url: "/api/oauth/start", action: "oauth.start" },

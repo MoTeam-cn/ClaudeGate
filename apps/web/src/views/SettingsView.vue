@@ -21,6 +21,8 @@ interface Settings {
   injectMissing: boolean;
   /** per-account：每号一个 device_id / shared：全池共用一个 */
   deviceIdMode: string;
+  /** 已固定的共用指纹；null 表示还没生成过 */
+  sharedDeviceId?: string | null;
   logRetentionDays: number;
   runtimeLogMax: number;
 }
@@ -42,7 +44,8 @@ const dialog = dialogBox.api;
 
 const EMPTY: Settings = {
   guardMode: "strict", stegoMode: "block", reqIdInResponse: "error",
-  injectMissing: false, deviceIdMode: "per-account", logRetentionDays: 14, runtimeLogMax: 20000
+  injectMissing: false, deviceIdMode: "per-account", sharedDeviceId: null,
+  logRetentionDays: 14, runtimeLogMax: 20000
 };
 
 const form = ref<Settings>({ ...EMPTY });
@@ -298,7 +301,14 @@ onMounted(() => {
               <n-switch v-model:value="form.injectMissing" size="small" />
             </div>
           </div>
-          <div class="dim" style="font-size: 12px; margin-top: 8px">{{ t("settings.deviceIdHint") }}</div>
+          <div class="dim" style="font-size: 12px; margin-top: 8px">
+            {{ t("settings.deviceIdHint") }}
+            <template v-if="form.deviceIdMode === 'shared'">
+              <br />
+              {{ t("settings.sharedNow") }}：
+              <span class="mono">{{ form.sharedDeviceId ? form.sharedDeviceId.slice(0, 16) + "…" : t("accounts.devicePending") }}</span>
+            </template>
+          </div>
         </n-collapse-item>
 
         <!-- 日志 -->
