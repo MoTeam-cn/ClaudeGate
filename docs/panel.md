@@ -45,12 +45,12 @@
 
 | 页面 | 内容 |
 |---|---|
-| 概览 | 号池统计、守卫与隐写策略、令牌巡检健康度 |
-| 号池 | 账号增删改查、查用量、刷新凭证、重新授权、恢复与重置 |
-| API Key | 签发、编辑、换密钥、配额与白名单 |
-| 请求日志 | 每次转发的结果，可按结果/模型/账号筛选 |
+| 概览 | 号池统计、守卫与隐写策略、令牌巡检健康度、**被卡住的号（冷却/额度用尽，带倒计时）** |
+| 号池 | 增删改查、查用量、刷新凭证、重新授权、恢复、重置、**批量导入**、**导出**；操作按钮按表格宽度自动平铺或收进「⋯」 |
+| API Key | 签发、编辑、换密钥、配额与白名单（**模型/协议是下拉多选**） |
+| 请求日志 | 每次转发的结果，可按结果/模型/账号筛选；长内容进 tooltip，不占列 |
 | 运行日志 | 网关自身的日志，按级别与关键字筛 |
-| 设置 | 守卫、隐写、请求 ID、日志保留、管理员密钥、模型目录 |
+| 设置 | 守卫、隐写、请求 ID、日志保留、管理员密钥、模型目录、**模型映射（上下文限制）**、**隐藏模型**、**出口检测**、**更新检查** |
 
 ## 接口
 
@@ -92,14 +92,29 @@ POST   /api/oauth/finish                 完成授权
 POST   /api/oauth/relogin/start          开始重新授权
 POST   /api/oauth/relogin/finish         完成重新授权
 GET    /api/accounts/token-state         令牌巡检状态
-GET    /api/accounts/export              导出号池
+GET    /api/accounts/export              导出号池（不含任何凭据原文）
+POST   /api/accounts/batch               批量导入（body: kind / lines，一行「备注|凭据」）
 POST   /api/net/ipcheck                  出口自检
+GET    /api/update                       更新检查（?force=1 强制重查）
+GET    /api/panel/info                   面板挂载路径、当前模板、版本
 ```
 
 响应用两种信封：
 
 - 绝大多数是 `{ ok: true, data: ... }`
 - `/api/logs/requests` 与 `/api/logs/runtime` 是 `{ ok, rows, total }`（分页信息摊在顶层）
+
+## 更新检查
+
+顶栏的版本徽标兼更新提示：查 GitHub Releases 的 latest，比当前版本新就变成可点的暖色标签。
+
+- 服务端 `GET /api/update` 走网关自己的出口（会沿 `UPSTREAM_PROXY` 出去），
+  国内比浏览器直连成功率高；`/releases/latest` 404 时退一步问 `/tags`
+- 结果进程内缓存 6 小时（GitHub 匿名接口 60 次/小时），`?force=1` 绕过
+- 前端再缓存一份到 localStorage，6 小时有效
+- 服务端查不到时兜底用浏览器直连 `api.github.com`
+
+相关变量见[配置 · 更新检查](configuration.md#更新检查)。
 
 ## 开发
 

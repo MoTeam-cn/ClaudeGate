@@ -18,7 +18,10 @@
 | **上下文限制** | 按模型配窗口与最大输出，输入超限的请求在发上游之前拦掉（`/compact` 放行） |
 | **身份校验** | 校验请求体的归因头与身份行，挡掉手搓脚本与别的客户端 |
 | **模型发现** | `/v1/models` 带上下文窗口与最大输出，供客户端按模型决定压缩线 |
-| **控制台** | Vue 3 + naive-ui：号池、API Key、请求日志、运行日志、设置；启动一次之后全在控制台里操作 |
+| **控制台** | Vue 3 + naive-ui：概览、号池、API Key、请求日志、运行日志、设置；启动一次之后全在控制台里操作 |
+| **出口检测** | 面板里随时重跑出口自检，换了代理不用重启就能验 |
+| **模型映射** | 按模型配上下文上限与隐藏清单，没配的走兜底值 |
+| **更新提示** | 顶栏版本徽标查 GitHub Releases，有新版本时点亮并给发布页链接 |
 
 ## 快速开始
 
@@ -31,6 +34,10 @@ npm start
 打开 `http://127.0.0.1:8080/panel` 就是控制台。首次启动会在日志里打印一次登录密钥（`cgk_` 开头），
 首次进入时填它，存在浏览器 localStorage 里，之后免填。忘了就在「设置」里重置。
 
+控制台能做的：加号（OAuth 授权 / 贴 refresh_token / 贴 Console Key / 批量导入）、
+看每个号的额度与冷却倒计时、刷凭证、导出号池、签发带模型与协议白名单的 Key、
+翻请求日志与运行日志、改守卫策略、配模型上下文上限与隐藏清单、跑出口检测、检查更新。
+
 Docker：
 
 ```bash
@@ -40,7 +47,8 @@ docker run -d --name claudegate --restart unless-stopped \
   ghcr.io/moteam-cn/claudegate:latest
 ```
 
-升级就是重建容器（`docker pull` 不会替换正在跑的容器）：
+升级就是重建容器（`docker pull` 不会替换正在跑的容器）。面板顶栏会提示有新版本，
+但**升级动作始终由你手动做**，网关不会自己换镜像：
 
 ```bash
 docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d
@@ -68,6 +76,7 @@ docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/doc
 | [架构](docs/architecture.md) | 请求生命周期、模块地图、存储与调度 |
 | [开发](docs/development.md) | 命令、测试构成、抓包脚本、踩过的坑 |
 | [已知风险](docs/risks.md) | 条款、版本、安全注意事项 |
+| [Fastify 改造记录](docs/rewrite-fastify-naiveui.md) | 为什么要换掉手写面板、迁移过程与踩过的坑 |
 | [设计规格](docs/SPEC.md) | 锁定的设计规格与实现状态 |
 
 ## 许可

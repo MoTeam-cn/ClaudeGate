@@ -164,6 +164,23 @@ OAuth 账号的 `access_token` 由网关**后台自动维护**：每隔 `TOKEN_R
 | `DATA_DIR` | `./data` | SQLite 与密钥存放目录 |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
+## 更新检查
+
+面板问 GitHub Releases 有没有新版本。**只读**，不会自己替换镜像或重启容器 ——
+升级还是 `docker pull` + 重建（见[部署](deployment.md)）。
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `UPDATE_REPO` | `MoTeam-cn/ClaudeGate` | 查哪个仓库的 Release |
+| `UPDATE_API_BASE` | `https://api.github.com` | 数据源。国内直连不稳时换成反代前缀，例如 `https://gh-proxy.com/https://api.github.com` |
+| `UPDATE_CACHE_SEC` | `21600`（6 小时） | 进程内缓存时长。GitHub 匿名接口 60 次/小时，别调太小 |
+| `UPDATE_USE_PROXY` | `true` | 是否沿 `UPSTREAM_PROXY` 出去。设 `false` 则直连（给「代理只放行 Anthropic」的环境留口子） |
+
+版本基准取 `CG_VERSION`，没有就读仓库根的 `package.json`。
+
+发布流程：改 `package.json` 的 `version` → `git tag v1.2.3` → `git push --tags`，
+CI 里的 `release` 工作流会校验 tag 与版本一致并创建 GitHub Release。
+
 ## 数据目录
 
 `DATA_DIR` 下有：

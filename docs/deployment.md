@@ -231,6 +231,32 @@ docker inspect -f '{{.State.Health.Status}}' claudegate # 应为 healthy
 面板登录密钥只在首次派发时打印一次，更新重启**不会**再打印 —— 沿用原来的即可。
 忘了就去面板「设置」里重置，或删掉 `/data/admin.json` 重启重新派发。
 
+## 发布与版本
+
+版本号以仓库根 `package.json` 的 `version` 为准（容器里也可以用 `CG_VERSION` 覆盖）。
+面板顶栏查 GitHub Releases 判断有没有新版，**只提示，不自动升级**。
+
+发一版：
+
+```bash
+# 1. 改根 package.json 的 version
+git commit -am "chore: release 1.2.3"
+git tag v1.2.3
+git push origin main --tags
+```
+
+`release` 工作流会校验 tag 与 `package.json` 一致，然后 `gh release create --generate-notes`。
+已有同名 Release 就直接跳过，重复跑不会炸。
+
+国内直连 `api.github.com` 不稳时，给容器加一个反代前缀：
+
+```bash
+-e UPDATE_API_BASE=https://gh-proxy.com/https://api.github.com
+```
+
+查不到时顶栏的 tooltip 会显示具体原因（限流 / 仓库没有 Release / 连不上），
+不会假装「已是最新」。
+
 ## 备份
 
 停不停服都行，直接拷数据目录 / 卷：

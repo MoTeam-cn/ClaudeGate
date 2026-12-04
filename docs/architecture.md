@@ -80,6 +80,8 @@ packages/core/src/
   net/
     proxy.ts            出站代理：http / https / socks5 / socks5h
     request.ts          代理感知的 HTTP 客户端（替掉全局 fetch）
+    ipcheck.ts          出口自检：带代理与不带代理各探一次，比对出口 IP
+    fetch.ts            Bun 专用 fetch 通道（为的是 BoringSSL 的 ClientHello）
 
   security/
     stego.ts            隐写检测与清洗
