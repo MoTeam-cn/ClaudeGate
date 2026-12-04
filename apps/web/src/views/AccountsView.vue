@@ -12,6 +12,7 @@ import StatusTag from "../components/StatusTag.vue";
 import UsageBars from "../components/UsageBars.vue";
 import CopyField from "../components/CopyField.vue";
 import { useAction, useAsync } from "../composables/useAsync";
+import { dialogBox } from "../ui";
 import { useNow } from "../composables/useNow";
 import { countdown, expiresIn, timeAgo } from "../utils/format";
 import { get, post, patch, del } from "../api/client";
@@ -37,7 +38,8 @@ interface Account {
 }
 
 const { t } = useI18n();
-const dialog = useDialog();
+/* 走模块级入口，不依赖「必须在 provider 内 setup」这个前提 */
+const dialog = dialogBox.api;
 const now = useNow();
 
 const { data, loading, error, run } = useAsync(() => get<Account[]>("/accounts"));

@@ -1,8 +1,8 @@
 import { ref } from "vue";
 import type { Ref } from "vue";
-import { useMessage } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import { errorText } from "../i18n/api";
+import { toast } from "../ui";
 
 /**
  * 一次异步取数的三件套：loading / data / error。
@@ -19,7 +19,6 @@ export interface AsyncState<T> {
 }
 
 export function useAsync<T>(loader: () => Promise<T>, errorKey = "common.loadFailed"): AsyncState<T> {
-  const message = useMessage();
   const { t } = useI18n();
   const data = ref(null) as Ref<T | null>;
   const loading = ref(false);
@@ -35,7 +34,7 @@ export function useAsync<T>(loader: () => Promise<T>, errorKey = "common.loadFai
     } catch (e) {
       const msg = errorText(e);
       error.value = msg;
-      message.error(t(errorKey) + ": " + msg);
+      toast.error(t(errorKey) + ": " + msg);
       return null;
     } finally {
       loading.value = false;
@@ -61,7 +60,6 @@ export interface ActionOutcome<R> {
 }
 
 export function useAction() {
-  const message = useMessage();
   const { t } = useI18n();
   const busy = ref("");
 
@@ -78,10 +76,10 @@ export function useAction() {
     busy.value = key;
     try {
       const value = await fn();
-      if (opts.success) message.success(t(opts.success));
+      if (opts.success) toast.success(t(opts.success));
       return { ok: true, value };
     } catch (e) {
-      message.error(t(opts.errorKey ?? "common.opFailed") + ": " + errorText(e));
+      toast.error(t(opts.errorKey ?? "common.opFailed") + ": " + errorText(e));
       return { ok: false, value: null };
     } finally {
       busy.value = "";

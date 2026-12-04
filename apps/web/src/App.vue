@@ -8,12 +8,13 @@ import {
 
 import AppHeader from "./components/layout/AppHeader.vue";
 import ProgressTop from "./components/layout/ProgressTop.vue";
+import UiBridge from "./components/UiBridge.vue";
 import { NAV } from "./navigation";
 import { authed, backendVersion, logout as apiLogout } from "./api/session";
 import { netPulse } from "./composables/useNetActivity";
 import { useIsMobile } from "./composables/useMedia";
 import { useAppLocale } from "./i18n";
-import { useUi } from "./ui";
+import { toast } from "./ui";
 
 /**
  * 外壳：sticky 顶栏 + 横排导航 + 内容区。
@@ -25,7 +26,6 @@ const { t, naive, naiveDate } = useAppLocale();
 const route = useRoute();
 const router = useRouter();
 const isMobile = useIsMobile();
-const { message } = useUi();
 
 const drawerOpen = ref(false);
 
@@ -60,7 +60,7 @@ function go(key: string): void {
 
 async function logout(): Promise<void> {
   await apiLogout();
-  message.success(t("nav.loggedOut"));
+  toast.success(t("nav.loggedOut"));
   void router.replace({ name: "login" });
 }
 
@@ -73,6 +73,9 @@ watch(() => route.fullPath, () => window.scrollTo({ top: 0 }));
     <n-message-provider :max="3" placement="top">
       <n-dialog-provider>
         <n-notification-provider :max="4" placement="bottom-right">
+          <!-- 必须在各 provider 之内：它把 message/dialog/notification 提到模块级，
+               否则 App.vue 自己（provider 的宿主）调用 useMessage 会抛错 -->
+          <ui-bridge />
           <progress-top />
 
           <div class="app-shell">

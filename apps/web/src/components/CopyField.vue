@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { NButton, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NInput, NSpace } from "naive-ui";
 import { useI18n } from "vue-i18n";
+
+import { toast } from "../ui";
 
 /**
  * 只读 + 一键复制。密钥、导出地址、授权链接都用它。
  * 复制失败要说人话（非 https 下 clipboard 会抛），所以统一在这里兜底。
  */
 const props = defineProps<{ value: string; textarea?: boolean }>();
-const message = useMessage();
 const { t } = useI18n();
 
 async function copy(): Promise<void> {
   try {
     await navigator.clipboard.writeText(props.value);
-    message.success(t("common.copied"));
+    toast.success(t("common.copied"));
   } catch {
-    message.warning(t("common.copyFailed"));
+    toast.warning(t("common.copyFailed"));
   }
 }
 </script>
