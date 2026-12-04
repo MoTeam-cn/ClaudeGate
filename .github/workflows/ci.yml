@@ -126,50 +126,18 @@ jobs:
           LOC=$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8800/panel)
           echo "面板地址：$LOC"
           # 补尾斜杠后所有模板共用这一个地址，URL 里不该再出现模板 id
-          echo "$LOC" | grep -qE '/panel/
-          ASSET=$(curl -fsS "$LOC" | grep -oE 'src="\./assets/[^"]+\.js"' | head -1 | sed 's|src="\./||; s|"$||')
-          test -n "$ASSET"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$LOC$ASSET")" = "200"
-          # 自托管字体必须真的在产物里，否则中文掉回系统字体
-          CSS=$(curl -fsS "$LOC" | grep -oE 'href="\./assets/[^"]+\.css"' | head -1 | sed 's|href="\./||; s|"$||')
-          test -n "$CSS"
-          curl -fsS "$LOC$CSS" | grep -q "@font-face"
-          # 旧的 /t/<id>/ 路径必须没了
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/panel/t/default/)" = "404"
-          echo "控制台骨架 OK：$ASSET"
-
-      - name: 模板注册表
-        run: |
-          # 登录换一张短期票据（管理员密钥不再逐请求回传），后面用 Authorization 带出去
-          curl -fsS -X POST -H 'content-type: application/json' \
-            -d '{"key":"ci-admin-token"}' http://127.0.0.1:8800/api/session \
-            | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' > /tmp/cg.token
-          test -s /tmp/cg.token
-          curl -fsS -H "Authorization: Bearer $(cat /tmp/cg.token)" http://127.0.0.1:8800/api/templates | tee /tmp/tpl.json
-          grep -q '"id":"default"' /tmp/tpl.json
-          grep -q '"active":"default"' /tmp/tpl.json
-          echo "模板注册表 OK"
-
-      - name: 控制台 REST 接口
-        run: |
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/api/overview)" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(cat /tmp/cg.token)" http://127.0.0.1:8800/api/overview)" = "200"
-          BODY=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/cg.token)" http://127.0.0.1:8800/api/accounts)
-          echo "账号列表：$BODY"
-          # 旧做法必须打不进去 —— 这是这次换鉴权的核心保证
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/overview)" = "401"
-          # 响应信封必须是 { code, data, msg, time, rid }
-          for f in code data msg time rid; do
-            grep -q "\"$f\":" /tmp/tpl.json || { echo "信封缺字段 $f"; exit 1; }
-          done
-          grep -q '"code":"OK"' /tmp/tpl.json
-          echo "REST 接口 OK（Authorization 票据 + 统一信封 + 旧请求头已失效）"
-
-          ! echo "$LOC" | grep -q '/t/'
+          echo "$LOC" | grep -qE '/panel/[^a-z]*$'
+          if echo "$LOC" | grep -q '/t/'; then echo "URL 里还有模板 id"; exit 1; fi
           curl -fsS "$LOC" | grep -q "ClaudeGate"
           ASSET=$(curl -fsS "$LOC" | grep -oE 'src="\./assets/[^"]+\.js"' | head -1 | sed 's|src="\./||; s|"$||')
           test -n "$ASSET"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$LOC$ASSET")" = "200"
+          # 自托管字体必须真的进了产物，否则中文会掉回系统字体
+          CSS=$(curl -fsS "$LOC" | grep -oE 'href="\./assets/[^"]+\.css"' | head -1 | sed 's|href="\./||; s|"$||')
+          test -n "$CSS"
+          curl -fsS "$LOC$CSS" | grep -q "@font-face"
+          # 旧的 /t/<id>/ 路径必须彻底没了
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/panel/t/default/)" = "404"
           echo "控制台骨架 OK：$ASSET"
 
       - name: 模板注册表
