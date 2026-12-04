@@ -6,6 +6,12 @@ data-preview/
 .env.local
 *.log
 
+# 构建临时目录（火绒会拦 %TEMP%，Vite/esbuild 的 TEMP 指到这里）
+.tmp/
+
+# 前端构建产物
+apps/web/dist/
+
 # 提交信息临时文件（别被 git add -A 卷进去）
 msg.tmp
 

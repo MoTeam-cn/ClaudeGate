@@ -59,6 +59,8 @@ import type { AddressInfo } from "node:net";
  * 那就必须让 Fastify 拥有 server，core 不能再自己 http.createServer。
  */
 export interface GatewayRuntime {
+  /** 业务对象的总入口。面板处理器、插件都从它取东西 */
+  readonly ctx: GatewayContext;
   readonly cfg: Config;
   readonly store: Store;
   readonly log: Logger;
@@ -237,6 +239,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const handler = (req: IncomingMessage, res: ServerResponse): Promise<void> => dispatch(req, res);
 
   return {
+    ctx,
     cfg,
     store,
     log,

@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 
+import { registerAdminRoutes } from "./routes/admin.ts";
+
 /**
  * 把 core 的运行时挂到 Fastify 上。
  *
@@ -72,6 +74,9 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   for (const r of runtime.routes.api) {
     app.route({ method: r.method as "POST", url: r.path, handler: bridge });
   }
+
+  /* 控制台 REST 接口（/api/*），带自己的管理员令牌钩子 */
+  registerAdminRoutes(app, runtime);
 
   /*
    * 长连接 + 大 prompt，但避免 fd 被无限占用。

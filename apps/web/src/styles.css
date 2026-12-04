@@ -1,0 +1,42 @@
+:root {
+  --cg-bg: #101014;
+  --cg-panel: #18181c;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--cg-bg);
+}
+
+/* naive-ui 的布局撑满 */
+.cg-layout { height: 100%; }
+.cg-content { padding: 20px 24px; overflow: auto; }
+.cg-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 12px;
+  font-weight: 600;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cg-brand__sub { font-size: 12px; font-weight: 400; opacity: 0.55; }
+.cg-page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cg-page-head__title { font-size: 20px; font-weight: 600; }
+.cg-page-head__sub { font-size: 13px; opacity: 0.6; }
+.cg-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.cg-grow { flex: 1 1 260px; }
+.cg-mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
