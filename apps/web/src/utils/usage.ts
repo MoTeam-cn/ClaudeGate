@@ -1,23 +1,33 @@
 /**
  * 额度窗口 key → 短标签。
  *
- * 上游给的 key 是 five_hour / seven_day 这种，直接上屏没人看得懂，
- * 但全称又太长塞不进表格。统一在这里翻，表格和 tooltip 共用一份。
+ * 上游两套形状都用：
+ *   老：five_hour / seven_day / seven_day_opus …
+ *   新：session / weekly_all / weekly_opus …（limits[] 里的 kind，还可能带 scope.display_name）
+ * 直接上屏没人看得懂，全称又太长塞不进表格，所以统一归一化后再查表。
+ *
+ * 归一化：小写 + 去掉空格/下划线/连字符，这样 "weekly all" 与 "weekly_all" 是同一个键。
  */
 const LABELS: Record<string, string> = {
-  /* 订阅号 */
-  five_hour: "5h",
-  fiveHour: "5h",
+  /* 5 小时窗口 */
+  session: "5h",
+  fivehour: "5h",
   "5h": "5h",
-  seven_day: "7d",
-  sevenDay: "7d",
+  /* 7 天窗口 */
+  weekly: "7d",
+  weeklyall: "7d",
+  weeklyoverageincluded: "7d",
+  sevenday: "7d",
   "7d": "7d",
-  seven_day_opus: "7d Opus",
-  seven_day_sonnet: "7d Sonnet",
-  seven_day_oauth_apps: "7d OAuth",
-  /* Console Key 只有响应头里的限流窗口，key 是 input_tokens / output_tokens 这种 */
-  input_tokens: "输入",
-  output_tokens: "输出",
+  weeklyopus: "7d Opus",
+  sevendayopus: "7d Opus",
+  weeklysonnet: "7d Sonnet",
+  sevendaysonnet: "7d Sonnet",
+  weeklyoauthapps: "7d OAuth",
+  sevendayoauthapps: "7d OAuth",
+  /* Console Key 只有响应头里的限流窗口 */
+  inputtokens: "输入",
+  outputtokens: "输出",
   requests: "请求",
   tokens: "token"
 };
@@ -28,9 +38,20 @@ export interface UsageWindowLike {
   scopeLabel?: string;
 }
 
-/** 标签优先用上游自报的 scopeLabel，没有才查表；表里也没有就把下划线换成空格（别原样怼上去） */
+function norm(s: string): string {
+  return s.toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+/**
+ * 标签优先级：归一化后能查到的（key 或上游 display_name）→ 上游 scopeLabel → 原 key 去掉下划线。
+ * 上游给的 display_name 有时本身就是 "weekly all" 这种英文，能查表就翻成 7d，查不到才原样用。
+ */
 export function usageLabel(key: string, w?: UsageWindowLike): string {
-  return w?.scopeLabel || LABELS[key] || key.replace(/_/g, " ");
+  for (const cand of [key, w?.scopeLabel ?? ""]) {
+    const hit = LABELS[norm(cand)];
+    if (hit) return hit;
+  }
+  return w?.scopeLabel || key.replace(/_/g, " ");
 }
 
 /** 利用率 → 百分比整数（null 当 0 看） */

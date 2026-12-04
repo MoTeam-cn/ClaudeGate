@@ -24,6 +24,14 @@ export function countdown(untilMs: number, now = Date.now()): string {
 }
 
 /** 距某个秒级时间戳还有多久 */
+/** 只算「还剩多久」这一小段（7 小时 / 45 分钟），由调用方决定后面接什么话 */
+export function remainingText(t: T, tsSec: number | null, now = Date.now()): string {
+  if (!tsSec) return "—";
+  const left = Math.round((tsSec * 1000 - now) / 60000);
+  if (left <= 0) return t("accounts.expired");
+  return left < 60 ? left + " " + t("common.minutes") : Math.round(left / 60) + " " + t("common.hours");
+}
+
 export function expiresIn(t: T, tsSec: number | null, now = Date.now()): string {
   if (!tsSec) return "—";
   const left = Math.round((tsSec * 1000 - now) / 60000);

@@ -8,6 +8,7 @@ import type { DataTableColumns } from "naive-ui";
 
 import { useAsync } from "../composables/useAsync";
 import { useIsMobile } from "../composables/useMedia";
+import { useTableHeight } from "../composables/useTableHeight";
 import { tableScrollX } from "../utils/table";
 import { lines, oneLine, tip } from "../utils/tooltip";
 import { fmtTime } from "../utils/format";
@@ -199,6 +200,8 @@ const columns = computed<DataTableColumns<Row>>(() => [
 ]);
 
 const scrollX = computed(() => tableScrollX(columns.value as any));
+/* 同运行日志：内高固定，表格自己滚 */
+const tableMaxH = useTableHeight(340);
 
 onMounted(() => void load());
 </script>
@@ -241,7 +244,7 @@ onMounted(() => void load());
         :bordered="false"
         size="small"
         :row-key="(r: Row) => r.id"
-        :max-height="600"
+        :max-height="tableMaxH"
         :scroll-x="scrollX"
       />
 

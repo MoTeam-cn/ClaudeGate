@@ -165,6 +165,8 @@ export default {
     "notQueried": "未查询",
     "queryFailed": "查询失败",
     "expiresIn": "{v} 后到期",
+    "autoRenew": "自动续期",
+    "renewIn": "{v} 后自动续期",
     "expired": "已过期",
     "neverQueried": "从未",
     "statusActive": "可用",

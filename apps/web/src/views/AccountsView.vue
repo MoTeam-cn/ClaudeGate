@@ -15,7 +15,7 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
 import { dialogBox, toast } from "../ui";
-import { countdown, expiresIn, fmtTime } from "../utils/format";
+import { countdown, fmtTime, remainingText } from "../utils/format";
 import { lines, tip } from "../utils/tooltip";
 import { usageLabel, usagePct } from "../utils/usage";
 import { get, post, patch, del } from "../api/client";
@@ -308,7 +308,12 @@ const columns = computed<DataTableColumns<Account>>(() => [
           a.label,
           "id：" + a.id,
           a.email ? t("accounts.email") + "：" + a.email : null,
-          t("accounts.colCredential") + "：" + (a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key"),
+          t("accounts.colCredential") + "：" +
+            (a.kind !== "oauth"
+              ? "API Key"
+              : a.hasRefreshToken
+                ? t("accounts.renewIn", { v: remainingText(t, a.expiresAt, now.value) })
+                : t("accounts.expiresIn", { v: remainingText(t, a.expiresAt, now.value) })),
           t("accounts.colDevice") + "：" + (a.deviceId ?? t("accounts.devicePending")),
           t("accounts.colRequests") + "：" + a.requestCount + (a.errorCount ? " · err " + a.errorCount : ""),
           a.lastError ? t("requestLogs.tipError") + "：" + a.lastError : null
@@ -365,8 +370,19 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colCredential"),
     key: "expiresAt",
-    width: 150,
-    render: (a) => h("div", { class: "cell-sub" }, a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key")
+    width: 186,
+    render: (a) => {
+      if (a.kind !== "oauth") return h("div", { class: "cell-sub" }, "API Key");
+      const left = remainingText(t, a.expiresAt, now.value);
+      /* 有 refresh_token 的号后端会自动续期 —— 写「N 小时后到期」纯属吓唬人 */
+      if (a.hasRefreshToken) {
+        return h("div", { class: "cell-line", style: "gap:5px" }, [
+          h(NTag, { size: "tiny", bordered: false, type: "success" }, { default: () => t("accounts.autoRenew") }),
+          h("span", { class: "cell-sub" }, t("accounts.renewIn", { v: left }))
+        ]);
+      }
+      return h("div", { class: "cell-sub" }, t("accounts.expiresIn", { v: left }));
+    }
   },
   {
     /* 指纹面最关键的一项：同一个号必须永远是同一台「设备」。

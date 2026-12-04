@@ -165,6 +165,8 @@ export default {
     "notQueried": "Not queried",
     "queryFailed": "Query failed",
     "expiresIn": "expires in {v}",
+    "autoRenew": "auto-renew",
+    "renewIn": "renews in {v}",
     "expired": "expired",
     "neverQueried": "never",
     "statusActive": "Available",

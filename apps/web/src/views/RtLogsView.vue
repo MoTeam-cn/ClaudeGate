@@ -5,6 +5,7 @@ import { NButton, NCard, NDataTable, NInput, NSelect, NSwitch, NTag, NTooltip } 
 import type { DataTableColumns } from "naive-ui";
 
 import { useAsync } from "../composables/useAsync";
+import { useTableHeight } from "../composables/useTableHeight";
 import { fmtTime } from "../utils/format";
 import { get } from "../api/client";
 
@@ -124,6 +125,9 @@ const columns = computed<DataTableColumns<Row>>(() => [
   }
 ]);
 
+/* 表格自己滚：几百条日志不该把整个文档拉长，顶栏吸顶和分页都跟着被推走 */
+const tableMaxH = useTableHeight(360);
+
 const pagination = computed(() => ({
   page: page.value,
   pageSize: pageSize.value,
@@ -183,6 +187,7 @@ onMounted(() => void load());
         size="small"
         :row-key="(r: Row) => r.id"
         :pagination="pagination"
+        :max-height="tableMaxH"
         :scroll-x="760"
         @update:page="onPage"
         @update:page-size="onPageSize"

@@ -63,6 +63,11 @@ function Fg(e) {
 | 订阅 OAuth | `GET /api/oauth/usage`，返回 `five_hour` / `seven_day` / `seven_day_opus` / `seven_day_sonnet` 等窗口的 `utilization` 与 `resets_at`，还有 `extra_usage` |
 | Console API Key | **没有这个接口**。改从每次响应的 `anthropic-ratelimit-*` 头里观察各维度的 `limit` / `remaining` / `reset` |
 
+上游现在还有第二套形状：`limits[]` 数组，行名是 `kind`（`session` / `weekly_all` /
+`weekly_opus` …），百分比叫 `percent`（0–100），`resets_at` 是 ISO 字符串。
+两种形状都认，面板统一归一化成短标签显示：`session` 与 `five_hour` → `5h`，
+`weekly_all` 与 `seven_day` → `7d`（见 `apps/web/src/utils/usage.ts`）。
+
 面板号池页有「查用量」按钮，每个窗口显示百分比进度条与重置时间。
 Console Key 查询会明确告诉你「只有订阅 OAuth 账号才有用量接口」，不是静默失败。
 

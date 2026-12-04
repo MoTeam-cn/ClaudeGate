@@ -189,7 +189,9 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
   {
     title: t("keys.colToday"),
     key: "usageToday",
-    width: 160,
+    width: 150,
+    /* align 必须给：只给内容 text-align 的话表头仍然靠左，看着就是错位的 */
+    align: "right",
     render: (k) => h("div", { style: "text-align:right" }, [
       h("div", { class: "num" }, String(k.usageToday.requests) + " req"),
       h("div", { class: "cell-sub" }, String(k.usageToday.tokens) + " tok")
@@ -198,8 +200,9 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
   {
     title: t("keys.colQuota"),
     key: "quota",
-    minWidth: 180,
-    render: (k) => h("span", { class: "cell-sub" }, quotaText(k))
+    minWidth: 160,
+    align: "right",
+    render: (k) => h("div", { class: "cell-sub", style: "text-align:right" }, quotaText(k))
   },
   {
     title: t("keys.colEnabled"),
