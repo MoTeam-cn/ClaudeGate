@@ -99,10 +99,8 @@ GET    /api/update                       更新检查（?force=1 强制重查）
 GET    /api/panel/info                   面板挂载路径、当前模板、版本
 ```
 
-响应用两种信封：
-
-- 绝大多数是 `{ ok: true, data: ... }`
-- `/api/logs/requests` 与 `/api/logs/runtime` 是 `{ ok, rows, total }`（分页信息摊在顶层）
+所有接口返回同一个信封 `{ code, data, msg, time, rid }`，
+分页数据包在 `data` 里（`{ rows, total }`）—— 详见下面的[响应格式](#响应格式)。
 
 ## 更新检查
 

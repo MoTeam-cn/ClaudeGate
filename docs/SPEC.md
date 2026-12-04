@@ -90,10 +90,10 @@ OpenAI 路径：
         scheduler.ts        会话粘性 + 轮询
       middleware/
         apikey.ts           Key 鉴权 + 守卫策略 + 配额
-      panel/
-        html.ts             单页（原生 JS，无构建）
-        api.ts              面板后端接口
-      routes/               对外协议路由
+      routes/               对外协议路由（Fastify 与老入口共用同一张路由表）
+
+  # 注：旧的手写面板（panel/html.ts + panel/api.ts）已在 2026-12 删掉。
+  # 现在控制台是 apps/web（Vue 3 + naive-ui）+ apps/api（Fastify 门面）两个 workspace。
 
 ## 6. 分阶段交付
 
@@ -133,9 +133,15 @@ OpenAI 路径：
 node:sqlite 是同步 API，会阻塞事件循环。运行日志与 API Key 用量都先在内存攒批，
 分别每 400ms 与 3s 落库；面板读用量时走 quota.usageToday，把攒批中的增量也算进去。
 
-### 面板接口形状
-面板只有一个 JSON 端点 /panel/api，动作走 action 查询参数（GET 读、POST 写），
-避免为此引入路径参数路由。管理员密钥用 `X-Admin-Token` 头传递；`?key=` 仅保留给脚本。密钥首次启动自动派发并在日志打印一次，主密钥存 `data/admin.json` 并镜像到 `.env`，登录密钥由主密钥单向派生，面板内可重置。
+### 面板接口形状（2026-12 改造后）
+控制台改成 REST：`apps/web` 里是 Vue 3 + naive-ui，`apps/api` 里是 Fastify 门面，
+把路径与动词翻译成 core 的 action 名（一套实现、两个门面，见 `docs/architecture.md`）。
+旧的 `/panel/api?action=` 单端点与 `X-Admin-Token` 已经不存在。
+
+鉴权用 `Authorization: Bearer <ticket>`（HMAC 票据，12 小时、滑动续期，
+新票据放在 `x-cg-renew-token` 响应头）。登录密钥首次启动自动派发并在日志打印一次，
+主密钥存 `data/admin.json` 并镜像到 `.env`，登录密钥由主密钥单向派生，面板内可重置。
+所有接口返回 `{ code, data, msg, time, rid }` 信封。
 面板返回的账号视图绝不包含 access_token / refresh_token / api_key 原文，只回布尔与预览。
 
 ### 号池的账号计数

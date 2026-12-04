@@ -19,9 +19,9 @@ npm run typecheck    # core 的类型检查
 npm run typecheck:api
 npm run typecheck:web
 
-npm test             # core 全套（1180 条断言）
+npm test             # core 全套（1185 条断言）
 npm run test:bun     # 同一套跑在 Bun 上
-npm run test:api     # Fastify 路由端到端（21 条）
+npm run test:api     # Fastify 路由端到端（60 条）
 npm run spike        # 阶段 0 验证脚本（16 条）：hijack 流式 / 大 body / 并发
 ```
 
