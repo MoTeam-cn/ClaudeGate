@@ -104,7 +104,7 @@ jobs:
             -e SECRET=ci-secret-ci-secret-ci-secret \
             claudegate:ci
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8800/healthz > /dev/null; then
+            if curl -fsS http://127.0.0.1:8800/api/hello > /dev/null; then
               echo "健康检查通过（第 $i 次）"
               exit 0
             fi
@@ -116,16 +116,24 @@ jobs:
 
       # 控制台是 apps/web 的 Vue 产物，由 Fastify 用 @fastify/static 下发。
       # 这里验的是「镜像里真的有产物、资源真能取到」，不是页面渲染（CI 没有浏览器）。
-      - name: 控制台页面与资源
+      # /panel 现在只是跳到当前激活的模板，外壳在 /panel/t/<id>/
+      - name: 控制台模板与资源
         run: |
-          curl -fsS http://127.0.0.1:8800/panel | grep -q "ClaudeGate 控制台"
-          ASSET=$(curl -fsS http://127.0.0.1:8800/panel | grep -oE '/panel/assets/[^"]+\.js' | head -1)
+          LOC=$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8800/panel)
+          echo "模板挂载点：$LOC"
+          echo "$LOC" | grep -qE '/panel/t/[a-z0-9._-]+/$'
+          curl -fsS "$LOC" | grep -q "ClaudeGate"
+          ASSET=$(curl -fsS "$LOC" | grep -oE 'src="\./assets/[^"]+\.js"' | head -1 | sed 's|src="\./||; s|"$||')
           test -n "$ASSET"
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8800$ASSET")
-          test "$CODE" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$LOC$ASSET")" = "200"
           echo "控制台骨架 OK：$ASSET"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/panel/)" = "200"
-          echo "带斜杠也 OK"
+
+      - name: 模板注册表
+        run: |
+          curl -fsS -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/templates | tee /tmp/tpl.json
+          grep -q '"id":"default"' /tmp/tpl.json
+          grep -q '"active":"default"' /tmp/tpl.json
+          echo "模板注册表 OK"
 
       - name: 控制台 REST 接口
         run: |

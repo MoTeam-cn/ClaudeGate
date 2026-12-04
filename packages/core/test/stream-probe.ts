@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import { createGateway } from "../src/server.ts";
+import { signGatewayToken } from "../src/tokens.ts";
 
 const GAP = 200; // 假上游每个事件之间间隔
 
@@ -87,11 +88,8 @@ const gw = createGateway({
 const addr = await gw.listen(0, "127.0.0.1");
 gw.accounts.create({ label: "probe", kind: "oauth", accessToken: "t", refreshToken: "r", expiresAt: Math.floor(Date.now() / 1000) + 3600, scope: "user:inference" });
 
-const tokenRes = await new Promise<string>((r) => {
-  http.get({ agent: false, hostname: "127.0.0.1", port: addr.port, path: "/token" }, (res) => {
-    let b = ""; res.on("data", (c: Buffer) => (b += c)); res.on("end", () => r(b.trim()));
-  });
-});
+/* 以前从 /token 拿网关令牌，那个路由已经删了 —— 直接本地签一个 */
+const tokenRes = signGatewayToken(gw.cfg, "default");
 
 const CC: Record<string, string> = {
   authorization: "Bearer " + tokenRes,

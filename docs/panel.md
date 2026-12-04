@@ -1,6 +1,7 @@
 # 控制台
 
-控制台是 `apps/web` 的 Vue 3 + naive-ui 应用，构建产物由 Fastify 用 `@fastify/static` 挂在 `/panel` 下。
+控制台是 `apps/web` 的 Vue 3 + naive-ui 应用。它不是一个写死的页面，而是**模板系统**里的一个模板：
+构建产物挂在 `/panel/t/default/`，而 `/panel` 只是跳到当前激活的那个模板。
 
 ## 为什么从手写面板换掉
 
@@ -119,5 +120,42 @@ Fastify 只在下发时读那个目录。
 
 | 资源 | 缓存 |
 |---|---|
-| `/panel` 与 `/panel/`（外壳 HTML） | `no-store` |
-| `/panel/assets/*`（文件名带内容指纹） | `immutable, max-age=31536000` |
+| `/panel`（302 跳转） | `no-store` |
+| `/panel/t/<id>/`（外壳 HTML） | `no-store` |
+| `/panel/t/<id>/assets/*`（文件名带内容指纹） | `immutable, max-age=31536000` |
+
+## 模板系统
+
+控制台的前端是**可整套替换**的。后端只认「一个目录」：
+
+| | |
+|---|---|
+| 挂载点 | `/panel/t/<id>/` |
+| 必需文件 | `index.html` |
+| 可选 | `manifest.json`（name / version / description / author） |
+| 内置 | `default`，来自镜像里的 `apps/web/dist`，删不掉 |
+| 用户 | `DATA_DIR/templates/<id>/`，丢进去就生效，不用重启 |
+
+能这么挂的前提是产物用**相对资源路径 + hash 路由**：Vite 里 `base: "./"`，资源就相对当前文档解析，路由不碰 pathname。于是同一份产物放在哪个目录都能跑。
+
+接口：
+
+```text
+GET    /api/templates                有哪些模板、来源、版本、当前激活哪个
+POST   /api/templates/:id/activate   切过去（写进 settings 的 activeTemplate）
+DELETE /api/templates/:id            注销（删目录；内置的、正在用的都不许删）
+GET    /api/templates/:id/manifest   模板自述文件
+```
+
+控制台的「模板」页就是这三个接口的界面。
+
+## 多语言
+
+三种语言相关的东西收在 `apps/web/src/i18n/` 一处，加语言 = 加一个词条文件：
+
+- `vue-i18n` 的词条（`zh-CN.ts` / `en-US.ts`）
+- naive-ui 自己的组件文案（分页、空状态、日期选择器…）
+- `<html lang>`
+
+当前语言存在 `localStorage.cg_locale`，没存过就按浏览器 `navigator.language` 猜。
+切换入口在右上角。

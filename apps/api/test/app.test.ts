@@ -116,7 +116,10 @@ function sseRequest(body: unknown): Promise<{
   });
 }
 
-function plain(pathname: string, opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<{ status: number; text: string }> {
+function plain(
+  pathname: string,
+  opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}
+): Promise<{ status: number; text: string; location: string }> {
   return new Promise((resolve, reject) => {
     const payload = opts.body === undefined ? null : Buffer.from(JSON.stringify(opts.body));
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
@@ -129,7 +132,11 @@ function plain(pathname: string, opts: { method?: string; body?: unknown; header
       (res) => {
         const c: Buffer[] = [];
         res.on("data", (x: Buffer) => c.push(x));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(c).toString("utf8") }));
+        res.on("end", () => resolve({
+          status: res.statusCode ?? 0,
+          text: Buffer.concat(c).toString("utf8"),
+          location: String(res.headers.location ?? "")
+        }));
       }
     );
     req.on("error", reject);
@@ -139,9 +146,12 @@ function plain(pathname: string, opts: { method?: string; body?: unknown; header
 
 /* ================= A. Fastify 真的在路由 ================= */
 console.log("\n=== A. 路由归 Fastify ===");
-const health = await plain("/healthz");
-eq("healthz 200", health.status, 200);
-ok("healthz 回 JSON", health.text.includes('"ok"'), health.text.slice(0, 80));
+/* /healthz 已删 —— 健康检查改用 Claude Code 契约点名的 /api/hello。
+   它必须无鉴权可访问，否则 Docker HEALTHCHECK 就没东西可打。 */
+const helloPublic = await plain("/api/hello");
+eq("api/hello 200", helloPublic.status, 200);
+
+eq("/healthz 已删除", (await plain("/healthz")).status, 404);
 
 const missing = await plain("/no-such-route");
 eq("未知路径 404", missing.status, 404);
@@ -164,23 +174,33 @@ eq("HEAD /api/hello 200（没被 exposeHeadRoutes 撞掉）", headHello, 200);
  */
 const webIndex = path.join(REPO_ROOT, "apps", "web", "dist", "index.html");
 if (fs.existsSync(webIndex)) {
-  const panel = await plain("/panel");
-  eq("/panel 200", panel.status, 200);
-  ok("是新的 Vue 控制台，不是旧手写面板", panel.text.includes("ClaudeGate 控制台"),
-    panel.text.slice(0, 120));
-  ok("外壳不缓存", !panel.text.includes("panel.css"), "还引用着旧面板的样式表");
+  /* /panel 现在只是跳到当前激活模板 —— 模板系统见 /api/templates */
+  const panelRedirect = await plain("/panel");
+  eq("/panel 302 到激活模板", panelRedirect.status, 302);
 
-  eq("/panel/ 带斜杠也 200", (await plain("/panel/")).status, 200);
+  const mount = panelRedirect.location;
+  ok("落点是 /panel/t/<id>/ 形态", /\/panel\/t\/[a-z0-9._-]+\/$/.test(mount), mount);
 
-  const assetPath = (panel.text.match(/\/panel\/assets\/[A-Za-z0-9_.-]+\.js/) ?? [])[0];
-  ok("index.html 引用了带指纹的资源", !!assetPath, panel.text.slice(0, 200));
-  if (assetPath) {
-    eq("那个资源能取到", (await plain(assetPath)).status, 200);
+  const shell = await plain(mount.startsWith("/") ? mount : "/panel/t/default/");
+  eq("模板外壳 200", shell.status, 200);
+  ok("是 Vue 控制台", shell.text.includes("ClaudeGate"), shell.text.slice(0, 120));
+
+  /* 相对资源路径 —— 模板能挂到任意目录靠的就是这个 */
+  const rel = (shell.text.match(/src="(\.\/assets\/[A-Za-z0-9_.-]+\.js)"/) ?? [])[1];
+  ok("资源是相对路径", !!rel, shell.text.slice(0, 300));
+  if (rel) {
+    const base = mount.startsWith("/") ? mount : "/panel/t/default/";
+    eq("那个资源按相对路径取得到", (await plain(base + rel.replace("./", ""))).status, 200);
   }
 
   /* 旧面板的东西必须彻底没了 */
   eq("旧面板资源已删除", (await plain("/panel/assets/core.js")).status, 404);
   eq("旧面板 API 已删除", (await plain("/panel/api?action=overview")).status, 404);
+
+  /* 模板管理接口 */
+  const tpl = await plain("/api/templates", { headers: { "x-admin-token": "api-test-admin" } });
+  eq("模板列表 200", tpl.status, 200);
+  ok("列表里有 default", tpl.text.includes('"id":"default"'), tpl.text.slice(0, 200));
 } else {
   console.log("  SKIP  控制台产物不存在（先 npm -w @claudegate/web run build），跳过 /panel 断言");
 }

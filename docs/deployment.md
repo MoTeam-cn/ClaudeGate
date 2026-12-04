@@ -99,7 +99,7 @@ compose 里已经把宿主机端口映射到 27666。注意它 `env_file` 指向
 - 两阶段构建，运行阶段**只带编译产物**（项目零运行时依赖，`node_modules` 都不用装）
 - 以非 root 用户 `bun` 运行
 - 数据都在 `/data` 卷里；**主密钥在 `/data/admin.json`，卷丢了就要重新派发登录密钥**
-- 自带 `HEALTHCHECK`，用 `bun` 打 `/healthz`
+- 自带 `HEALTHCHECK`，用 `bun` 打 `/api/hello`（Claude Code 网关契约端点，无鉴权）
 - 默认 `PORT=8800`、`HOST=0.0.0.0`、`DATA_DIR=/data`
 - 容器内数据目录是 `/data` 而不是默认的 `./data`，所以主密钥**不会**镜像到 `.env`（`.env` 在容器里也不持久）。想让 `.env` 也有，把宿主的 `.env` 挂进 `/app/.env`
 

@@ -51,9 +51,11 @@ http://127.0.0.1:8080/panel
 | Anthropic | `POST /v1/messages/count_tokens` | 同上 |
 | OpenAI | `POST /v1/chat/completions`（含 SSE） | `Authorization: Bearer <key>` |
 | OpenAI | `GET /v1/models` | 同上 |
-| 运维 | `GET /healthz` | 无 |
-| 面板 | `/panel` | 不要令牌（静态外壳） |
-| 面板接口 | `/panel/api` | `x-admin-token` 头，或 `?key=<面板登录密钥>`（留给 curl） |
+| 契约 | `GET /api/hello` | 无（Claude Code 网关模式要求，也当健康检查用） |
+| 契约 | `POST /oauth/token` | 无 |
+| 控制台 | `/panel` | 不要令牌（会跳到当前激活的模板） |
+| 控制台接口 | `/api/*` | `x-admin-token` 头 |
+| 模板 | `/panel/t/<模板 id>/` | 不要令牌（静态产物） |
 
 ## 三种令牌
 

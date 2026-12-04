@@ -2,19 +2,20 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 
 /**
- * 开发期 /api 代理到 Fastify（8800）。
- * 生产由 Fastify 用 @fastify/static 下发 dist，不需要代理。
+ * 开发期 /api 代理到 Fastify（8080）。
+ * 生产由 Fastify 的模板系统下发产物，挂载点在 /panel/t/<模板 id>/。
  *
- * base 必须是 /panel/ —— 产物挂在 /panel 下，默认的 / 会让资源 404。
- * 路由用 hash 模式，所以不需要 SPA 深链回退。
+ * base 必须是 "./"（相对），不能是 "/" 或写死的 "/panel/" ——
+ * 模板系统要能把同一份产物挂到任意目录（/panel/t/a/、/panel/t/b/…），
+ * 只有相对资源路径才做得到。配合 hash 路由，URL 的 pathname 不会被前端改写。
  */
 export default defineConfig({
-  base: "/panel/",
+  base: "./",
   plugins: [vue()],
   server: {
     port: 5174,
     proxy: {
-      "/api": { target: "http://127.0.0.1:8800", changeOrigin: true }
+      "/api": { target: "http://127.0.0.1:8080", changeOrigin: true }
     }
   },
   build: {

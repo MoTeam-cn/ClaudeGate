@@ -17,7 +17,7 @@ import type { ModelCatalogHandle } from "./model-catalog.ts";
 import { createQuotaGuard } from "./middleware/quota.ts";
 import { createAgent, createHttpAgent } from "./upstream.ts";
 import { createDispatcher } from "./server/dispatch.ts";
-import { hello, favicon, isOpenaiPath } from "./server/helpers.ts";
+import { hello, isOpenaiPath } from "./server/helpers.ts";
 import { parseProxySpec, describeProxy } from "./net/proxy.ts";
 import { applyGuard } from "./guard.ts";
 import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota } from "./middleware/auth.ts";
@@ -198,27 +198,24 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const anthropic = createAnthropicRoutes(ctx);
   const openai = createOpenaiRoutes(ctx);
 
-  /** 公开路由：无需网关令牌（面板与登录相关自带管理员令牌校验） */
+  /**
+   * 公开路由。
+   *
+   * core 只保留**必须先于框架、或框架给不了**的两类入口：
+   *   1. Claude Code gateway 契约点名的 /oauth/token 与 /api/hello —— 删了客户端就接不上
+   *   2. 管理接口的 action 门面 —— 内部与测试要能精确点到某个处理器
+   *
+   * 其余 HTTP 面全归 Fastify：/ 与 /favicon.ico 在 apps/api/src/app.ts，
+   * /panel* 是模板静态产物，/api/* 是控制台 REST。
+   *
+   * 曾经有过、已经删掉的：/login、/callback、/login/manual（手写授权页，控制台里做了）、
+   * /token（拿网关令牌，用发 API Key 代替）、/logout（号池模式下无意义）、
+   * /healthz（Docker 健康检查改用契约端点 /api/hello）。
+   */
   const publicRoutes: PublicRoute[] = [
-    { method: "GET", path: "/", handler: admin.root },
-    { method: "GET", path: "/login", handler: auth.login },
-    { method: "GET", path: "/callback", handler: auth.callback },
-    { method: "POST", path: "/login/manual", handler: auth.manual },
-    { method: "GET", path: "/token", handler: admin.token },
-    { method: "GET", path: "/healthz", handler: admin.health },
     { method: "POST", path: "/oauth/token", handler: auth.oauthToken },
-    { method: "POST", path: "/logout", handler: admin.logout },
-    { method: "GET", path: "/favicon.ico", handler: favicon },
     { method: "HEAD", path: "/api/hello", handler: hello },
     { method: "GET", path: "/api/hello", handler: hello },
-    /*
-     * 管理接口的 action 门面。控制台浏览器走的是 apps/api 的 /api/* REST 门面，
-     * 但 action 形式保留下来 —— 内部与测试需要一个能精确点到某个处理器的入口。
-     * 鉴权与 REST 那条一致，都是同一个管理员令牌。
-     *
-     * 注意 /panel 与 /panel/assets/* 已经不在这里：控制台是 apps/web 的 Vue 应用，
-     * 由 Fastify 用 @fastify/static 下发。
-     */
     { method: "GET", path: "/admin/api", handler: adminApi.handle },
     { method: "POST", path: "/admin/api", handler: adminApi.handle }
   ];

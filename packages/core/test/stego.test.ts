@@ -13,6 +13,7 @@ import { scanStego, scanPayload, describeFindings } from "../src/security/stego.
 import { inspectPayload } from "../src/security/inspect.ts";
 import { newRequestId, REQUEST_ID_RE, isRequestId } from "../src/ids.ts";
 import { createGateway } from "../src/server.ts";
+import { signGatewayToken } from "../src/tokens.ts";
 import { createMockUpstream } from "./helpers/mock-upstream.ts";
 import { request, getText, asRecord } from "./helpers/client.ts";
 import type { Config, StegoMode } from "../src/types.ts";
@@ -192,7 +193,8 @@ gw.accounts.create({
   scope: "user:inference"
 });
 
-const TOKEN = (await getText(addr.port, "/token?key=stego-admin")).text.trim();
+/* /token 已删 —— 本地签一个网关令牌 */
+const TOKEN = signGatewayToken(gw.cfg, "default");
 const CC: Record<string, string> = {
   authorization: "Bearer " + TOKEN,
   "content-type": "application/json",

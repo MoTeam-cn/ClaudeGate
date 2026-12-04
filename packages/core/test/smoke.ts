@@ -11,6 +11,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 import { createGateway } from "../src/server.ts";
+import { signGatewayToken } from "../src/tokens.ts";
 import { openaiToAnthropic } from "../src/translate/openai-in.ts";
 import { anthropicToOpenai } from "../src/translate/openai-out.ts";
 import { resolveModel } from "../src/models.ts";
@@ -85,7 +86,8 @@ async function main(): Promise<void> {
     mode: "claude_ai"
   });
 
-  const TOKEN = (await getText(port, "/token?key=smoke-admin")).text.trim();
+  /* 以前从 /token 取网关令牌，那个路由已经删了 —— 直接本地签一个 */
+  const TOKEN = signGatewayToken(gw.cfg, "default");
 
   const CC: Record<string, string> = {
     "content-type": "application/json",
@@ -102,13 +104,16 @@ async function main(): Promise<void> {
   });
   const MSG = { model: "claude-sonnet-4-5-20250929", max_tokens: 64, messages: [{ role: "user", content: "hi" }] };
 
-  console.log("\n=== 1. 健康检查与令牌 ===");
-  const h = await request(port, "/healthz");
-  const hj = asRecord(h.json);
-  eq("healthz 200", h.status, 200);
-  eq("healthz 账号数", hj.accounts, 1);
-  eq("healthz 可用账号数", hj.activeAccounts, 1);
-  eq("healthz guardMode", hj.guardMode, "strict");
+  console.log("\n=== 1. 概览与令牌 ===");
+  /* /healthz 已删（Docker 健康检查改用契约端点 /api/hello）。
+     号池计数改从管理接口的 overview 读，那里本来就有这些数 */
+  const h = await getText(port, "/admin/api?action=overview&key=smoke-admin");
+  const hj = asRecord(asRecord(h.json).data);
+  const hpool = asRecord(hj.pool);
+  eq("概览 200", h.status, 200);
+  eq("概览号池总数", hpool.total, 1);
+  eq("概览可用账号数", hpool.active, 1);
+  eq("概览 guardMode", hj.guardMode, "strict");
   ok("网关令牌已签发", /^gw1\./.test(TOKEN), TOKEN);
 
   const noAuth = await request(port, "/v1/messages", { headers: CC, body: MSG });
@@ -341,7 +346,7 @@ ok("403 不列缺失的头", !bare.text.includes("user-agent") && !bare.text.inc
     scope: "user:inference"
   });
 
-  const t2 = (await getText(addr2.port, "/token?key=smoke-admin")).text.trim();
+  const t2 = signGatewayToken(gw2.cfg, "default");
   const inj = await request(addr2.port, "/v1/messages", {
     headers: { authorization: "Bearer " + t2 },
     body: { model: "sonnet", max_tokens: 8, messages: [{ role: "user", content: "hi" }] }
@@ -371,11 +376,12 @@ ok("403 不列缺失的头", !bare.text.includes("user-agent") && !bare.text.inc
   });
   const addr3 = await gw3.listen(0, "127.0.0.1");
   cleanup.push(() => gw3.close());
-  const denied = await getText(addr3.port, "/token");
+  /* /token 已删（发 API Key 才是现在的正路）。这条改成验管理接口的鉴权 */
+  const denied = await getText(addr3.port, "/admin/api?action=overview");
   eq("无 key 401", denied.status, 401);
-  const allowed = await getText(addr3.port, "/token?key=letmein");
+  const allowed = await getText(addr3.port, "/admin/api?action=overview&key=letmein");
   eq("带 key 200", allowed.status, 200);
-  ok("返回令牌", /^gw1\./.test(allowed.text.trim()));
+  ok("回的是概览", typeof asRecord(asRecord(asRecord(allowed.json).data).pool).total === "number");
 }
 
 try {

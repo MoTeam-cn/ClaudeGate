@@ -1,384 +1,201 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, h, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import {
-  NButton, NCard, NDataTable, NSpace, NTag, NText, NDropdown, NModal, NInput, NForm,
-  NFormItem, NAlert, NRadioGroup, NRadio, NTabs, NTabPane, NPopconfirm, NTooltip,
-  NProgress, useMessage, useDialog
+  NAlert, NButton, NCard, NDataTable, NDropdown, NForm, NFormItem, NInput, NModal,
+  NSpace, NTabPane, NTabs, NTag, NText, NTooltip, useDialog
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
-import { get, post, patch, del, errText } from "../api/client";
 
-interface Window { utilization: number | null; resetsAt: number | null; status?: string; scopeLabel?: string }
+import PageHeader from "../components/PageHeader.vue";
+import StatusTag from "../components/StatusTag.vue";
+import UsageBars from "../components/UsageBars.vue";
+import CopyField from "../components/CopyField.vue";
+import { useAction, useAsync } from "../composables/useAsync";
+import { useNow } from "../composables/useNow";
+import { countdown, expiresIn, timeAgo } from "../utils/format";
+import { get, post, patch, del } from "../api/client";
+
+interface UsageWindow { utilization: number | null; resetsAt: number | null; scopeLabel?: string }
+
 interface Account {
-  id: string; label: string; kind: "oauth" | "apikey"; status: string;
-  exhaustedUntil: number | null; exhaustedReason: string | null;
-  usage: { source: string; ok: boolean; error: string | null; subscriptionType: string | null;
-    extraUsage: unknown; windows: Record<string, Window> };
+  id: string;
+  label: string;
+  kind: "oauth" | "apikey";
+  status: string;
+  exhaustedUntil: number | null;
+  usage: { ok: boolean; source: string; windows: Record<string, UsageWindow> };
   usageAt: number | null;
-  rateLimit: { unifiedStatus?: string; dimensions?: unknown } | null;
-  email: string | null; deviceId: string | null; accountUuid: string | null;
-  mode: string | null; scope: string | null; expiresAt: number | null;
-  errorCount: number; requestCount: number; lastError: string | null;
-  cooldownUntil: number | null; weight: number;
-  hasAccessToken: boolean; hasRefreshToken: boolean; hasApiKey: boolean;
-  apiKeyPreview: string | null; createdAt: number; updatedAt: number;
+  email: string | null;
+  expiresAt: number | null;
+  errorCount: number;
+  requestCount: number;
+  lastError: string | null;
+  cooldownUntil: number | null;
+  apiKeyPreview: string | null;
+  hasRefreshToken: boolean;
 }
 
-const message = useMessage();
+const { t } = useI18n();
 const dialog = useDialog();
+const now = useNow();
 
-const rows = ref<Account[]>([]);
-const loading = ref(false);
-const busyIds = ref<Set<string>>(new Set());
-const now = ref(Date.now());
-let ticker: ReturnType<typeof setInterval> | null = null;
+const { data, loading, run } = useAsync(() => get<Account[]>("/accounts"));
+const load = (silent = false): Promise<unknown> => run({ silent });
+const { busy, exec } = useAction();
 
-/* ---------- 加载 ---------- */
-async function load(silent = false): Promise<void> {
-  if (!silent) loading.value = true;
-  try {
-    rows.value = await get<Account[]>("/accounts");
-  } catch (e) {
-    message.error("读取号池失败：" + errText(e));
-  } finally {
-    loading.value = false;
-  }
-}
-
-function mark(id: string, on: boolean): void {
-  const s = new Set(busyIds.value);
-  if (on) s.add(id); else s.delete(id);
-  busyIds.value = s;
-}
+const rows = computed(() => data.value ?? []);
 
 /* ---------- 单账号操作 ---------- */
-async function doUsage(a: Account): Promise<void> {
-  mark(a.id, true);
-  try {
-    await post("/accounts/" + a.id + "/usage");
-    await load(true);
-  } catch (e) {
-    message.error("查用量失败：" + errText(e));
-  } finally {
-    mark(a.id, false);
-  }
+async function op(a: Account, action: string, successKey: string): Promise<void> {
+  const r = await exec(action + ":" + a.id, () => post("/accounts/" + a.id + "/" + action), { success: successKey });
+  if (r !== null) await load(true);
 }
 
-async function doRefresh(a: Account): Promise<void> {
-  mark(a.id, true);
-  try {
-    await post("/accounts/" + a.id + "/refresh");
-    await load(true);
-  } catch (e) {
-    message.error("刷新失败：" + errText(e));
-  } finally {
-    mark(a.id, false);
-  }
+async function remove(a: Account): Promise<void> {
+  dialog.warning({
+    title: t("accounts.remove"),
+    content: t("accounts.removeConfirm", { name: a.label }),
+    positiveText: t("common.delete"),
+    negativeText: t("common.cancel"),
+    onPositiveClick: async () => {
+      const r = await exec("del:" + a.id, () => del("/accounts/" + a.id), { success: "common.deleted" });
+      if (r !== null) await load(true);
+    }
+  });
 }
 
-async function doToken(a: Account): Promise<void> {
-  mark(a.id, true);
-  try {
-    await post("/accounts/" + a.id + "/token");
-    message.success("已刷新凭证");
-    await load(true);
-  } catch (e) {
-    message.error("刷新凭证失败：" + errText(e));
-  } finally {
-    mark(a.id, false);
-  }
+/* 改备注名：以前用 window.prompt —— 浏览器原生弹窗，没法 i18n、样式也跟面板不一致 */
+const rename = ref({ show: false, id: "", value: "" });
+
+function openRename(a: Account): void {
+  rename.value = { show: true, id: a.id, value: a.label };
 }
 
-async function doRevive(a: Account): Promise<void> {
-  mark(a.id, true);
-  try {
-    await post("/accounts/" + a.id + "/revive");
-    message.success("已恢复");
+async function submitRename(): Promise<void> {
+  const r = await exec("rename:" + rename.value.id, () =>
+    patch("/accounts/" + rename.value.id, { label: rename.value.value.trim() }), { success: "common.saved" });
+  if (r !== null) {
+    rename.value.show = false;
     await load(true);
-  } catch (e) {
-    message.error("恢复失败：" + errText(e));
-  } finally {
-    mark(a.id, false);
-  }
-}
-
-async function doReset(a: Account): Promise<void> {
-  mark(a.id, true);
-  try {
-    await post("/accounts/" + a.id + "/reset");
-    message.success("已重置状态");
-    await load(true);
-  } catch (e) {
-    message.error("重置失败：" + errText(e));
-  } finally {
-    mark(a.id, false);
-  }
-}
-
-async function doRemove(a: Account): Promise<void> {
-  try {
-    await del("/accounts/" + a.id);
-    message.success("已删除");
-    await load(true);
-  } catch (e) {
-    message.error("删除失败：" + errText(e));
-  }
-}
-
-async function rename(a: Account): Promise<void> {
-  const next = window.prompt("新的备注名", a.label);
-  if (next === null) return;
-  try {
-    await patch("/accounts/" + a.id, { label: next.trim() });
-    await load(true);
-  } catch (e) {
-    message.error("改名失败：" + errText(e));
   }
 }
 
 /* ---------- 批量 ---------- */
 const batchBusy = ref("");
 
-async function refreshAllTokens(): Promise<void> {
-  batchBusy.value = "token";
+async function bulk(kind: "usage" | "token"): Promise<void> {
+  batchBusy.value = kind;
   try {
-    const r = await post<{ refreshed: number; failed: number }>("/accounts/token", { all: true });
-    message.success("刷新 " + (r?.refreshed ?? 0) + " 个，失败 " + (r?.failed ?? 0) + " 个");
+    await exec(kind, () => post("/accounts/" + kind, { all: true }));
     await load(true);
-  } catch (e) {
-    message.error("批量刷新凭证失败：" + errText(e));
   } finally {
     batchBusy.value = "";
   }
 }
 
-async function usageAll(): Promise<void> {
-  batchBusy.value = "usage";
-  try {
-    await post("/accounts/usage", { all: true });
-    await load(true);
-  } catch (e) {
-    message.error("批量查用量失败：" + errText(e));
-  } finally {
-    batchBusy.value = "";
-  }
-}
-
-/* ---------- 添加账号 ---------- */
-const showAdd = ref(false);
-const addTab = ref("oauth");
-const addLabel = ref("");
-const addSecret = ref("");
-const addBusy = ref(false);
-
-/* OAuth 流程 */
-const oauthState = ref("");
-const oauthUrl = ref("");
-const oauthCode = ref("");
+/* ---------- 添加 ---------- */
+const add = ref({ show: false, tab: "oauth", label: "", secret: "", state: "", url: "", code: "" });
 
 function openAdd(): void {
-  addTab.value = "oauth";
-  addLabel.value = "";
-  addSecret.value = "";
-  oauthState.value = "";
-  oauthUrl.value = "";
-  oauthCode.value = "";
-  showAdd.value = true;
+  add.value = { show: true, tab: "oauth", label: "", secret: "", state: "", url: "", code: "" };
 }
 
 async function startOAuth(): Promise<void> {
-  addBusy.value = true;
-  try {
-    const r = await post<{ state: string; authorizeUrl: string }>("/oauth/start");
-    oauthState.value = r.state;
-    oauthUrl.value = r.authorizeUrl;
-    window.open(r.authorizeUrl, "_blank");
-  } catch (e) {
-    message.error("开始授权失败：" + errText(e));
-  } finally {
-    addBusy.value = false;
-  }
+  const r = await exec("oauth-start", () => post<{ state: string; authorizeUrl: string }>("/oauth/start"));
+  if (!r) return;
+  add.value.state = r.state;
+  add.value.url = r.authorizeUrl;
+  window.open(r.authorizeUrl, "_blank");
 }
 
 async function finishOAuth(): Promise<void> {
-  if (!oauthState.value || !oauthCode.value.trim()) {
-    message.warning("先点「开始授权」，再把回调地址里的 code 粘进来");
-    return;
-  }
-  addBusy.value = true;
-  try {
-    await post("/oauth/finish", { state: oauthState.value, code: oauthCode.value.trim() });
-    message.success("账号已添加");
-    showAdd.value = false;
+  if (!add.value.state || !add.value.code.trim()) return;
+  const r = await exec("oauth-finish", () =>
+    post("/oauth/finish", { state: add.value.state, code: add.value.code.trim() }), { success: "accounts.added" });
+  if (r !== null) {
+    add.value.show = false;
     await load();
-  } catch (e) {
-    message.error("完成授权失败：" + errText(e));
-  } finally {
-    addBusy.value = false;
   }
 }
 
 async function addBySecret(): Promise<void> {
-  const secret = addSecret.value.trim();
-  if (!secret) {
-    message.warning("请输入凭据");
-    return;
-  }
-  addBusy.value = true;
-  try {
-    await post("/accounts", {
-      kind: addTab.value === "refresh" ? "oauth" : "apikey",
-      secret,
-      label: addLabel.value.trim()
-    });
-    message.success("账号已添加");
-    showAdd.value = false;
+  const secret = add.value.secret.trim();
+  if (!secret) return;
+  const r = await exec("add", () => post("/accounts", {
+    kind: add.value.tab === "refresh" ? "oauth" : "apikey",
+    secret,
+    label: add.value.label.trim()
+  }), { success: "accounts.added" });
+  if (r !== null) {
+    add.value.show = false;
     await load();
-  } catch (e) {
-    message.error("添加失败：" + errText(e));
-  } finally {
-    addBusy.value = false;
   }
 }
 
 /* ---------- 重新授权 ---------- */
-const showRelogin = ref(false);
-const reloginTarget = ref<Account | null>(null);
-const reloginState = ref("");
-const reloginUrl = ref("");
-const reloginCode = ref("");
-const reloginBusy = ref(false);
+const relogin = ref({ show: false, target: null as Account | null, state: "", url: "", code: "" });
 
 async function openRelogin(a: Account): Promise<void> {
-  reloginTarget.value = a;
-  reloginState.value = "";
-  reloginUrl.value = "";
-  reloginCode.value = "";
-  showRelogin.value = true;
-  reloginBusy.value = true;
-  try {
-    const r = await post<{ state: string; authorizeUrl: string }>("/oauth/relogin/start", { id: a.id });
-    reloginState.value = r.state;
-    reloginUrl.value = r.authorizeUrl;
-    window.open(r.authorizeUrl, "_blank");
-  } catch (e) {
-    message.error("开始重新授权失败：" + errText(e));
-    showRelogin.value = false;
-  } finally {
-    reloginBusy.value = false;
+  relogin.value = { show: true, target: a, state: "", url: "", code: "" };
+  const r = await exec("relogin-start", () =>
+    post<{ state: string; authorizeUrl: string }>("/oauth/relogin/start", { id: a.id }));
+  if (!r) {
+    relogin.value.show = false;
+    return;
   }
+  relogin.value.state = r.state;
+  relogin.value.url = r.authorizeUrl;
+  window.open(r.authorizeUrl, "_blank");
 }
 
 async function finishRelogin(): Promise<void> {
-  if (!reloginState.value || !reloginCode.value.trim()) {
-    message.warning("请先粘贴授权码");
-    return;
-  }
-  reloginBusy.value = true;
-  try {
-    await post("/oauth/relogin/finish", { state: reloginState.value, code: reloginCode.value.trim() });
-    message.success("已重新授权");
-    showRelogin.value = false;
+  if (!relogin.value.state || !relogin.value.code.trim()) return;
+  const r = await exec("relogin-finish", () =>
+    post("/oauth/relogin/finish", { state: relogin.value.state, code: relogin.value.code.trim() }),
+    { success: "accounts.relogined" });
+  if (r !== null) {
+    relogin.value.show = false;
     await load();
-  } catch (e) {
-    message.error("重新授权失败：" + errText(e));
-  } finally {
-    reloginBusy.value = false;
   }
 }
 
-/* ---------- 展示工具 ---------- */
-const WINDOW_LABEL: Record<string, string> = {
-  five_hour: "5 小时", fiveHour: "5 小时", "5h": "5 小时",
-  seven_day: "7 天", sevenDay: "7 天", "7d": "7 天",
-  seven_day_opus: "7 天 Opus", seven_day_sonnet: "7 天 Sonnet",
-  seven_day_oauth_apps: "7 天 OAuth"
-};
-
-function windowLabel(k: string): string {
-  return WINDOW_LABEL[k] ?? k;
+/* ---------- 表格 ---------- */
+function moreOptions(a: Account) {
+  return [
+    { label: t("accounts.token"), key: "token", disabled: !a.hasRefreshToken },
+    { label: t("accounts.relogin"), key: "relogin", disabled: a.kind !== "oauth" },
+    { label: t("accounts.revive"), key: "revive" },
+    { label: t("accounts.reset"), key: "reset" },
+    { label: t("accounts.rename"), key: "rename" },
+    { label: t("accounts.remove"), key: "remove" }
+  ];
 }
-
-function windowEntries(a: Account): Array<{ k: string; w: Window }> {
-  return Object.entries(a.usage.windows ?? {})
-    .filter(([, w]) => w && w.utilization !== null && w.utilization !== undefined)
-    .slice(0, 2)
-    .map(([k, w]) => ({ k, w }));
-}
-
-function statusType(s: string): "success" | "warning" | "error" | "default" | "info" {
-  if (s === "active") return "success";
-  if (s === "cooling") return "warning";
-  if (s === "exhausted") return "error";
-  if (s === "error") return "error";
-  return "default";
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  active: "可用", cooling: "冷却中", exhausted: "额度耗尽", disabled: "已停用", error: "出错"
-};
-
-function statusLabel(a: Account): string {
-  const base = STATUS_LABEL[a.status] ?? a.status;
-  const until = a.cooldownUntil ?? (a.status === "exhausted" ? a.exhaustedUntil : null);
-  if (!until || until <= now.value) return base;
-  const left = Math.max(0, Math.round((until - now.value) / 1000));
-  const mm = Math.floor(left / 60);
-  const ss = left % 60;
-  return base + " " + mm + ":" + String(ss).padStart(2, "0");
-}
-
-function expireText(ts: number | null): string {
-  if (!ts) return "—";
-  const left = Math.round((ts * 1000 - now.value) / 60000);
-  if (left <= 0) return "已过期";
-  if (left < 60) return left + " 分钟后";
-  return Math.round(left / 60) + " 小时后";
-}
-
-function ago(ts: number | null): string {
-  if (!ts) return "从未";
-  const s = Math.round((now.value - ts) / 1000);
-  if (s < 60) return s + " 秒前";
-  if (s < 3600) return Math.round(s / 60) + " 分钟前";
-  return Math.round(s / 3600) + " 小时前";
-}
-
-/* ---------- 列 ---------- */
-const moreOptions = (a: Account) => [
-  { label: "刷新凭证（用 refresh_token 换）", key: "token", disabled: !a.hasRefreshToken },
-  { label: "重新授权（重新登录这个号）", key: "relogin", disabled: a.kind !== "oauth" },
-  { label: "恢复额度（清掉封印）", key: "revive" },
-  { label: "重置状态（清冷却与错误计数）", key: "reset" },
-  { label: "改备注名", key: "rename" },
-  { label: "删除账号", key: "delete" }
-];
 
 function onMore(a: Account, key: string): void {
-  if (key === "token") void doToken(a);
+  if (key === "token") void op(a, "token", "accounts.tokenDone");
   else if (key === "relogin") void openRelogin(a);
-  else if (key === "revive") void doRevive(a);
-  else if (key === "reset") void doReset(a);
-  else if (key === "rename") void rename(a);
-  else if (key === "delete") {
-    dialog.warning({
-      title: "删除账号",
-      content: "删除「" + a.label + "」后不可恢复，确定？",
-      positiveText: "删除",
-      negativeText: "取消",
-      onPositiveClick: () => void doRemove(a)
-    });
-  }
+  else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
+  else if (key === "reset") void op(a, "reset", "accounts.resetDone");
+  else if (key === "rename") openRename(a);
+  else if (key === "remove") void remove(a);
 }
 
-const columns: DataTableColumns<Account> = [
+function countdownOf(a: Account): string {
+  const until = a.cooldownUntil ?? (a.status === "exhausted" ? a.exhaustedUntil : null);
+  if (!until || until * 1000 <= now.value) return "";
+  return countdown(until * 1000, now.value);
+}
+
+const columns = computed<DataTableColumns<Account>>(() => [
   {
-    title: "账号", key: "label", minWidth: 200,
+    title: t("accounts.colAccount"), key: "label", minWidth: 200,
     render: (a) => h("div", { style: "display:flex;flex-direction:column;gap:2px" }, [
       h("div", { style: "display:flex;align-items:center;gap:6px" }, [
         h("span", { style: "font-weight:500" }, a.label),
-        h(NTag, { size: "tiny", type: a.kind === "oauth" ? "info" : "default" },
-          { default: () => (a.kind === "oauth" ? "订阅" : "Console") })
+        h(NTag, { size: "tiny", type: a.kind === "oauth" ? "info" : "default" }, {
+          default: () => (a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"))
+        })
       ]),
       h(NText, { depth: 3, style: "font-size:11px" }, {
         default: () => a.email || a.apiKeyPreview || a.id
@@ -386,10 +203,10 @@ const columns: DataTableColumns<Account> = [
     ])
   },
   {
-    title: "状态", key: "status", width: 130,
+    title: t("accounts.colStatus"), key: "status", width: 150,
     render: (a) => h(NSpace, { size: 4, align: "center" }, {
       default: () => [
-        h(NTag, { size: "small", type: statusType(a.status) }, { default: () => statusLabel(a) }),
+        h(StatusTag, { status: a.status, countdown: countdownOf(a) }),
         a.lastError
           ? h(NTooltip, {}, {
               trigger: () => h(NText, { type: "error", style: "font-size:11px;cursor:help" }, { default: () => "!" }),
@@ -400,84 +217,59 @@ const columns: DataTableColumns<Account> = [
     })
   },
   {
-    title: "用量", key: "usage", width: 230,
-    render: (a) => {
-      const list = windowEntries(a);
-      if (!list.length) {
-        return h(NText, { depth: 3, style: "font-size:11px" }, {
-          default: () => (a.usage.ok ? "无窗口数据" : a.usage.source === "none" ? "未查询" : "查询失败")
-        });
-      }
-      return h("div", { style: "display:flex;flex-direction:column;gap:3px" }, list.map((x) =>
-        h("div", { style: "display:flex;align-items:center;gap:6px" }, [
-          h(NText, { depth: 3, style: "font-size:11px;width:56px" }, { default: () => windowLabel(x.k) }),
-          h(NProgress, {
-            type: "line", percentage: Math.min(100, Math.round((x.w.utilization ?? 0) * 100)),
-            height: 6, showIndicator: false, style: "flex:1",
-            status: (x.w.utilization ?? 0) >= 0.95 ? "error" : (x.w.utilization ?? 0) >= 0.8 ? "warning" : "success"
-          }),
-          h(NText, { depth: 3, style: "font-size:11px;width:34px;text-align:right" },
-            { default: () => Math.round((x.w.utilization ?? 0) * 100) + "%" })
-        ])
-      ));
-    }
+    title: t("accounts.colUsage"), key: "usage", width: 230,
+    render: (a) => h(UsageBars, { windows: a.usage.windows }, {
+      empty: () => (a.usage.ok ? t("accounts.noWindowData") : a.usage.source === "none" ? t("accounts.notQueried") : t("accounts.queryFailed"))
+    })
   },
   {
-    title: "请求", key: "requestCount", width: 110,
+    title: t("accounts.colRequests"), key: "requestCount", width: 120,
     render: (a) => h(NText, { depth: 2, style: "font-size:12px" }, {
-      default: () => a.requestCount + " 次" + (a.errorCount ? " / 错 " + a.errorCount : "")
+      default: () => t("accounts.requests", { n: a.requestCount }) +
+        (a.errorCount ? " · " + t("accounts.errors", { n: a.errorCount }) : "")
     })
   },
   {
-    title: "凭证", key: "cred", width: 130,
+    title: t("accounts.colCredential"), key: "cred", width: 140,
     render: (a) => h(NText, { depth: 3, style: "font-size:11px" }, {
-      default: () => (a.kind === "apikey" ? "Console Key" : "到期 " + expireText(a.expiresAt))
+      default: () => (a.kind === "apikey" ? "Console Key" : expiresIn(t, a.expiresAt, now.value))
     })
   },
   {
-    title: "用量时间", key: "usageAt", width: 110,
-    render: (a) => h(NText, { depth: 3, style: "font-size:11px" }, { default: () => ago(a.usageAt) })
+    title: t("accounts.colUsageAt"), key: "usageAt", width: 110,
+    render: (a) => h(NText, { depth: 3, style: "font-size:11px" }, { default: () => timeAgo(t, a.usageAt, now.value) })
   },
   {
-    title: "操作", key: "act", width: 200, align: "right",
+    title: t("accounts.colActions"), key: "act", width: 190, align: "right",
     render: (a) => h(NSpace, { justify: "end", size: "small" }, {
       default: () => [
         h(NButton, {
-          size: "tiny", loading: busyIds.value.has(a.id), onClick: () => void doUsage(a)
-        }, { default: () => "查用量" }),
-        h(NButton, { size: "tiny", onClick: () => void doRefresh(a) }, { default: () => "刷新" }),
+          size: "tiny", loading: busy.value === "usage:" + a.id, onClick: () => void op(a, "usage", "accounts.usageDone")
+        }, { default: () => t("accounts.queryUsage") }),
+        h(NButton, {
+          size: "tiny", loading: busy.value === "refresh:" + a.id, onClick: () => void op(a, "refresh", "common.updated")
+        }, { default: () => t("accounts.refreshInfo") }),
         h(NDropdown, {
-          trigger: "click", options: moreOptions(a),
-          onSelect: (k: string) => onMore(a, k)
+          trigger: "click", options: moreOptions(a), onSelect: (k: string) => onMore(a, k)
         }, { default: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "⋯" }) })
       ]
     })
   }
-];
+]);
 
-onMounted(() => {
-  void load();
-  ticker = setInterval(() => { now.value = Date.now(); }, 1000);
-});
-
-onBeforeUnmount(() => {
-  if (ticker) clearInterval(ticker);
-});
+onMounted(() => void load());
 </script>
 
 <template>
-  <div class="cg-page-head">
-    <span class="cg-page-head__title">号池</span>
-    <span class="cg-page-head__sub">{{ rows.length }} 个账号</span>
-  </div>
+  <page-header :title="t('accounts.title')" :subtitle="t('accounts.subtitle', { n: rows.length })" />
 
   <n-card size="small">
     <template #header>
       <n-space align="center" :size="8">
-        <n-button size="small" type="primary" @click="openAdd">添加账号</n-button>
-        <n-button size="small" :loading="batchBusy === 'usage'" @click="usageAll">全部查用量</n-button>
-        <n-button size="small" :loading="batchBusy === 'token'" @click="refreshAllTokens">全部刷新凭证</n-button>
-        <n-button size="small" quaternary @click="load()">刷新列表</n-button>
+        <n-button size="small" type="primary" @click="openAdd">{{ t('accounts.add') }}</n-button>
+        <n-button size="small" :loading="batchBusy === 'usage'" @click="bulk('usage')">{{ t('accounts.usageAll') }}</n-button>
+        <n-button size="small" :loading="batchBusy === 'token'" @click="bulk('token')">{{ t('accounts.tokenAll') }}</n-button>
+        <n-button size="small" quaternary @click="load()">{{ t('accounts.refreshList') }}</n-button>
       </n-space>
     </template>
     <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small"
@@ -485,59 +277,75 @@ onBeforeUnmount(() => {
   </n-card>
 
   <!-- 添加账号 -->
-  <n-modal v-model:show="showAdd" preset="card" style="width: 600px;" title="添加账号">
-    <n-tabs v-model:value="addTab" type="line">
-      <n-tab-pane name="oauth" tab="浏览器授权（订阅号）">
+  <n-modal v-model:show="add.show" preset="card" style="width: 620px;" :title="t('accounts.addTitle')">
+    <n-tabs v-model:value="add.tab" type="line">
+      <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
         <n-space vertical size="medium">
-          <n-alert type="info" :bordered="false" style="font-size: 12px;">
-            点「开始授权」会打开 Anthropic 授权页。登录后地址栏会跳到一个打不开的回调地址，
-            把整段地址（或其中的 code）粘到下面即可。
-          </n-alert>
-          <n-button :loading="addBusy" @click="startOAuth">开始授权</n-button>
-          <n-input v-if="oauthUrl" :value="oauthUrl" readonly type="textarea" :autosize="{ minRows: 2, maxRows: 3 }" />
-          <n-input v-model:value="oauthCode" placeholder="粘贴回调地址或 code" />
-          <n-button type="primary" :loading="addBusy" :disabled="!oauthState" @click="finishOAuth">完成添加</n-button>
+          <n-alert type="info" :bordered="false" style="font-size: 12px;">{{ t('accounts.oauthHint') }}</n-alert>
+          <n-button :loading="busy === 'oauth-start'" @click="startOAuth">{{ t('accounts.startAuth') }}</n-button>
+          <copy-field v-if="add.url" :value="add.url" textarea />
+          <n-input v-model:value="add.code" :placeholder="t('accounts.pasteCode')" />
+          <n-button type="primary" :loading="busy === 'oauth-finish'" :disabled="!add.state" @click="finishOAuth">
+            {{ t('accounts.finishAdd') }}
+          </n-button>
         </n-space>
       </n-tab-pane>
 
-      <n-tab-pane name="refresh" tab="粘贴 refresh_token">
+      <n-tab-pane name="refresh" :tab="t('accounts.tabRefresh')">
         <n-space vertical>
           <n-form label-placement="top">
-            <n-form-item label="备注名"><n-input v-model:value="addLabel" placeholder="可留空" /></n-form-item>
-            <n-form-item label="refresh_token">
-              <n-input v-model:value="addSecret" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
+            <n-form-item :label="t('accounts.label')">
+              <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
+            </n-form-item>
+            <n-form-item :label="t('accounts.refreshToken')">
+              <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
             </n-form-item>
           </n-form>
-          <n-button type="primary" :loading="addBusy" @click="addBySecret">添加</n-button>
+          <n-button type="primary" :loading="busy === 'add'" @click="addBySecret">{{ t('accounts.add') }}</n-button>
         </n-space>
       </n-tab-pane>
 
-      <n-tab-pane name="apikey" tab="Console Key">
+      <n-tab-pane name="apikey" :tab="t('accounts.tabKey')">
         <n-space vertical>
           <n-form label-placement="top">
-            <n-form-item label="备注名"><n-input v-model:value="addLabel" placeholder="可留空" /></n-form-item>
-            <n-form-item label="API Key（sk-ant-api03-...）">
-              <n-input v-model:value="addSecret" type="password" show-password-on="click" />
+            <n-form-item :label="t('accounts.label')">
+              <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
+            </n-form-item>
+            <n-form-item :label="t('accounts.apiKey')">
+              <n-input v-model:value="add.secret" type="password" show-password-on="click" />
             </n-form-item>
           </n-form>
-          <n-button type="primary" :loading="addBusy" @click="addBySecret">添加</n-button>
+          <n-button type="primary" :loading="busy === 'add'" @click="addBySecret">{{ t('accounts.add') }}</n-button>
         </n-space>
       </n-tab-pane>
     </n-tabs>
   </n-modal>
 
   <!-- 重新授权 -->
-  <n-modal v-model:show="showRelogin" preset="card" style="width: 600px;"
-    :title="'重新授权：' + (reloginTarget?.label ?? '')">
+  <n-modal v-model:show="relogin.show" preset="card" style="width: 620px;"
+    :title="t('accounts.reloginTitle', { name: relogin.target?.label ?? '' })">
     <n-space vertical>
-      <n-alert type="info" :bordered="false" style="font-size: 12px;">
-        授权页已自动打开。登录后把回调地址或 code 粘到下面。
-      </n-alert>
-      <n-input v-if="reloginUrl" :value="reloginUrl" readonly type="textarea" :autosize="{ minRows: 2, maxRows: 3 }" />
-      <n-input v-model:value="reloginCode" placeholder="粘贴回调地址或 code" />
-      <n-button type="primary" :loading="reloginBusy" :disabled="!reloginState" @click="finishRelogin">
-        完成重新授权
+      <n-alert type="info" :bordered="false" style="font-size: 12px;">{{ t('accounts.reloginHint') }}</n-alert>
+      <copy-field v-if="relogin.url" :value="relogin.url" textarea />
+      <n-input v-model:value="relogin.code" :placeholder="t('accounts.pasteCode')" />
+      <n-button type="primary" :loading="busy === 'relogin-finish'" :disabled="!relogin.state" @click="finishRelogin">
+        {{ t('accounts.finishRelogin') }}
       </n-button>
     </n-space>
+  </n-modal>
+
+  <!-- 改备注名 -->
+  <n-modal v-model:show="rename.show" preset="card" style="width: 420px;" :title="t('accounts.renameTitle')">
+    <n-form label-placement="top">
+      <n-form-item :label="t('accounts.label')">
+        <n-input v-model:value="rename.value" :placeholder="t('accounts.renamePlaceholder')" @keyup.enter="submitRename" />
+      </n-form-item>
+    </n-form>
+    <template #footer>
+      <n-space justify="end">
+        <n-button @click="rename.show = false">{{ t('common.cancel') }}</n-button>
+        <n-button type="primary" :loading="busy === 'rename:' + rename.id" @click="submitRename">{{ t('common.save') }}</n-button>
+      </n-space>
+    </template>
   </n-modal>
 </template>

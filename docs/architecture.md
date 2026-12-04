@@ -38,13 +38,15 @@
 
 ```text
 apps/
-  api/                  Fastify 服务：路由、控制台 REST、静态产物
+  api/                  Fastify 服务：路由、控制台 REST、模板静态产物
     src/app.ts          createApp()：注册全部路由，hijack 后转给 core
     src/server.ts       入口：出口自检、监听、启动日志、优雅退出
     src/routes/admin.ts 控制台 REST（/api/*），实现在 core/src/admin
+    src/routes/templates.ts  模板注册表的 REST
+    src/templates/registry.ts 模板发现与切换（内置 dist + DATA_DIR/templates）
     spike.ts            阶段 0 的验证脚本：hijack 流式 / 大 body / 并发
     test/app.test.ts    端到端：路由归 Fastify、SSE 真流式、指纹头照样注入
-  web/                  控制台前端：Vue 3 + naive-ui + Vite
+  web/                  控制台前端：Vue 3 + naive-ui + Vite（= 内置模板 default）
 packages/
   core/                 网关本体，不依赖 HTTP 框架
 ```
@@ -179,3 +181,16 @@ SQLite（`node:sqlite`，WAL 模式，`busy_timeout` 5000）。五张表：
 | 兜底补 | 没有 `cache-control` 就补 `no-store`；没有 `content-type` 就补 `application/json` |
 
 响应体本身**逐字节透传**，`usage` 四维完整保留。
+
+## 模板系统
+
+前端不是写死的页面，而是可挂载、可整套替换的模板。挂载点 `/panel/t/<id>/`，
+`/panel` 只是 302 到当前激活的那个（设置项 `activeTemplate`）。
+
+```text
+内置  apps/web/dist                  →  /panel/t/default/
+用户  DATA_DIR/templates/<id>/      →  /panel/t/<id>/
+```
+
+两个 `@fastify/static` 实例分别挂这两个来源；用户那个是热扫描，丢目录进去就能用。
+前提是产物用相对资源路径（Vite `base: "./"`）+ hash 路由，否则换目录就 404。

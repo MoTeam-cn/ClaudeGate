@@ -15,9 +15,16 @@ body {
   background: var(--cg-bg);
 }
 
-/* naive-ui 的布局撑满 */
 .cg-layout { height: 100%; }
 .cg-content { padding: 20px 24px; overflow: auto; }
+
+.cg-header {
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .cg-brand {
   display: flex;
   align-items: center;
@@ -28,7 +35,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
 }
-.cg-brand__sub { font-size: 12px; font-weight: 400; opacity: 0.55; }
+
 .cg-page-head {
   display: flex;
   align-items: baseline;
@@ -37,6 +44,15 @@ body {
 }
 .cg-page-head__title { font-size: 20px; font-weight: 600; }
 .cg-page-head__sub { font-size: 13px; opacity: 0.6; }
-.cg-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.cg-grow { flex: 1 1 260px; }
-.cg-mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+
+.cg-mono {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+}
+
+.cg-login {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

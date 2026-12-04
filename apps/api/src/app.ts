@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import Fastify from "fastify";
@@ -7,6 +8,8 @@ import fastifyStatic from "@fastify/static";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 
 import { registerAdminRoutes } from "./routes/admin.ts";
+import { registerTemplateRoutes } from "./routes/templates.ts";
+import { createTemplateRegistry } from "./templates/registry.ts";
 
 /**
  * 把 core 的运行时挂到 Fastify 上。
@@ -83,41 +86,83 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   registerAdminRoutes(app, runtime);
 
   /*
-   * 控制台前端：apps/web 的 Vue 产物，挂在 /panel 下。
+   * ===== 模板系统 =====
    *
-   * 路由用 hash 模式，所以只需要 /panel 与 /panel/assets/*，不用做 SPA 深链回退。
-   * 资源文件名带内容指纹，可以 immutable 长缓存；外壳 index.html 必须 no-store，
-   * 否则发版后浏览器还拿着旧的资源清单去要旧文件。
+   * 前端不是一个写死的页面，而是一组可挂载、可切换的模板。
+   * 每个模板挂在 /panel/t/<id>/，/panel 只是跳到当前激活的那个。
+   *
+   * 之所以能这么挂，是因为模板产物用相对资源路径（Vite base "./"）+ hash 路由：
+   * 同一份产物放哪个目录都能跑。所以换模板 = 换一个目录，不需要动后端。
    */
-  const webDist = process.env.WEB_DIST
+  const builtinDir = process.env.WEB_DIST
     ? process.env.WEB_DIST
     : fileURLToPath(new URL("../../web/dist/", import.meta.url));
+  const userTemplatesDir = path.join(runtime.cfg.dataDir, "templates");
 
-  if (fs.existsSync(webDist)) {
+  const registry = createTemplateRegistry({
+    builtinDir,
+    userDir: userTemplatesDir,
+    settings: runtime.ctx.settings
+  });
+  registry.userDir();
+
+  registerTemplateRoutes(app, runtime, registry);
+
+  /* 资源文件名带内容指纹 → immutable；index.html 必须 no-store，
+     否则发版后浏览器还拿着旧资源清单去要旧文件 */
+  const cacheHeaders = (res: { header(k: string, v: string): unknown }, filePath: string): void => {
+    if (filePath.endsWith("index.html")) res.header("cache-control", "no-store");
+    else res.header("cache-control", "public, max-age=31536000, immutable");
+  };
+
+  if (fs.existsSync(builtinDir)) {
     void app.register(fastifyStatic, {
-      root: webDist,
-      prefix: "/panel/",
-      index: false,
-      /* @fastify/static v11 这里给的是 FastifyReply，不是原始 res */
+      root: builtinDir,
+      prefix: "/panel/t/default/",
+      index: ["index.html"],
       setHeaders(res, filePath) {
-        if (filePath.endsWith("index.html")) {
-          res.header("cache-control", "no-store");
-        } else {
-          res.header("cache-control", "public, max-age=31536000, immutable");
-        }
+        cacheHeaders(res, filePath);
       }
     });
-    /* /panel 与 /panel/ 都要给 —— 只登记前者的话，手输带斜杠会撞上
-       @fastify/static 的目录保护回 403 */
-    const sendShell = (_req: FastifyRequest, reply: FastifyReply): unknown =>
-      reply.header("cache-control", "no-store").sendFile("index.html");
-    app.get("/panel", sendShell);
-    app.get("/panel/", sendShell);
   } else {
     runtime.log.warn(
-      "控制台产物不存在（" + webDist + "）：先跑 npm -w @claudegate/web run build，/panel 将不可用"
+      "内置控制台产物不存在（" + builtinDir + "）：先跑 npm -w @claudegate/web run build"
     );
   }
+
+  /* 用户模板走同一个前缀。放在内置之后注册 —— find-my-way 里静态段
+     /panel/t/default/* 比通配 /panel/t/* 更具体，不会互相遮住。
+     index: ["index.html"] 让 /panel/t/<id>/ 直接出外壳，不用再手写一条路由。 */
+  void app.register(fastifyStatic, {
+    root: userTemplatesDir,
+    prefix: "/panel/t/",
+    index: ["index.html"],
+    decorateReply: false,
+    setHeaders(res, filePath) {
+      cacheHeaders(res, filePath);
+    }
+  });
+
+  /* 不带斜杠时补一个 —— 相对资源路径要靠 <id>/ 结尾的 URL 才算得对 */
+  app.get("/panel/t/:id", (req: FastifyRequest, reply: FastifyReply) => {
+    const id = String((req.params as Record<string, string>).id ?? "");
+    return reply.redirect("/panel/t/" + encodeURIComponent(id) + "/", 302);
+  });
+
+  /* /panel 跳到当前激活的模板 */
+  const toActive = (_req: FastifyRequest, reply: FastifyReply): unknown =>
+    reply.header("cache-control", "no-store").redirect("/panel/t/" + registry.activeId() + "/", 302);
+  app.get("/panel", toActive);
+  app.get("/panel/", toActive);
+
+  /* 根路径与 favicon 也归框架 —— core 不再关心这些 */
+  app.get("/", (_req: FastifyRequest, reply: FastifyReply) => reply.redirect("/panel", 302));
+  app.get("/favicon.ico", (_req: FastifyRequest, reply: FastifyReply) => reply.code(204).send());
+
+  runtime.log.info(
+    "templates: " + registry.list().map((x) => x.id).join(", ") +
+    "（当前 " + registry.activeId() + "，用户模板目录 " + userTemplatesDir + "）"
+  );
 
   /*
    * 长连接 + 大 prompt，但避免 fd 被无限占用。
