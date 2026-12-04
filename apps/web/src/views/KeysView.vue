@@ -225,14 +225,14 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <n-button size="small" type="primary" @click="openCreate">{{ t("common.create") }}</n-button>
-      <div class="spacer" />
-      <span class="label">{{ t("keys.count", { n: rows.length }) }}</span>
-      <n-button size="small" quaternary :loading="loading" @click="load">{{ t("common.refresh") }}</n-button>
-    </div>
+    <n-card size="small" :title="t('keys.count', { n: rows.length })">
+      <template #header-extra>
+        <n-space align="center" :size="8">
+          <n-button size="small" type="primary" @click="openCreate">{{ t("common.create") }}</n-button>
+          <n-button size="small" quaternary :loading="loading" @click="load">{{ t("common.refresh") }}</n-button>
+        </n-space>
+      </template>
 
-    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

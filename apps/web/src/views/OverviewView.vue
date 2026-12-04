@@ -71,13 +71,12 @@ const stuck = computed(() => {
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <div class="spacer" />
+    <n-space justify="end">
       <n-button size="small" quaternary :loading="loading" @click="refresh(true)">
         <template #icon><n-icon :component="RefreshOutline" /></template>
         {{ t("common.refresh") }}
       </n-button>
-    </div>
+    </n-space>
 
     <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
 

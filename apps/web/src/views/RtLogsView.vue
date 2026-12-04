@@ -129,8 +129,10 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <n-select
+    <n-card size="small">
+      <template #header-extra>
+        <n-space align="center" :size="8">
+          <n-select
         v-model:value="level"
         style="width: 130px"
         size="small"
@@ -149,19 +151,18 @@ onMounted(() => void load());
         @clear="requery"
       />
       <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
-      <div class="spacer" />
-      <n-tooltip>
-        <template #trigger>
-          <div class="row" style="gap: 6px;">
-            <n-switch v-model:value="auto" size="small" />
-            <span class="label">{{ t("runtimeLogs.auto") }}</span>
-          </div>
-        </template>
-        {{ t("runtimeLogs.autoHint") }}
-      </n-tooltip>
-    </div>
+          <n-tooltip>
+            <template #trigger>
+              <n-space align="center" :size="6">
+                <n-switch v-model:value="auto" size="small" />
+                <span class="dim" style="font-size: 12.5px;">{{ t("runtimeLogs.auto") }}</span>
+              </n-space>
+            </template>
+            {{ t("runtimeLogs.autoHint") }}
+          </n-tooltip>
+        </n-space>
+      </template>
 
-    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

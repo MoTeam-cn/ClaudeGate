@@ -197,8 +197,10 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <n-select
+    <n-card size="small">
+      <template #header-extra>
+        <n-space align="center" :size="8">
+          <n-select
         v-model:value="outcome"
         style="width: 140px"
         clearable
@@ -216,10 +218,10 @@ onMounted(() => void load());
         @keyup.enter="requery"
         @clear="requery"
       />
-      <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
-    </div>
+          <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
+        </n-space>
+      </template>
 
-    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

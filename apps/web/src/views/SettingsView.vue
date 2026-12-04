@@ -2,10 +2,9 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NAlert, NButton, NCard, NCollapse, NCollapseItem, NIcon, NInputNumber, NSelect,
-  NSkeleton, NSwitch, NTag
+  NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NForm, NFormItem,
+  NInputNumber, NSelect, NSkeleton, NSpace, NSwitch, NTag
 } from "naive-ui";
-import { FolderOutline, RefreshOutline } from "@vicons/ionicons5";
 
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
@@ -28,14 +27,11 @@ interface ModelsStatus { source?: string; count?: number; error?: string | null 
 /**
  * 设置。
  *
- * 两条设计约束，都是被上一版的实际观感逼出来的：
+ * 全部用组件库的标准用法：一张 n-card 一节，标题走 :title，操作走 #header-extra，
+ * 表单项走 n-form + n-form-item（label-placement="left"）。
+ * 不给组件库的类名叠自定义样式，也不自己搭栅格 —— 上一版那么干，节奏全乱了。
  *
- * 1. **字段用「小标签在上 + 固定宽度控件」横排**，不用左对齐标签拉满整行 ——
- *    后者在宽屏上会把下拉框拉成一条横贯屏幕的横幅，读起来很难受。
- * 2. **主体自己有内高、内部滚动**，不把整个文档撑高。
- *    保存条因此可以常驻在顶部工具条里，不需要粘在页面底部。
- *
- * 改动是攒批的：只有改动过的键会被提交，可以整批还原。
+ * 控件宽度靠自身的 style 限制，不让 select 在宽屏上拉成一条横幅。
  */
 const { t } = useI18n();
 const { isBusy, exec } = useAction();
@@ -62,7 +58,6 @@ const { loading, error, run } = useAsync(async () => {
 async function load(): Promise<void> {
   const r = await run();
   if (!r) return;
-  /* 缺字段退回默认值，别把 undefined 塞进表单 */
   form.value = { ...EMPTY, ...r.s };
   loaded.value = { ...form.value };
   keyInfo.value = r.k;
@@ -105,7 +100,6 @@ const reqIdOptions = computed(() => [
   { label: t("settings.reqIdOff"), value: "off" }
 ]);
 
-/* ---------- 管理员密钥 ---------- */
 const newKey = ref({ show: false, value: "" });
 
 function resetAdminKey(): void {
@@ -124,7 +118,6 @@ function resetAdminKey(): void {
   });
 }
 
-/* ---------- 模型目录 / 日志清理 ---------- */
 async function refreshModels(): Promise<void> {
   const r = await exec("models", () => post("/models/refresh"), { success: "settings.modelsRefreshed" });
   if (r.ok) await load();
@@ -137,176 +130,132 @@ async function pruneNow(): Promise<void> {
   if (r.ok) await load();
 }
 
-/** 面板挂载路径，直接读当前地址（hash 前面那段） */
-const panelPath = computed(() => {
-  const p = window.location.pathname;
-  return p.endsWith("/") ? p : p + "/";
-});
-
 onMounted(() => void load());
 </script>
 
 <template>
   <div class="page">
-    <!-- 工具条常驻：保存不需要滚到页面底部 -->
-    <div class="toolbar">
-      <n-tag v-if="dirtyKeys.length" size="small" type="warning" :bordered="false">
-        {{ t("settings.dirty", { n: dirtyKeys.length }) }}
-      </n-tag>
-      <span v-else class="label">{{ t("settings.synced") }}</span>
-      <span class="dim" style="font-size: 12px;">{{ t("settings.sourceHint") }}</span>
-      <div class="spacer" />
-      <n-button size="small" :loading="loading" @click="load">
-        <template #icon><n-icon :component="RefreshOutline" /></template>
-        {{ t("common.refresh") }}
-      </n-button>
-      <n-button size="small" quaternary :disabled="!dirtyKeys.length" @click="revert">
-        {{ t("settings.revert") }}
-      </n-button>
-      <n-button size="small" type="primary" :disabled="!dirtyKeys.length" :loading="isBusy('save')" @click="save">
-        {{ t("common.save") }}
-      </n-button>
-    </div>
-
     <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
 
-    <n-card v-if="loading && !loaded" size="small"><n-skeleton height="300px" /></n-card>
+    <n-card v-if="loading && !loaded" size="small"><n-skeleton height="260px" /></n-card>
 
-    <!-- 主体固定内高、内部滚动：页面本身不再被这十几项拉长 -->
-    <n-card v-else-if="loaded" size="small" content-style="padding: 2px 10px;">
-      <div class="settings-shell cg-scroll">
-        <n-collapse :default-expanded-names="['guard', 'logs']" arrow-placement="right">
-          <!-- 守卫与隐写 -->
-          <n-collapse-item :title="t('settings.guardTitle')" name="guard">
-            <template #header-extra>
-              <n-tag size="tiny" :bordered="false" type="success">{{ t("settings.hotNow") }}</n-tag>
-            </template>
-            <div class="field-grid">
-              <div class="field field-w-md">
-                <div class="field-label">{{ t("settings.guardMode") }}</div>
-                <n-select v-model:value="form.guardMode" size="small" :options="guardOptions" />
-              </div>
-              <div class="field field-w-md">
-                <div class="field-label">{{ t("settings.stegoMode") }}</div>
-                <n-select v-model:value="form.stegoMode" size="small" :options="stegoOptions" />
-              </div>
-              <div class="field field-w-md">
-                <div class="field-label">{{ t("settings.reqId") }}</div>
-                <n-select v-model:value="form.reqIdInResponse" size="small" :options="reqIdOptions" />
-              </div>
-              <div class="field field-w-sm">
-                <div class="field-label">{{ t("settings.injectMissing") }}</div>
-                <div style="height: 28px; display: flex; align-items: center;">
-                  <n-switch v-model:value="form.injectMissing" size="small" />
-                </div>
-              </div>
-            </div>
-          </n-collapse-item>
+    <template v-else-if="loaded">
+      <!-- 说明 + 保存操作 -->
+      <n-card size="small" :title="t('settings.sourceTitle')">
+        <template #header-extra>
+          <n-space align="center" :size="8">
+            <n-tag size="small" :bordered="false" :type="dirtyKeys.length ? 'warning' : 'success'">
+              {{ dirtyKeys.length ? t("settings.dirty", { n: dirtyKeys.length }) : t("settings.synced") }}
+            </n-tag>
+            <n-button size="small" quaternary :disabled="!dirtyKeys.length" @click="revert">
+              {{ t("settings.revert") }}
+            </n-button>
+            <n-button size="small" type="primary" :disabled="!dirtyKeys.length" :loading="isBusy('save')" @click="save">
+              {{ t("common.save") }}
+            </n-button>
+          </n-space>
+        </template>
+        <div class="dim" style="font-size: 12.5px;">{{ t("settings.sourceHint") }}</div>
+      </n-card>
 
-          <!-- 日志 -->
-          <n-collapse-item :title="t('settings.logsTitle')" name="logs">
-            <template #header-extra>
-              <n-tag size="tiny" :bordered="false">{{ t("settings.hotLater") }}</n-tag>
-            </template>
-            <div class="field-grid">
-              <div class="field field-w-sm">
-                <div class="field-label">{{ t("settings.retention") }}</div>
-                <n-input-number v-model:value="form.logRetentionDays" size="small" :min="1" :max="3650" style="width: 100%;" />
-              </div>
-              <div class="field field-w-sm">
-                <div class="field-label">{{ t("settings.runtimeMax") }}</div>
-                <n-input-number v-model:value="form.runtimeLogMax" size="small" :min="100" :max="1000000" style="width: 100%;" />
-              </div>
-              <div class="field">
-                <div class="field-label">&nbsp;</div>
-                <n-button size="small" :loading="isBusy('prune')" @click="pruneNow">{{ t("settings.pruneNow") }}</n-button>
-              </div>
-            </div>
-            <div class="field-hint" style="margin-top: 10px;">{{ t("settings.logsHint") }}</div>
-          </n-collapse-item>
+      <!-- 守卫与隐写 -->
+      <n-card size="small" :title="t('settings.guardTitle')">
+        <template #header-extra>
+          <n-tag size="small" :bordered="false" type="success">{{ t("settings.hotNow") }}</n-tag>
+        </template>
+        <n-form label-placement="left" label-width="150" :show-feedback="false" size="small">
+          <n-form-item :label="t('settings.guardMode')">
+            <n-select v-model:value="form.guardMode" :options="guardOptions" style="width: 260px;" />
+          </n-form-item>
+          <n-form-item :label="t('settings.stegoMode')">
+            <n-select v-model:value="form.stegoMode" :options="stegoOptions" style="width: 260px;" />
+          </n-form-item>
+          <n-form-item :label="t('settings.reqId')">
+            <n-select v-model:value="form.reqIdInResponse" :options="reqIdOptions" style="width: 260px;" />
+          </n-form-item>
+          <n-form-item :label="t('settings.injectMissing')">
+            <n-switch v-model:value="form.injectMissing" size="small" />
+          </n-form-item>
+        </n-form>
+      </n-card>
 
-          <!-- 管理员密钥 -->
-          <n-collapse-item :title="t('settings.adminKeyTitle')" name="key">
-            <template #header-extra>
-              <n-tag size="tiny" :bordered="false">{{ t("settings.hotReadonly") }}</n-tag>
-            </template>
-            <div v-if="keyInfo" class="kv">
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.keyFile") }}</span>
-                <span class="kv-val mono">{{ keyInfo.keyFile }}</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.fingerprint") }}</span>
-                <span class="kv-val mono dim">{{ keyInfo.masterFingerprint || "—" }}</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.envMirrored") }}</span>
-                <span class="kv-val">
-                  <n-tag size="small" :bordered="false" :type="keyInfo.envMirrored ? 'success' : 'default'">
-                    {{ keyInfo.envMirrored ? t("common.enabled") : t("common.disabled") }}
-                  </n-tag>
-                </span>
-              </div>
-            </div>
-            <div class="row" style="margin-top: 14px; gap: 10px;">
-              <n-button size="small" type="warning" :loading="isBusy('resetKey')" @click="resetAdminKey">
-                {{ t("settings.resetKey") }}
-              </n-button>
-              <span class="field-hint">{{ t("settings.resetKeyHint") }}</span>
-            </div>
-          </n-collapse-item>
+      <!-- 日志 -->
+      <n-card size="small" :title="t('settings.logsTitle')">
+        <template #header-extra>
+          <n-space align="center" :size="8">
+            <n-tag size="small" :bordered="false">{{ t("settings.hotLater") }}</n-tag>
+            <n-button size="small" :loading="isBusy('prune')" @click="pruneNow">{{ t("settings.pruneNow") }}</n-button>
+          </n-space>
+        </template>
+        <n-form label-placement="left" label-width="150" :show-feedback="false" size="small">
+          <n-form-item :label="t('settings.retention')">
+            <n-input-number v-model:value="form.logRetentionDays" :min="1" :max="3650" style="width: 180px;" />
+          </n-form-item>
+          <n-form-item :label="t('settings.runtimeMax')">
+            <n-input-number v-model:value="form.runtimeLogMax" :min="100" :max="1000000" style="width: 180px;" />
+          </n-form-item>
+        </n-form>
+        <div class="dim" style="font-size: 12.5px;">{{ t("settings.logsHint") }}</div>
+      </n-card>
 
-          <!-- 模型目录 -->
-          <n-collapse-item :title="t('settings.modelsTitle')" name="models">
-            <template #header-extra>
-              <n-tag size="tiny" :bordered="false">{{ t("settings.hotReadonly") }}</n-tag>
-            </template>
-            <div class="field-grid">
-              <div class="field field-w-sm">
-                <div class="field-label">{{ t("settings.modelsSource") }}</div>
-                <n-tag size="small" :bordered="false" style="align-self: flex-start;">{{ models?.source ?? "—" }}</n-tag>
-              </div>
-              <div class="field field-w-sm">
-                <div class="field-label">{{ t("settings.modelCount") }}</div>
-                <div class="num" style="font-size: 15px; height: 28px; display: flex; align-items: center;">
-                  {{ models?.count ?? 0 }}
-                </div>
-              </div>
-              <div class="field">
-                <div class="field-label">&nbsp;</div>
-                <n-button size="small" :loading="isBusy('models')" @click="refreshModels">
-                  {{ t("settings.refreshModels") }}
-                </n-button>
-              </div>
-            </div>
-            <n-alert v-if="models?.error" type="warning" :bordered="false" style="margin-top: 12px; font-size: 12px;">
-              {{ models.error }}
-            </n-alert>
-          </n-collapse-item>
+      <!-- 管理员密钥 -->
+      <n-card size="small" :title="t('settings.adminKeyTitle')">
+        <template #header-extra>
+          <n-space align="center" :size="8">
+            <n-tag size="small" :bordered="false">{{ t("settings.hotReadonly") }}</n-tag>
+            <n-button size="small" type="warning" :loading="isBusy('resetKey')" @click="resetAdminKey">
+              {{ t("settings.resetKey") }}
+            </n-button>
+          </n-space>
+        </template>
+        <n-descriptions v-if="keyInfo" :column="1" label-placement="left" size="small" bordered>
+          <n-descriptions-item :label="t('settings.keyFile')">
+            <span class="mono">{{ keyInfo.keyFile }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('settings.fingerprint')">
+            <span class="mono dim">{{ keyInfo.masterFingerprint || "—" }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('settings.envMirrored')">
+            <n-tag size="small" :bordered="false" :type="keyInfo.envMirrored ? 'success' : 'default'">
+              {{ keyInfo.envMirrored ? t("common.enabled") : t("common.disabled") }}
+            </n-tag>
+          </n-descriptions-item>
+        </n-descriptions>
+        <div class="dim" style="font-size: 12.5px; margin-top: 10px;">{{ t("settings.resetKeyHint") }}</div>
+      </n-card>
 
-          <!-- 关于 -->
-          <n-collapse-item :title="t('settings.aboutTitle')" name="about">
-            <template #header-extra>
-              <n-tag size="tiny" :bordered="false">{{ t("settings.hotReadonly") }}</n-tag>
-            </template>
-            <div class="kv">
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.version") }}</span>
-                <span class="kv-val mono">v{{ backendVersion || "—" }}</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.panelPath") }}</span>
-                <span class="kv-val mono">{{ panelPath }}</span>
-              </div>
-              <div class="kv-row">
-                <span class="kv-key">{{ t("settings.sourceTitle") }}</span>
-                <span class="kv-val field-hint" style="white-space: normal;">{{ t("settings.sourceHint") }}</span>
-              </div>
-            </div>
-          </n-collapse-item>
-        </n-collapse>
-      </div>
-    </n-card>
+      <!-- 模型目录 -->
+      <n-card size="small" :title="t('settings.modelsTitle')">
+        <template #header-extra>
+          <n-space align="center" :size="8">
+            <n-tag size="small" :bordered="false">{{ models?.source ?? "—" }}</n-tag>
+            <n-button size="small" :loading="isBusy('models')" @click="refreshModels">
+              {{ t("settings.refreshModels") }}
+            </n-button>
+          </n-space>
+        </template>
+        <n-descriptions :column="1" label-placement="left" size="small" bordered>
+          <n-descriptions-item :label="t('settings.modelCount')">
+            <span class="num">{{ models?.count ?? 0 }}</span>
+          </n-descriptions-item>
+          <n-descriptions-item :label="t('settings.modelsSource')">
+            <span>{{ models?.source ?? "—" }}</span>
+          </n-descriptions-item>
+        </n-descriptions>
+        <n-alert v-if="models?.error" type="warning" :bordered="false" style="margin-top: 10px; font-size: 12px;">
+          {{ models.error }}
+        </n-alert>
+      </n-card>
+
+      <!-- 关于 -->
+      <n-card size="small" :title="t('settings.aboutTitle')">
+        <n-descriptions :column="1" label-placement="left" size="small" bordered>
+          <n-descriptions-item :label="t('settings.version')">
+            <span class="mono">v{{ backendVersion || "—" }}</span>
+          </n-descriptions-item>
+        </n-descriptions>
+      </n-card>
+    </template>
 
     <secret-modal
       v-model:show="newKey.show"

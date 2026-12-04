@@ -76,14 +76,14 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <span class="label">{{ t("templates.activeHint", { id: data?.active ?? "-" }) }}</span>
+    <n-space align="center" justify="space-between">
+      <span class="dim" style="font-size: 12.5px;">{{ t("templates.activeHint", { id: data?.active ?? "-" }) }}</span>
       <div class="spacer" />
       <n-button size="small" quaternary :loading="loading" @click="load">
         <template #icon><n-icon :component="RefreshOutline" /></template>
         {{ t("common.refresh") }}
       </n-button>
-    </div>
+    </n-space>
 
     <n-grid v-if="rows.length" cols="1 620:2 1080:3" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
       <n-gi v-for="r in rows" :key="r.id">

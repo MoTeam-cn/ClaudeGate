@@ -3,10 +3,9 @@ import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NDataTable, NDrawer, NDrawerContent, NDropdown, NForm,
-  NFormItem, NIcon, NInput, NSpace, NSpin, NTabPane, NTabs, NTag, NTooltip
+  NFormItem, NInput, NSpace, NSpin, NTabPane, NTabs, NTag, NTooltip
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
-import { ArrowDownOutline, EllipsisHorizontal, RefreshOutline } from "@vicons/ionicons5";
 
 import StatusTag from "../components/StatusTag.vue";
 import UsageBars from "../components/UsageBars.vue";
@@ -264,27 +263,22 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colActions"),
     key: "act",
-    width: 104,
+    width: 168,
     align: "right",
     render: (a) => h(NSpace, { justify: "end", size: 4, wrap: false }, {
       default: () => [
-        h(NTooltip, { trigger: "hover" }, {
-          trigger: () => h(NButton, {
-            size: "tiny",
-            quaternary: true,
-            loading: isBusy("usage:" + a.id),
-            onClick: () => void op(a, "usage", "accounts.usageDone")
-          }, { icon: () => h(NIcon, null, { default: () => h(RefreshOutline) }) }),
-          default: () => t("accounts.queryUsage")
-        }),
+        h(NButton, {
+          size: "tiny",
+          quaternary: true,
+          loading: isBusy("usage:" + a.id),
+          onClick: () => void op(a, "usage", "accounts.usageDone")
+        }, { default: () => t("accounts.queryUsage") }),
         h(NDropdown, {
           trigger: "click",
           options: moreOptions(a),
           onSelect: (k: string) => onMore(a, k)
         }, {
-          trigger: () => h(NButton, { size: "tiny", quaternary: true }, {
-            icon: () => h(NIcon, null, { default: () => h(EllipsisHorizontal) })
-          })
+          trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
         })
       ]
     })
@@ -296,23 +290,22 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <n-button size="small" type="primary" @click="openAdd">{{ t("accounts.add") }}</n-button>
-      <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
-        {{ t("accounts.usageAll") }}
-      </n-button>
-      <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
-        {{ t("accounts.tokenAll") }}
-      </n-button>
-      <div class="spacer" />
-      <span class="label">{{ t("accounts.subtitle", { n: rows.length }) }}</span>
-      <n-button size="small" quaternary :loading="loading" @click="load()">
-        <template #icon><n-icon :component="ArrowDownOutline" /></template>
-        {{ t("accounts.refreshList") }}
-      </n-button>
-    </div>
+    <n-card size="small" :title="t('accounts.subtitle', { n: rows.length })">
+      <template #header-extra>
+        <n-space align="center" :size="8">
+          <n-button size="small" type="primary" @click="openAdd">{{ t("accounts.add") }}</n-button>
+          <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
+            {{ t("accounts.usageAll") }}
+          </n-button>
+          <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
+            {{ t("accounts.tokenAll") }}
+          </n-button>
+          <n-button size="small" quaternary :loading="loading" @click="load()">
+            {{ t("accounts.refreshList") }}
+          </n-button>
+        </n-space>
+      </template>
 
-    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

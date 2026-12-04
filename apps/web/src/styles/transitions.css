@@ -39,14 +39,6 @@
   animation: cg-pulse 1.6s ease-in-out infinite;
 }
 
-/* 卡片 hover 只做极小位移；只对声明了 hoverable 的生效，普通卡片不该跟着动 */
-.n-card.n-card--hoverable {
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-.n-card.n-card--hoverable:hover {
-  transform: translateY(-1px);
-}
-
 /*
  * 尊重系统的「减少动态效果」—— 但只关自己写的这几条。
  *
@@ -65,8 +57,5 @@
   }
   .pulsing {
     animation: none;
-  }
-  .n-card.n-card--hoverable:hover {
-    transform: none;
   }
 }
