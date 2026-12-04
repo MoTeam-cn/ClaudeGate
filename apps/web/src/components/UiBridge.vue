@@ -12,7 +12,7 @@ import { bindUi } from "../ui";
  *
  * 这个组件渲染在 provider 里面，setup 里把 API 存进 ui.ts 的模块变量；
  * 之后 App.vue（以及任何组件）都能直接用 toast / dialog，
- * 视图里也照常可以用 useUi()。
+ * 视图里也直接 import { toast } 用，不再有第二种写法。
  */
 bindUi(useMessage(), useDialog(), useNotification());
 </script>

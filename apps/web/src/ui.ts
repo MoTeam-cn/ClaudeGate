@@ -1,16 +1,15 @@
-import { useDialog, useMessage, useNotification } from "naive-ui";
 import type { DialogApi, MessageApi, NotificationApi } from "naive-ui";
 
 /**
  * 提示类组件的统一出口。
  *
- * naive-ui 的 message / dialog / notification 必须在 <n-xxx-provider> **内部**调用，
- * 所以提供一个平台内的两个入口：
+ * naive-ui 的 message / dialog / notification 只能在 <n-xxx-provider> **内部**调用。
+ * 但 App.vue 自己就是 provider 的宿主，它的 setup 在 provider 外面 ——
+ * 在那里调 useMessage() 直接抛 "No outer <n-message-provider /> founded"。
  *
- *   useUi()      —— 组件里用（内部调 naive 的 composable，必须在 provider 内）
- *   toast/dialog —— 任何地方用，包括 App.vue 这种「自己就是 provider」的组件
- *
- * 后者靠 components/UiBridge.vue 在 provider 内把 API 存到模块变量。
+ * 所以对外只提供**模块级**入口（toast / dialogBox / notify），谁来调、在哪调都一样：
+ * components/UiBridge.vue 渲染在 provider 之内，setup 里把三个 API 存进模块变量。
+ * 不再导出「组件内专用」的版本 —— 两个入口只会让人纠结该用哪个。
  */
 let messageApi: MessageApi | null = null;
 let dialogApi: DialogApi | null = null;
@@ -70,23 +69,3 @@ export const notify = {
     return need(notificationApi, "notification");
   }
 };
-
-/**
- * 组件内写法：返回的是同一个全局 API。
- *
- * 早先这里直接 return useMessage()，结果 App.vue 一调用就炸（它在 provider 外面）。
- * 现在统一走模块级，调用位置不再有讲究。
- */
-export function useUi() {
-  return {
-    get message(): MessageApi {
-      return need(messageApi, "message");
-    },
-    get dialog(): DialogApi {
-      return need(dialogApi, "dialog");
-    },
-    get notification(): NotificationApi {
-      return need(notificationApi, "notification");
-    }
-  };
-}
