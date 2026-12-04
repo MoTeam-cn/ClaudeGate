@@ -150,10 +150,20 @@ OAuth 账号的 `access_token` 由网关**后台自动维护**：每隔 `TOKEN_R
 > 重新授权不会自动退掉别处的登录。如果同一个号还在另一个网关或客户端里登着，
 > 两边会互相把对方的 refresh_token 刷作废 —— 新拿到的还会再断一次。
 
-**手动刷新**：面板账号页「刷新凭证」，或
-`POST /panel/api?action=account.token` 带 `{"id":"acc_xxx"}`（单个）
-或 `{"all":true}`（全部）。它**不看剩余时间强制换一次**，用于「怀疑令牌坏了」
-或「巡检报错」这些情况。状态查询是 `GET /panel/api?action=account.tokenState`。
+**手动刷新**：面板账号页「刷新凭证」，或直接打接口：
+
+```bash
+# 单个
+curl -X POST "$BASE/api/accounts/acc_xxx/token" -H "authorization: Bearer $TICKET"
+# 全部
+curl -X POST "$BASE/api/accounts/token" -H "content-type: application/json" \
+     -H "authorization: Bearer $TICKET" -d '{"all":true}'
+# 巡检状态
+curl "$BASE/api/accounts/token-state" -H "authorization: Bearer $TICKET"
+```
+
+它**不看剩余时间强制换一次**，用于「怀疑令牌坏了」或「巡检报错」这些情况。
+`$BASE` 是面板地址（含 `PANEL_PATH` 之前那段），`$TICKET` 见[控制台登录](#控制台登录)。
 
 ## 模型与其他
 
