@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { NButton, NDropdown, NIcon, NMenu, NSpin, NTag, NTooltip } from "naive-ui";
 import { MenuOutline } from "@vicons/ionicons5";
 
 import claudeIcon from "../../assets/claude.svg";
 import { NAV } from "../../navigation";
 import { useNetActivity } from "../../composables/useNetActivity";
+import { useUpdateCheck } from "../../composables/useUpdateCheck";
 import { useAppLocale } from "../../i18n";
 import type { LocaleCode } from "../../i18n";
 
@@ -13,7 +14,7 @@ import type { LocaleCode } from "../../i18n";
  * 顶栏。结构与 codex-gateway 的 AppHeader 一致：
  * 一行「品牌 + 全局状态 + 语言/退出」，一行横排导航，整体 sticky。
  */
-defineProps<{
+const props = defineProps<{
   authed: boolean;
   isMobile: boolean;
   current: string;
@@ -28,9 +29,20 @@ const emit = defineEmits<{
 }>();
 
 const { pending, active, label } = useNetActivity();
+const { info: updateInfo, hasUpdate, checkForUpdate } = useUpdateCheck();
 const { t, locale, setLocale } = useAppLocale();
 
 const menuOptions = computed(() => NAV.map((n) => ({ label: t("nav." + n.name), key: n.name })));
+/* 顶栏挂一次检查即可：命中 6 小时缓存时不会发请求 */
+onMounted(() => {
+  if (props.version) void checkForUpdate(props.version);
+});
+
+function openRelease(): void {
+  const url = updateInfo.value?.url;
+  if (hasUpdate.value && url) window.open(url, "_blank");
+}
+
 const langOptions = [
   { label: "简体中文", key: "zh-CN" },
   { label: "English", key: "en-US" }
@@ -46,7 +58,24 @@ const langOptions = [
 
       <img :src="claudeIcon" alt="Claude" class="brand-logo" />
       <strong style="font-size: 15px; letter-spacing: 0.3px;">ClaudeGate</strong>
-      <n-tag v-if="version" size="tiny" :bordered="false" class="mono" style="opacity: 0.6;">v{{ version }}</n-tag>
+      <!-- 版本徽标兼更新提示：有新版本时变成可点的暖色标签 -->
+      <n-tooltip v-if="version" placement="bottom">
+        <template #trigger>
+          <n-tag
+            size="tiny"
+            :bordered="false"
+            :type="hasUpdate ? 'warning' : 'default'"
+            class="mono"
+            :style="hasUpdate ? 'cursor: pointer;' : 'opacity: 0.6;'"
+            @click="openRelease"
+          >
+            v{{ version }}<template v-if="hasUpdate"> · {{ t("update.available") }}</template>
+          </n-tag>
+        </template>
+        <span v-if="hasUpdate">{{ t("update.tipNew", { v: updateInfo?.latest ?? "" }) }}</span>
+        <span v-else-if="updateInfo?.error">{{ updateInfo.error }}</span>
+        <span v-else>{{ t("update.tipOk") }}</span>
+      </n-tooltip>
 
       <div style="flex: 1" />
 

@@ -1,0 +1,46 @@
+# 推 v* tag 就建一个 GitHub Release。
+#
+# 为什么要这个：面板的「更新检查」问的是 GitHub Releases 的 latest，
+# 仓库里一个 tag 都没有时永远查不到东西。这里把发布动作固定下来：
+#   改版本号（package.json）→ git tag v1.0.1 → git push --tags
+# 由 Actions 生成 Release（说明取自动生成的 commit 列表），面板随即能查到新版本。
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 校验 tag 与 package.json 版本一致
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          echo "tag=$tag package.json=$pkg"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag ($tag) 与 package.json 的版本 ($pkg) 不一致"
+            exit 1
+          fi
+
+      - name: 创建 Release（已存在则跳过）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME 已存在，跳过"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag

@@ -325,6 +325,20 @@ export default {
     "empty": "No user templates yet",
     "activeHint": "Active: {id}"
   },
+  "update": {
+    "available": "update",
+    "tipNew": "v{v} is available — click to open the release page",
+    "tipOk": "Up to date",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "current": "Current",
+    "latest": "Latest",
+    "publishedAt": "Published",
+    "viewRelease": "Open release page",
+    "never": "Not checked yet",
+    "failed": "Check failed",
+    "source": "Source"
+  },
   "settings": {
     "title": "Settings",
     "subtitle": "Guard, stego, logging and egress",
@@ -394,6 +408,6 @@ export default {
     "hiddenModels": "Hidden models",
     "hiddenModelsHint": "Selected models disappear from the public list",
     "hiddenModelsNote": "Hiding only affects /v1/models. Clients with a cached list may still use them.",
-    "hiddenSaved": "Hidden list updated"
+    "hiddenSaved": "Hidden list updated",
   }
 };

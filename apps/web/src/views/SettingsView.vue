@@ -9,6 +9,8 @@ import type { DataTableColumns } from "naive-ui";
 
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
+import { useUpdateCheck } from "../composables/useUpdateCheck";
+import { backendVersion } from "../api/session";
 import { dialogBox } from "../ui";
 import { get, post } from "../api/client";
 
@@ -33,6 +35,7 @@ interface ModelsStatus { source?: string; count?: number; error?: string | null 
  */
 const { t } = useI18n();
 const { isBusy, exec } = useAction();
+const { info: updateInfo, checking: updateChecking, hasUpdate, checkForUpdate } = useUpdateCheck();
 const dialog = dialogBox.api;
 
 const EMPTY: Settings = {
@@ -429,6 +432,48 @@ onMounted(() => {
                 </n-button>
               </div>
               <div class="dim" style="font-size: 12px; margin-top: 6px;">{{ t("settings.hiddenModelsNote") }}</div>
+            </div>
+          </n-space>
+        </n-collapse-item>
+
+        <!-- 关于 / 更新检查 -->
+        <n-collapse-item :title="t('settings.aboutTitle')" name="about">
+          <template #header-extra>
+            <n-space align="center" :size="8">
+              <n-tag v-if="hasUpdate" size="tiny" type="warning" :bordered="false">
+                {{ t("update.available") }}
+              </n-tag>
+              <n-button size="tiny" :loading="updateChecking" @click="checkForUpdate(backendVersion, true)">
+                {{ t("update.check") }}
+              </n-button>
+            </n-space>
+          </template>
+          <n-space vertical :size="12">
+            <n-descriptions :column="1" label-placement="left" size="small" bordered>
+              <n-descriptions-item :label="t('update.current')">
+                <span class="mono">v{{ backendVersion || "—" }}</span>
+              </n-descriptions-item>
+              <n-descriptions-item :label="t('update.latest')">
+                <span class="mono">{{ updateInfo?.latest ? "v" + updateInfo.latest : t("update.never") }}</span>
+              </n-descriptions-item>
+              <n-descriptions-item v-if="updateInfo?.publishedAt" :label="t('update.publishedAt')">
+                <span class="mono dim">{{ updateInfo.publishedAt }}</span>
+              </n-descriptions-item>
+              <n-descriptions-item v-if="updateInfo" :label="t('update.source')">
+                <span class="mono dim">
+                  {{ updateInfo.via === "browser" ? "github.com（浏览器直连）" : ((updateInfo as any).source ?? "github.com") }}
+                </span>
+              </n-descriptions-item>
+            </n-descriptions>
+
+            <n-alert v-if="updateInfo?.error" type="warning" :bordered="false">
+              {{ updateInfo.error }}
+            </n-alert>
+
+            <div v-if="hasUpdate && updateInfo?.url" class="row">
+              <n-button size="small" type="primary" tag="a" :href="updateInfo.url" target="_blank" rel="noreferrer">
+                {{ t("update.viewRelease") }}
+              </n-button>
             </div>
           </n-space>
         </n-collapse-item>

@@ -10,6 +10,7 @@ import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 import { VERSION } from "./version.ts";
 
 import { registerAdminRoutes } from "./routes/admin.ts";
+import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerSessionRoutes } from "./routes/session.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
@@ -134,6 +135,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   /* ===== 控制台接口 ===== */
   registerSessionRoutes(app, runtime, sessions, VERSION);
   registerAdminRoutes(app, runtime);
+  registerUpdateRoutes(app, runtime);
 
   /* ===== 模板系统 ===== */
   const builtinDir = process.env.WEB_DIST

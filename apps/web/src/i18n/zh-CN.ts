@@ -325,6 +325,20 @@ export default {
     "empty": "还没有用户模板",
     "activeHint": "当前激活：{id}"
   },
+  "update": {
+    "available": "有新版",
+    "tipNew": "可更新到 v{v}，点击打开发布页",
+    "tipOk": "已是最新",
+    "check": "检查更新",
+    "checking": "检查中…",
+    "current": "当前版本",
+    "latest": "最新版本",
+    "publishedAt": "发布时间",
+    "viewRelease": "打开发布页",
+    "never": "还没检查过",
+    "failed": "检查失败",
+    "source": "数据源"
+  },
   "settings": {
     "title": "设置",
     "subtitle": "守卫、隐写、日志与出站",
@@ -394,6 +408,6 @@ export default {
     "hiddenModels": "隐藏模型",
     "hiddenModelsHint": "选中即对客户端不可见",
     "hiddenModelsNote": "隐藏只影响 /v1/models 的对外清单，已有客户端缓存旧清单仍可能用到它。",
-    "hiddenSaved": "隐藏清单已更新"
+    "hiddenSaved": "隐藏清单已更新",
   }
 };
