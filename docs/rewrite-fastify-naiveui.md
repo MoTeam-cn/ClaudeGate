@@ -21,6 +21,9 @@ Q3 单独说一句：现在这个仓库 `dependencies: {}`，运行时**一个�
 
 ## 1. 核实结果（实测）
 
+> **这一节的数字全部是「动工前」的基线快照**，原样保留用于对照（34 个 action、163 条断言…）。
+> 当前的实际状态见文末[回填 · 阶段结果](#阶段结果)。
+
 ### 1.1 代码规模
 
 | 项 | 数值 |
@@ -39,7 +42,7 @@ Q3 单独说一句：现在这个仓库 `dependencies: {}`，运行时**一个�
 | HTTP 路由 | **14 条显式公开 + 2 条面板资源 + 4 条受保护** | 面板资源由 `PANEL_ASSETS` 派生 |
 | 受保护路由 | 4 条 | `/v1/messages`、`/v1/messages/count_tokens`、`/v1/chat/completions`、`/v1/models` |
 | 面板资源 | 2 条 | `/panel/assets/*` 派生 |
-| 面板 action | **34 个** | 全挤在 `/panel/api?action=xxx` 这一个端点上 |
+| 面板 action | **34 个** | 全挤在 `/panel/api?action=xxx` 这一个端点上（动工前；现为 37 条 REST 管理接口） |
 | SP 侧还有 | `/`、`/login`、`/callback`、`/login/manual`、`/token`、`/healthz`、`/oauth/token`、`/logout`、`/favicon.ico`、`/api/hello`、`/panel`、`/panel/api`、`/panel/assets/*` | |
 
 面板 action 全名单（34 个，改 REST 时一个都不能漏）：
@@ -324,8 +327,8 @@ naive-ui 对应关系：
 |---|---|---|
 | 0 | Fastify-on-Bun 的 hijack / 大 body / 并发验证 | **通过**。16 条断言 Node 与 Bun 双绿 |
 | 1 | npm workspaces 化 | **通过**。core 搬进 packages/core，163 个文件相对引用一个没改 |
-| 2 | Fastify 接管路由，core 退成运行时 | **通过**。另加 21 条端到端断言 |
-| 3 | 控制台 REST + Vue/naive-ui 前端 | **通过**。36 条 REST 路由，6 个页面 |
+| 2 | Fastify 接管路由，core 退成运行时 | **通过**。端到端断言起步 21 条，现为 **60 条** |
+| 3 | 控制台 REST + Vue/naive-ui 前端 | **通过**。管理接口 **37 条**、页面 **8 个**（登录 + 7 个业务页） |
 | 4 | 删旧面板、三阶段 Dockerfile、文档 | **通过** |
 
 ### R1（Fastify-on-Bun 是致命风险）—— 没出现
@@ -349,8 +352,23 @@ naive-ui 对应关系：
 - 主 chunk 1.6MB（gzip 450KB），因为 naive-ui 全量注册；换来的是视图里直接用 `<n-xxx>` 不必逐个 import
 - Windows 本机构建会被火绒拦 %TEMP%，需要把 TEMP 指到项目内
 
+### 落地之后的演进（2026-12）
+
+方案里没写、后来陆续补上的东西：
+
+- 管理接口 `admin.ts` 一张表 **37 条**（`/api/accounts|keys|logs|models|settings|oauth|admin|net`），
+  另有会话 3 条、模板 5 条、更新检查 1 条、`/api/panel/info`
+- 页面 **8 个**：登录、概览、号池、请求日志、运行日志、Key、模板、设置
+- 断言：core **1185**、api **60**、web **17**、spike **16**，三处 `tsc --noEmit` 全 0
+- 表现层最后整体对齐 codex-gateway 的设计系统（`styles/base.css` 与 `scrollbar.css` 原样搬过来）
+- 新增 `GET /api/update`：查 GitHub Releases 提示新版；配 `.github/workflows/release.yml`，
+  推 `v*` tag 自动建 Release
+
+**红线依旧成立**：`packages/core` 在 `abef7e1` 之后一个字节没动，
+转发、指纹、隐写、守卫逻辑与搬家前逐字相同。
+
 ### 收益
 
 - 路由、404、静态资源、缓存头都交给框架，core 只剩业务
-- 控制台从 58 个文件 4771 行手写 DOM 变成 6 个 Vue 页面 + 36 条 REST
+- 控制台从 58 个文件 4771 行手写 DOM 变成 8 个 Vue 页面（登录 + 7 个业务页）+ 37 条管理接口
 - 管理接口的处理器只写一份，REST 与 action 两个门面共用
