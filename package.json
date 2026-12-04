@@ -2,38 +2,28 @@
   "name": "claude-gateway",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
   "description": "Anthropic 稳定性网关：一键 OAuth 登录 + Claude Code 头守卫 + Anthropic/OpenAI 双协议转发",
-  "main": "dist/src/index.js",
   "engines": {
     "node": ">=22.6.0"
   },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "start": "node src/index.ts",
-    "dev": "node --watch src/index.ts",
-    "test": "node test/run-all.ts",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc",
-    "start:dist": "node dist/src/index.js",
-    "test:smoke": "node test/smoke.ts",
-    "test:stego": "node test/stego.test.ts",
-    "test:stream": "node test/stream-probe.ts",
-    "test:pool": "node test/pool.test.ts",
-    "test:usage": "node test/usage.test.ts",
-    "test:proxy": "node test/proxy.test.ts",
-    "test:headers": "node test/headers.test.ts",
-    "start:bun": "bun src/index.ts",
-    "test:bun": "bun test/run-all.ts",
-    "test:agent": "node test/agent.test.ts",
-    "test:panel": "node test/panel.test.ts",
-    "test:contract": "node test/gateway-contract.test.ts",
-    "test:ja3": "node test/ja3.test.ts",
-    "test:oauth": "node test/oauth.test.ts",
-    "test:adminkey": "node test/admin-key.test.ts"
+    "start": "npm -w @claudegate/core run start",
+    "dev": "npm -w @claudegate/core run dev",
+    "start:bun": "bun packages/core/src/index.ts",
+    "typecheck": "npm -w @claudegate/core run typecheck",
+    "test": "npm -w @claudegate/core run test",
+    "test:bun": "npm -w @claudegate/core run test:bun",
+    "build": "npm -w @claudegate/core run build",
+    "start:dist": "node packages/core/dist/src/index.js",
+    "spike": "node --experimental-strip-types apps/api/spike.ts",
+    "spike:bun": "bun apps/api/spike.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "typescript": "^5.9.0"
-  },
-  "dependencies": {}
+  }
 }

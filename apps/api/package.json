@@ -1,0 +1,17 @@
+{
+  "name": "@claudegate/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ClaudeGate API（Fastify）",
+  "scripts": {
+    "spike": "node --experimental-strip-types spike.ts",
+    "spike:bun": "bun spike.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0"
+  }
+}
