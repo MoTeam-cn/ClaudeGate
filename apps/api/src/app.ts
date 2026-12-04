@@ -1,5 +1,9 @@
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import fastifyStatic from "@fastify/static";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 
 import { registerAdminRoutes } from "./routes/admin.ts";
@@ -77,6 +81,43 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
 
   /* 控制台 REST 接口（/api/*），带自己的管理员令牌钩子 */
   registerAdminRoutes(app, runtime);
+
+  /*
+   * 控制台前端：apps/web 的 Vue 产物，挂在 /panel 下。
+   *
+   * 路由用 hash 模式，所以只需要 /panel 与 /panel/assets/*，不用做 SPA 深链回退。
+   * 资源文件名带内容指纹，可以 immutable 长缓存；外壳 index.html 必须 no-store，
+   * 否则发版后浏览器还拿着旧的资源清单去要旧文件。
+   */
+  const webDist = process.env.WEB_DIST
+    ? process.env.WEB_DIST
+    : fileURLToPath(new URL("../../web/dist/", import.meta.url));
+
+  if (fs.existsSync(webDist)) {
+    void app.register(fastifyStatic, {
+      root: webDist,
+      prefix: "/panel/",
+      index: false,
+      /* @fastify/static v11 这里给的是 FastifyReply，不是原始 res */
+      setHeaders(res, filePath) {
+        if (filePath.endsWith("index.html")) {
+          res.header("cache-control", "no-store");
+        } else {
+          res.header("cache-control", "public, max-age=31536000, immutable");
+        }
+      }
+    });
+    /* /panel 与 /panel/ 都要给 —— 只登记前者的话，手输带斜杠会撞上
+       @fastify/static 的目录保护回 403 */
+    const sendShell = (_req: FastifyRequest, reply: FastifyReply): unknown =>
+      reply.header("cache-control", "no-store").sendFile("index.html");
+    app.get("/panel", sendShell);
+    app.get("/panel/", sendShell);
+  } else {
+    runtime.log.warn(
+      "控制台产物不存在（" + webDist + "）：先跑 npm -w @claudegate/web run build，/panel 将不可用"
+    );
+  }
 
   /*
    * 长连接 + 大 prompt，但避免 fd 被无限占用。

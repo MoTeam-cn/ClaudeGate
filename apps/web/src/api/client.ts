@@ -63,6 +63,16 @@ export async function del<T>(url: string): Promise<T> {
   return (r.data as { data: T }).data;
 }
 
+/**
+ * 不走 data 信封的接口。
+ * logs.requests / logs.runtime 是 { ok, rows, total } —— core 那两个处理器把结果
+ * 摊在顶层而不是塞进 data，所以这里单独给一个原样返回的版本。
+ */
+export async function getRaw<T>(url: string, params?: Record<string, unknown>): Promise<T> {
+  const r = await http.get(url, { params });
+  return r.data as T;
+}
+
 /** 从 axios 错误里挖出后端那句人话 */
 export function errText(e: unknown): string {
   const ax = e as { response?: { data?: { error?: { message?: string } } }; message?: string };

@@ -1,13 +1,13 @@
-import { sendJson } from "../../http/respond.ts";
-import { clampInt } from "../../utils.ts";
-import { catalogStatus } from "../../models.ts";
-import { dayString } from "../../store/apikeys.ts";
-import type { RequestLogQuery, RuntimeLogQuery } from "../../types.ts";
+import { sendJson } from "../http/respond.ts";
+import { clampInt } from "../utils.ts";
+import { catalogStatus } from "../models.ts";
+import { dayString } from "../store/apikeys.ts";
+import type { RequestLogQuery, RuntimeLogQuery } from "../types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, publicKey } from "./views.ts";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 
-function overview(deps: PanelDeps): Record<string, unknown> {
+function overview(deps: AdminDeps): Record<string, unknown> {
   const { cfg, accounts, keys, logs, scheduler, quota } = deps.ctx;
   /* 概览是读路径，但要把攒批中的用量先落库，否则今日统计会滞后几秒 */
   quota.flush();
@@ -52,7 +52,7 @@ function overview(deps: PanelDeps): Record<string, unknown> {
 }
 
 export async function handleGet(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

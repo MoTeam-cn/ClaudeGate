@@ -1,4 +1,4 @@
-import type { Account, GatewayContext, UsageSnapshot } from "../../types.ts";
+import type { Account, GatewayContext, UsageSnapshot } from "../types.ts";
 
 /** 一次额度查询的结果；sealedUntil 非空表示窗口 rejected 并封印到了这个时刻 */
 export interface UsageRefresh {
@@ -13,7 +13,7 @@ export interface UsageRefresh {
  * 这些值全都在 ctx 上，所以这里只留 ctx 一个入口；
  * refreshUsage 是唯一带状态的（含「窗口 rejected 就封印」的逻辑，两处共用）。
  */
-export interface PanelDeps {
+export interface AdminDeps {
   ctx: GatewayContext;
   refreshUsage(acc: Account, timeoutMs?: number): Promise<UsageRefresh>;
 }

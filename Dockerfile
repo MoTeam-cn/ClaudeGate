@@ -4,10 +4,34 @@
 # 与真 Claude Code 同源。Node 的 OpenSSL 在密码套件、曲线、点格式上都对不齐。
 # 详见 docs/fingerprint.md 的 TLS 一节。
 #
-# 入口在 apps/api/src/server.ts（Fastify）。Bun 直接跑 TS，不需要编译产物 ——
-# 类型检查在 CI 里做（bunx tsc --noEmit），镜像里只留源码与生产依赖。
+# 三阶段：
+#   deps    装全量依赖（前端构建要用 vite/vue-tsc）
+#   web     Vue 产物
+#   runtime 只装生产依赖 + 源码 + 前端产物
+#
+# 入口是 apps/api/src/server.ts（Fastify）。Bun 直接跑 TS，不做 tsc 产物 ——
+# 类型检查在 CI 里做（tsc --noEmit / vue-tsc），镜像里只留能跑的东西。
 
-FROM oven/bun:1-alpine
+# ---------- 依赖 ----------
+FROM oven/bun:1-alpine AS deps
+WORKDIR /app
+# 工作区要三个 package.json 都在位，bun install 才认得出 workspace
+COPY package.json package-lock.json ./
+COPY packages/core/package.json ./packages/core/package.json
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
+RUN bun install
+
+# ---------- 控制台前端 ----------
+FROM oven/bun:1-alpine AS web
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY apps/web ./apps/web
+RUN cd apps/web && bunx vite build
+
+# ---------- 运行时 ----------
+FROM oven/bun:1-alpine AS runtime
 
 ENV NODE_ENV=production \
     DATA_DIR=/data \
@@ -17,16 +41,17 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# 依赖清单单独一层，改代码不必重装依赖。
-# 工作区要三个 package.json 都在位，bun install 才认得出 workspace。
 COPY package.json package-lock.json ./
 COPY packages/core/package.json ./packages/core/package.json
 COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
+# 只要生产依赖：fastify / @fastify/static / core 本体
 RUN bun install --production
 
-# 源码
 COPY packages/core/src ./packages/core/src
 COPY apps/api/src ./apps/api/src
+# 前端产物由上面的 web 阶段产出，运行时不需要 node_modules 里的 vite/vue
+COPY --from=web /app/apps/web/dist ./apps/web/dist
 
 RUN mkdir -p /data && chown -R bun:bun /data
 

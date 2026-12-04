@@ -135,9 +135,9 @@ async function startGw(gw: ReturnType<typeof boot>): Promise<number> {
 }
 async function startAndFinish(gw: ReturnType<typeof boot>): Promise<Record<string, unknown>> {
   const port = await startGw(gw);
-  const s = await request(port, "/panel/api?action=oauth.start&key=oauth-admin", { body: {} });
+  const s = await request(port, "/admin/api?action=oauth.start&key=oauth-admin", { body: {} });
   const state = ((s.json as { data?: { state?: string } }).data?.state) ?? "";
-  const f = await request(port, "/panel/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
+  const f = await request(port, "/admin/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
   if (f.status !== 200) throw new Error("finish 失败: " + f.status + " " + f.text.slice(0, 200));
   return (f.json as { data?: Record<string, unknown> }).data ?? {};
 }
@@ -164,7 +164,7 @@ console.log("\n=== A. 加号后自动查额度 ===");
 
   /* 关键：额度必须真的落库，不能只回给前端 */
   const port = (gw.server.address() as AddressInfo).port;
-  const list = await request(port, "/panel/api?action=accounts&key=oauth-admin");
+  const list = await request(port, "/admin/api?action=accounts&key=oauth-admin");
   const rows = ((list.json as { data?: Array<Record<string, unknown>> }).data) ?? [];
   eq("号池里有一个号", rows.length, 1);
   const persisted = (rows[0]?.usage ?? {}) as { ok?: boolean; windows?: Record<string, { utilization?: number }> };
@@ -199,12 +199,12 @@ console.log("\n=== C. 窗口 rejected 时封印账号 ===");
   };
   const gw = boot();
   const port = await startGw(gw);
-  const s = await request(port, "/panel/api?action=oauth.start&key=oauth-admin", { body: {} });
+  const s = await request(port, "/admin/api?action=oauth.start&key=oauth-admin", { body: {} });
   const state = ((s.json as { data?: { state?: string } }).data?.state) ?? "";
-  const f = await request(port, "/panel/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
+  const f = await request(port, "/admin/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
   eq("finish 成功", f.status, 200);
 
-  const list = await request(port, "/panel/api?action=accounts&key=oauth-admin");
+  const list = await request(port, "/admin/api?action=accounts&key=oauth-admin");
   const rows = ((list.json as { data?: Array<Record<string, unknown>> }).data) ?? [];
   eq("账号状态被改成 exhausted", rows[0]?.status, "exhausted");
   ok("封印到窗口重置时刻", Number(rows[0]?.exhaustedUntil) === resetAt, String(rows[0]?.exhaustedUntil) + " vs " + resetAt);
@@ -229,13 +229,13 @@ console.log("\n=== E. console 模式兑换 API Key 失败要报错，不能静�
   apiKeyPayload = null;
   const gw = boot({ OAUTH_MODE: "console" });
   const port = await startGw(gw);
-  const s = await request(port, "/panel/api?action=oauth.start&key=oauth-admin", { body: {} });
+  const s = await request(port, "/admin/api?action=oauth.start&key=oauth-admin", { body: {} });
   const state = ((s.json as { data?: { state?: string } }).data?.state) ?? "";
-  const f = await request(port, "/panel/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
+  const f = await request(port, "/admin/api?action=oauth.finish&key=oauth-admin", { body: { state, code: "mock-code" } });
   eq("finish 失败", f.status, 400);
   ok("说明是兑换 API Key 失败", JSON.stringify(f.json).includes("兑换成 API Key"), JSON.stringify(f.json).slice(0, 160));
 
-  const list = await request(port, "/panel/api?action=accounts&key=oauth-admin");
+  const list = await request(port, "/admin/api?action=accounts&key=oauth-admin");
   const rows = ((list.json as { data?: Array<Record<string, unknown>> }).data) ?? [];
   eq("没有留下半个账号", rows.length, 0);
   await gw.close();
@@ -322,7 +322,7 @@ console.log("\n=== I. 刷新账号信息 ===");
   gw.accounts.update(id, { label: "账号 7", email: null } as never);
 
   const before = profileCalls;
-  const res = await request(port, "/panel/api?action=account.refresh&key=oauth-admin", { body: { id } });
+  const res = await request(port, "/admin/api?action=account.refresh&key=oauth-admin", { body: { id } });
   eq("刷新接口 200", res.status, 200);
   const data = (res.json as { data?: { refreshed?: number; results?: Array<Record<string, unknown>> } }).data ?? {};
   eq("刷了一个", data.refreshed, 1);
@@ -335,17 +335,17 @@ console.log("\n=== I. 刷新账号信息 ===");
   eq("额度也查了", one.usageOk, true);
 
   /* 关键：得落库，不能只回给前端 */
-  const list = await request(port, "/panel/api?action=accounts&key=oauth-admin");
+  const list = await request(port, "/admin/api?action=accounts&key=oauth-admin");
   const rows = ((list.json as { data?: Array<Record<string, unknown>> }).data) ?? [];
   eq("库里也是真名", rows[0]?.label, "Quota User");
   eq("库里也有邮箱", rows[0]?.email, "quota@example.com");
 
   /* 不带 id = 刷全部 */
-  const allRes = await request(port, "/panel/api?action=account.refresh&key=oauth-admin", { body: {} });
+  const allRes = await request(port, "/admin/api?action=account.refresh&key=oauth-admin", { body: {} });
   eq("全部刷新 200", allRes.status, 200);
   eq("刷了全部 1 个", ((allRes.json as { data?: { refreshed?: number } }).data ?? {}).refreshed, 1);
 
-  const miss = await request(port, "/panel/api?action=account.refresh&key=oauth-admin", { body: { id: "acc_nope" } });
+  const miss = await request(port, "/admin/api?action=account.refresh&key=oauth-admin", { body: { id: "acc_nope" } });
   eq("不存在的 id 404", miss.status, 404);
   await gw.close();
 }
@@ -359,7 +359,7 @@ console.log("\n=== J. 档案拉不到时的刷新 ===");
   const id = String(acc.id ?? "");
   gw.accounts.update(id, { label: "账号 9" } as never);
   profileStatus = 500;
-  const res = await request(port, "/panel/api?action=account.refresh&key=oauth-admin", { body: { id } });
+  const res = await request(port, "/admin/api?action=account.refresh&key=oauth-admin", { body: { id } });
   eq("接口本身还是 200", res.status, 200);
   const one = (((res.json as { data?: { results?: Array<Record<string, unknown>> } }).data ?? {}).results ?? [])[0] ?? {};
   ok("如实报告档案没拿到", typeof one.profileError === "string" && String(one.profileError).length > 0, String(one.profileError));

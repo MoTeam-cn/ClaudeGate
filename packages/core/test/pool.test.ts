@@ -324,20 +324,23 @@ ok("token 用量已记账", usage.promptTokens + usage.completionTokens > 0, JSO
 
 /* ============ G. 面板 API ============ */
 console.log("\n=== G. 面板 API ===");
-const noAdmin = await getText(addr.port, "/panel/api?action=overview");
+const noAdmin = await getText(addr.port, "/admin/api?action=overview");
 eq("面板无令牌 401", noAdmin.status, 401);
-const panelPage = await getText(addr.port, "/panel?key=" + ADMIN);
-eq("面板页 200", panelPage.status, 200);
-ok("面板页含面板标题", panelPage.text.includes("Claude Gateway"), panelPage.text.slice(0, 80));
-ok("面板页不含管理员令牌明文", !panelPage.text.includes(ADMIN));
+/* 旧面板已经删掉了。控制台现在是 apps/web 的 Vue 应用，由 Fastify 下发
+   （端到端在 apps/api/test/app.test.ts 里验）。这里锁死「它确实没了」，
+   免得哪天又有人往 core 里塞一个手写页面。 */
+const oldPage = await getText(addr.port, "/panel?key=" + ADMIN);
+eq("旧面板页已删除", oldPage.status, 404);
+const oldAsset = await getText(addr.port, "/panel/assets/core.js?key=" + ADMIN);
+eq("旧面板资源已删除", oldAsset.status, 404);
 
-const ov = await getText(addr.port, "/panel/api?action=overview&key=" + ADMIN);
+const ov = await getText(addr.port, "/admin/api?action=overview&key=" + ADMIN);
 eq("概览 200", ov.status, 200);
 const ovd = asRecord(asRecord(ov.json).data);
 eq("概览号池总数", asRecord(ovd.pool).total, 2);
 ok("概览含统计", typeof asRecord(ovd.stats).totalRequests === "number");
 
-const accList = await getText(addr.port, "/panel/api?action=accounts&key=" + ADMIN);
+const accList = await getText(addr.port, "/admin/api?action=accounts&key=" + ADMIN);
 eq("账号列表 200", accList.status, 200);
 const accRows = asRecord(accList.json).data as Array<Record<string, unknown>>;
 eq("账号列表长度", accRows.length, 2);
@@ -354,11 +357,11 @@ const served = accRows.filter((x) => Number(x.requestCount) > 0);
 ok("跑过请求的号请求数大于 0", served.length > 0,
   JSON.stringify(accRows.map((x) => ({ id: x.id, req: x.requestCount, err: x.errorCount }))));
 
-const keyList = await getText(addr.port, "/panel/api?action=keys&key=" + ADMIN);
+const keyList = await getText(addr.port, "/admin/api?action=keys&key=" + ADMIN);
 eq("Key 列表 200", keyList.status, 200);
 ok("Key 列表长度大于 0", (asRecord(keyList.json).data as unknown[]).length > 0);
 
-const created = await request(addr.port, "/panel/api?action=key.create&key=" + ADMIN, {
+const created = await request(addr.port, "/admin/api?action=key.create&key=" + ADMIN, {
   method: "POST",
   body: { name: "panel-made", fingerprintMode: "passthrough", quotaEnabled: true, rateLimitPerMin: 10 }
 });
@@ -370,7 +373,7 @@ eq("面板造的 Key 能用", createdUsage.status, 200);
 
 const createdKey = asRecord(asRecord(created.json).data).key as Record<string, unknown>;
 const createdId = String(createdKey.id ?? "");
-const reset = await request(addr.port, "/panel/api?action=key.reset&key=" + ADMIN, {
+const reset = await request(addr.port, "/admin/api?action=key.reset&key=" + ADMIN, {
   method: "POST",
   body: { id: createdId }
 });
@@ -382,10 +385,10 @@ const oldGone = await request(addr.port, "/v1/messages", { headers: { "content-t
 eq("旧明文立刻失效", oldGone.status, 401);
 const newWorks = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json", "x-api-key": resetPlain }, body: BODY });
 eq("新明文能用", newWorks.status, 200);
-const missing = await request(addr.port, "/panel/api?action=key.reset&key=" + ADMIN, { method: "POST", body: { id: "key_nope" } });
+const missing = await request(addr.port, "/admin/api?action=key.reset&key=" + ADMIN, { method: "POST", body: { id: "key_nope" } });
 eq("不存在的 Key 返回 404", missing.status, 404);
 
-const saved = await request(addr.port, "/panel/api?action=settings.save&key=" + ADMIN, {
+const saved = await request(addr.port, "/admin/api?action=settings.save&key=" + ADMIN, {
   method: "POST",
   body: { stegoMode: "log", guardMode: "lenient", reqIdInResponse: "always" }
 });
@@ -393,7 +396,7 @@ eq("保存设置 200", saved.status, 200);
 eq("设置热生效 stegoMode", gw.cfg.stegoMode, "log");
 eq("设置热生效 guardMode", gw.cfg.guardMode, "lenient");
 eq("设置热生效 reqIdInResponse", gw.cfg.reqIdInResponse, "always");
-await request(addr.port, "/panel/api?action=settings.save&key=" + ADMIN, {
+await request(addr.port, "/admin/api?action=settings.save&key=" + ADMIN, {
   method: "POST",
   body: { stegoMode: "block", guardMode: "strict", reqIdInResponse: "error" }
 });
@@ -402,7 +405,7 @@ eq("设置可还原", gw.cfg.stegoMode, "block");
 /* ============ H. 请求日志与运行日志 ============ */
 console.log("\n=== H. 日志 ===");
 await sleep(120);
-const reqLogs = await getText(addr.port, "/panel/api?action=logs.requests&limit=200&key=" + ADMIN);
+const reqLogs = await getText(addr.port, "/admin/api?action=logs.requests&limit=200&key=" + ADMIN);
 eq("请求日志 200", reqLogs.status, 200);
 const reqRows = asRecord(reqLogs.json).rows as Array<Record<string, unknown>>;
 ok("请求日志有记录", reqRows.length > 0, String(reqRows.length));
@@ -412,7 +415,7 @@ ok("记录了 API Key 名", reqRows.some((r) => !!r.apiKeyName));
 ok("记录了耗时", reqRows.some((r) => typeof r.durationMs === "number"));
 ok("记录了 token 用量", reqRows.some((r) => Number(r.promptTokens) + Number(r.completionTokens) > 0));
 
-const blockedOnly = await getText(addr.port, "/panel/api?action=logs.requests&outcome=blocked&key=" + ADMIN);
+const blockedOnly = await getText(addr.port, "/admin/api?action=logs.requests&outcome=blocked&key=" + ADMIN);
 const blockedRows = asRecord(blockedOnly.json).rows as Array<Record<string, unknown>>;
 ok("按被拦截过滤有效", blockedRows.length > 0 && blockedRows.every((r) => r.outcome === "blocked"), String(blockedRows.length));
 ok("被拦截项带原因", blockedRows.some((r) => !!r.blockReason));
@@ -423,15 +426,15 @@ const stegoBlocked = await request(addr.port, "/v1/messages", {
 });
 ok("隐写请求被拦截", stegoBlocked.status === 400, String(stegoBlocked.status));
 await sleep(120);
-const stegoLogs = await getText(addr.port, "/panel/api?action=logs.requests&outcome=blocked&search=stego_marker_detected&key=" + ADMIN);
+const stegoLogs = await getText(addr.port, "/admin/api?action=logs.requests&outcome=blocked&search=stego_marker_detected&key=" + ADMIN);
 const stegoRows = asRecord(stegoLogs.json).rows as Array<Record<string, unknown>>;
 ok("隐写拦截进日志且带原因码", stegoRows.some((r) => r.blockReason === "stego_marker_detected"), JSON.stringify(stegoRows.slice(0, 2)));
 
-const rtLogs = await getText(addr.port, "/panel/api?action=logs.runtime&limit=50&key=" + ADMIN);
+const rtLogs = await getText(addr.port, "/admin/api?action=logs.runtime&limit=50&key=" + ADMIN);
 eq("运行日志 200", rtLogs.status, 200);
 ok("运行日志有记录", (asRecord(rtLogs.json).rows as unknown[]).length > 0);
 
-const prune = await request(addr.port, "/panel/api?action=logs.prune&key=" + ADMIN, { method: "POST", body: { days: 1, maxRows: 100 } });
+const prune = await request(addr.port, "/admin/api?action=logs.prune&key=" + ADMIN, { method: "POST", body: { days: 1, maxRows: 100 } });
 eq("日志清理 200", prune.status, 200);
 
 /* ============ I. 故障转移 ============ */

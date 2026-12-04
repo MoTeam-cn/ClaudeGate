@@ -1,14 +1,14 @@
-import { sendJson } from "../../http/respond.ts";
-import { clampInt } from "../../utils.ts";
-import { fetchOauthProfile, profileLabel } from "../../pool/profile.ts";
-import type { Account } from "../../types.ts";
+import { sendJson } from "../http/respond.ts";
+import { clampInt } from "../utils.ts";
+import { fetchOauthProfile, profileLabel } from "../pool/profile.ts";
+import type { Account } from "../types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { asBool, publicAccount, str } from "./views.ts";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 
 /** account.* 与 oauth.* 的 POST 动作。处理了返回 true，没处理返回 false */
 export async function postAccount(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

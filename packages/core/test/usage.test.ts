@@ -430,7 +430,7 @@ eq("Key 请求数", keyUsage.requests, 2);
 eq("Key cache 用量", keyUsage.cacheTokens, 16);
 
 /* D4 查询上游用量 */
-const usageRes = await request(addr.port, "/panel/api?action=account.usage&key=" + ADMIN, {
+const usageRes = await request(addr.port, "/admin/api?action=account.usage&key=" + ADMIN, {
   method: "POST",
   body: { id: acc1.id }
 });
@@ -442,7 +442,7 @@ eq("上游收到 Bearer", upstream.seenAuth[0], "Bearer oauth-token-1");
 ok("用量接口带了官方参数", String(upstream.seenUrls[0]).indexOf("skip_spend=1") !== -1, String(upstream.seenUrls[0]));
 eq("用量已落库", gw.accounts.get(acc1.id)?.usage?.windows.five_hour?.utilization, 0.31);
 
-const consoleUsage = await request(addr.port, "/panel/api?action=account.usage&key=" + ADMIN, {
+const consoleUsage = await request(addr.port, "/admin/api?action=account.usage&key=" + ADMIN, {
   method: "POST",
   body: { id: acc2.id }
 });
@@ -479,14 +479,14 @@ await sleep(150);
 eq("此时两个号都已封印", gw.accounts.list().filter((a) => a.status === "exhausted").length, 2);
 
 /* D6 面板展示 */
-const accList = await getText(addr.port, "/panel/api?action=accounts&key=" + ADMIN);
+const accList = await getText(addr.port, "/admin/api?action=accounts&key=" + ADMIN);
 const rows = asRecord(accList.json).data as Array<Record<string, unknown>>;
 const row1 = rows.find((r) => r.id === acc1.id) ?? {};
 eq("面板显示 exhausted", row1.status, "exhausted");
 ok("面板带耗尽原因", !!row1.exhaustedReason, JSON.stringify(row1.exhaustedReason));
 ok("面板带用量窗口", !!asRecord(row1.usage).windows, JSON.stringify(asRecord(row1.usage).windows).slice(0, 120));
 
-const ov = await getText(addr.port, "/panel/api?action=overview&key=" + ADMIN);
+const ov = await getText(addr.port, "/admin/api?action=overview&key=" + ADMIN);
 /* 两个号都被同一个上游错误封印，所以这里是 2 —— 与账号表实际状态对齐 */
 eq(
   "概览统计耗尽数与账号表一致",
@@ -496,7 +496,7 @@ eq(
 ok("概览有耗尽清单", Array.isArray(asRecord(asRecord(asRecord(ov.json).data).pool).exhaustedList));
 
 /* D7 手动恢复 */
-const revived = await request(addr.port, "/panel/api?action=account.revive&key=" + ADMIN, {
+const revived = await request(addr.port, "/admin/api?action=account.revive&key=" + ADMIN, {
   method: "POST",
   body: { id: acc1.id }
 });

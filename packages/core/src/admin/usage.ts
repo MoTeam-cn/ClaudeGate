@@ -1,6 +1,6 @@
-import type { Account, GatewayContext } from "../../types.ts";
-import { fetchOauthUsage } from "../../pool/usage.ts";
-import { fetchOauthProfile, profileLabel } from "../../pool/profile.ts";
+import type { Account, GatewayContext } from "../types.ts";
+import { fetchOauthUsage } from "../pool/usage.ts";
+import { fetchOauthProfile, profileLabel } from "../pool/profile.ts";
 import type { UsageRefresh } from "./types.ts";
 
 /** 名字还是系统给的占位符？（这种才值得去上游补真名） */
@@ -19,7 +19,7 @@ export function isPlaceholderLabel(label: string): boolean {
  * 查一次额度并落库；用量接口明说窗口 rejected 就封印到重置时刻。
  * account.usage 与 oauth.finish（加号后自动查）共用这一份，别让封印逻辑长成两套。
  *
- * 做成工厂是因为它要被 PanelDeps 传出去 —— 处理器从闭包里搬走后拿不到 ctx 了。
+ * 做成工厂是因为它要被 AdminDeps 传出去 —— 处理器从闭包里搬走后拿不到 ctx 了。
  */
 export function createRefreshUsage(ctx: GatewayContext) {
   const { cfg, accounts } = ctx;

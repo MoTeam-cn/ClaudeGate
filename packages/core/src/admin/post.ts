@@ -1,7 +1,7 @@
-import { sendJson } from "../../http/respond.ts";
-import { readJson } from "../../http/body.ts";
+import { sendJson } from "../http/respond.ts";
+import { readJson } from "../http/body.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 import { postAccount } from "./post-account.ts";
 import { postOauth } from "./post-oauth.ts";
 import { postKey } from "./post-key.ts";
@@ -15,7 +15,7 @@ import { postMisc } from "./post-misc.ts";
  * 拆的理由：单文件曾达 695 行，而 post 一段就占 390。
  */
 export async function handlePost(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

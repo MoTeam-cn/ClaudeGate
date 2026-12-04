@@ -1,18 +1,18 @@
-import { sendJson } from "../../http/respond.ts";
-import { startOAuth, finishOAuth, reloginOAuth } from "../../oauth-flow.ts";
-import type { UsageSnapshot } from "../../types.ts";
+import { sendJson } from "../http/respond.ts";
+import { startOAuth, finishOAuth, reloginOAuth } from "../oauth-flow.ts";
+import type { UsageSnapshot } from "../types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, str } from "./views.ts";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 
 /**
  * oauth.* 的 POST 动作。处理了返回 true，没处理返回 false。
  *
  * 从 post-account.ts 拆出来的：账号那半边是号池增删改查，这半边是授权与重新授权，
- * 两块共用同一个 PanelDeps 但没有互相调用，分开之后各自都好读。
+ * 两块共用同一个 AdminDeps 但没有互相调用，分开之后各自都好读。
  */
 export async function postOauth(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

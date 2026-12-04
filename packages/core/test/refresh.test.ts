@@ -170,10 +170,10 @@ eq("不存在 —— 带原因", ghost.results[0]?.error, "账号不存在");
 
 /* ================= E. 面板接口 ================= */
 console.log("\n=== E. 面板 account.token ===");
-const noAuth = await getText(addr.port, "/panel/api?action=account.tokenState");
+const noAuth = await getText(addr.port, "/admin/api?action=account.tokenState");
 eq("没密钥 —— 401", noAuth.status, 401);
 
-const stateRes = await getText(addr.port, "/panel/api?action=account.tokenState&key=" + ADMIN);
+const stateRes = await getText(addr.port, "/admin/api?action=account.tokenState&key=" + ADMIN);
 eq("tokenState 200", stateRes.status, 200);
 const stateData = (stateRes.json as { data?: Record<string, unknown> }).data ?? {};
 eq("enabled 跟着 env", stateData.enabled, false);
@@ -181,18 +181,18 @@ eq("intervalSec 默认 60", stateData.intervalSec, 60);
 eq("leadSec 默认 600", stateData.leadSec, 600);
 ok("带 requestPathRefreshes 字段", typeof stateData.requestPathRefreshes === "number");
 
-const missingId = await request(addr.port, "/panel/api?action=account.token&key=" + ADMIN, {
+const missingId = await request(addr.port, "/admin/api?action=account.token&key=" + ADMIN, {
   method: "POST", raw: true, body: {}
 });
 eq("缺 id —— 400", missingId.status, 400);
 
-const unknownId = await request(addr.port, "/panel/api?action=account.token&key=" + ADMIN, {
+const unknownId = await request(addr.port, "/admin/api?action=account.token&key=" + ADMIN, {
   method: "POST", raw: true, body: { id: "acc_nope" }
 });
 eq("账号不存在 —— 404", unknownId.status, 404);
 
 tokenCalls = 0;
-const oneRes = await request(addr.port, "/panel/api?action=account.token&key=" + ADMIN, {
+const oneRes = await request(addr.port, "/admin/api?action=account.token&key=" + ADMIN, {
   method: "POST", raw: true, body: { id: fresh.id }
 });
 eq("单个刷新 200", oneRes.status, 200);
@@ -201,7 +201,7 @@ eq("单个刷新成功", oneData.ok, true);
 eq("强制刷新不看剩余时间 —— 打了一次端点", tokenCalls, 1);
 
 tokenCalls = 0;
-const allRes = await request(addr.port, "/panel/api?action=account.token&key=" + ADMIN, {
+const allRes = await request(addr.port, "/admin/api?action=account.token&key=" + ADMIN, {
   method: "POST", raw: true, body: { all: true }
 });
 eq("全部刷新 200", allRes.status, 200);
@@ -211,7 +211,7 @@ ok("全部刷新跳过了 apikey 与停用号", (allData.skipped as number) >= 2
 
 /* ================= F. overview 带巡检状态 ================= */
 console.log("\n=== F. overview ===");
-const ov = await getText(addr.port, "/panel/api?action=overview&key=" + ADMIN);
+const ov = await getText(addr.port, "/admin/api?action=overview&key=" + ADMIN);
 const ovData = ((ov.json as Record<string, unknown>).data ?? {}) as Record<string, unknown>;
 const tr = ovData.tokenRefresh as Record<string, unknown> | undefined;
 ok("overview 带 tokenRefresh", !!tr);

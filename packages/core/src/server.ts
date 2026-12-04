@@ -26,13 +26,13 @@ import { setRequestMeta, setTracker } from "./http/context.ts";
 import { newRequestId } from "./ids.ts";
 
 import { createAdminRoutes } from "./routes/admin.ts";
+import { createAdminApi } from "./routes/admin-api.ts";
 import { createAdminKey } from "./admin-key.ts";
 import { loadEnvFile } from "./env-file.ts";
 import { resolveEnvFilePath } from "./config.ts";
 import { createAuthRoutes } from "./routes/auth.ts";
 import { createAnthropicRoutes } from "./routes/anthropic.ts";
 import { createOpenaiRoutes } from "./routes/openai.ts";
-import { createPanelRoutes } from "./routes/panel.ts";
 
 import type {
   ApiRoute,
@@ -193,10 +193,10 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   applyModelLimits(ctx);
 
   const admin = createAdminRoutes(ctx);
+  const adminApi = createAdminApi(ctx, admin.requireAdmin);
   const auth = createAuthRoutes(ctx);
   const anthropic = createAnthropicRoutes(ctx);
   const openai = createOpenaiRoutes(ctx);
-  const panel = createPanelRoutes(ctx, admin.requireAdmin);
 
   /** 公开路由：无需网关令牌（面板与登录相关自带管理员令牌校验） */
   const publicRoutes: PublicRoute[] = [
@@ -211,11 +211,16 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     { method: "GET", path: "/favicon.ico", handler: favicon },
     { method: "HEAD", path: "/api/hello", handler: hello },
     { method: "GET", path: "/api/hello", handler: hello },
-    { method: "GET", path: "/panel", handler: panel.page },
-    { method: "GET", path: "/panel/api", handler: panel.api },
-    { method: "POST", path: "/panel/api", handler: panel.api },
-    /* 面板样式与脚本（/panel/assets/*），路径由 PANEL_ASSETS 派生 */
-    ...panel.assetRoutes
+    /*
+     * 管理接口的 action 门面。控制台浏览器走的是 apps/api 的 /api/* REST 门面，
+     * 但 action 形式保留下来 —— 内部与测试需要一个能精确点到某个处理器的入口。
+     * 鉴权与 REST 那条一致，都是同一个管理员令牌。
+     *
+     * 注意 /panel 与 /panel/assets/* 已经不在这里：控制台是 apps/web 的 Vue 应用，
+     * 由 Fastify 用 @fastify/static 下发。
+     */
+    { method: "GET", path: "/admin/api", handler: adminApi.handle },
+    { method: "POST", path: "/admin/api", handler: adminApi.handle }
   ];
 
   /** 受保护路由：先过令牌，再按 Key 策略决定守卫 */

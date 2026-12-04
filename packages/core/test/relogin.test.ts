@@ -110,7 +110,7 @@ const port = (await gw.listen()) as unknown as AddressInfo;
 const p = port.port;
 
 function api(action: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
-  return request(p, "/panel/api?action=" + action + "&key=" + ADMIN, {
+  return request(p, "/admin/api?action=" + action + "&key=" + ADMIN, {
     method: "POST", raw: true, body
   }).then((r) => ({
     status: r.status,

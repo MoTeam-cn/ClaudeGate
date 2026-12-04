@@ -287,7 +287,7 @@ ok("隐藏前有 Fable", beforeHide.includes("claude-fable-5"));
 ok("隐藏前有 Mythos", beforeHide.includes("claude-mythos-5"));
 
 const HIDDEN = ["claude-fable-5", "claude-fable-5-1", "claude-mythos-5", "claude-mythos-5-1"];
-const hideRes = await request(port, "/panel/api?action=models.disable", {
+const hideRes = await request(port, "/admin/api?action=models.disable", {
   headers: admin, body: { ids: HIDDEN } });
 eq("隐藏接口 200", hideRes.status, 200);
 const hideData = (hideRes.json as Record<string, unknown>).data as Record<string, unknown>;
@@ -312,12 +312,12 @@ const hidDated = await request(port, "/v1/messages", { headers: ccHeaders(), bod
 eq("隐藏的另一个也拒", hidDated.status, 400);
 
 /* 取消隐藏 */
-await request(port, "/panel/api?action=models.disable", { headers: admin, body: { ids: [] } });
+await request(port, "/admin/api?action=models.disable", { headers: admin, body: { ids: [] } });
 const restored = await listNow();
 ok("取消隐藏后 Fable 回来了", restored.includes("claude-fable-5"));
 
 /* 存坏了不能把清单清空 */
-const broken = await request(port, "/panel/api?action=models.disable", { headers: admin, body: { ids: "不是数组" } });
+const broken = await request(port, "/admin/api?action=models.disable", { headers: admin, body: { ids: "不是数组" } });
 eq("非法入参不炸", broken.status, 200);
 ok("非法入参后清单还在", (await listNow()).includes("claude-opus-5"));
 

@@ -128,7 +128,7 @@ async function main(): Promise<void> {
 ok("403 不列缺失的头", !bare.text.includes("user-agent") && !bare.text.includes("x-app"), bare.text.slice(0, 200));
 /* 细节没丢，只是挪到了请求日志的「说明」列 —— 面板能查到 */
 {
-  const rl = await request(port, "/panel/api?action=logs.requests&limit=5&key=smoke-admin", {});
+  const rl = await request(port, "/admin/api?action=logs.requests&limit=5&key=smoke-admin", {});
   ok("缺失的头记进了请求日志", rl.text.includes("user-agent"), rl.text.slice(0, 240));
 }
   eq("403 为 anthropic 错误形态", asRecord(bare.json).type, "error");

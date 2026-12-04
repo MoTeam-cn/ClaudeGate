@@ -2,33 +2,40 @@
 
 ## 命令
 
-```bash
-npm start           # 直跑 TypeScript（原生类型擦除，无需构建）
-npm run dev         # 带 --watch
-npm run typecheck   # tsc --noEmit
-npm test            # 全部测试
-npm run build       # 产出 dist/，之后 node dist/src/index.js
-npm run test:stream # 流式真实性探针：记录每个分片到达时刻
-npm run test:bun    # 整套测试跑在 Bun 上（TLS 指纹对齐的前提）
-npm run start:bun   # 用 Bun 直跑（不用编译）
+仓库是 npm workspaces：
+
+```text
+apps/api    Fastify 服务（数据面 + 控制台 REST + 静态产物）
+apps/web    控制台前端（Vue 3 + naive-ui + Vite）
+packages/core  网关本体，不依赖 HTTP 框架
 ```
 
-单独的测试套件：
+```bash
+npm start            # 起网关（apps/api，默认 8080）
+npm run dev          # 同上，带 --watch
+npm run start:bun    # 用 Bun 直跑（TLS 指纹对齐的前提）
+npm run build        # 构建控制台（apps/web → dist）
+npm run typecheck    # core 的类型检查
+npm run typecheck:api
+npm run typecheck:web
+
+npm test             # core 全套（1180 条断言）
+npm run test:bun     # 同一套跑在 Bun 上
+npm run test:api     # Fastify 路由端到端（21 条）
+npm run spike        # 阶段 0 验证脚本（16 条）：hijack 流式 / 大 body / 并发
+```
+
+单独跑一个测试文件：
 
 ```bash
-npm run test:smoke     # 端到端：协议转译、鉴权、白名单、配额、面板 API
-npm run test:stego     # 隐写检测与清洗
-npm run test:pool      # 号池 CRUD、调度粘性/轮询/故障转移、面板 API
-npm run test:usage     # token 计数、用量归一化、额度耗尽与恢复
-npm run test:headers   # 上游请求头保真度
-npm run test:proxy     # 四种出站代理
-npm run test:agent     # 运行时证据：node:sqlite 与代理 Agent 猴补丁
-npm run test:panel     # 面板：渲染产物、脚本可解析、前后端 action 契约、HTTP 层
-npm run test:contract  # 官方网关兼容指南的逐条对照
-npm run test:ja3       # 走代理时的 TLS 指纹回归
-npm run test:oauth     # 授权登录与加号后自动查额度
-npm run test:adminkey  # 面板登录密钥的派发与重置
+cd packages/core && node test/stream.test.ts
 ```
+
+控制台开发：后端 8800 + Vite 5174，Vite 把 /api 代理到后端。
+改完前端要 `npm run build` 产物才会进 `apps/web/dist`。
+
+> Windows 上 Vite 构建可能报 `vite:esbuild-transpile remove ... Access is denied` ——
+> 火绒拦了 %TEMP%。把 TEMP/TMP 指到项目内的 `.tmp/`（已在 .gitignore 里）。
 
 ## 测试构成
 
@@ -43,7 +50,7 @@ npm run test:adminkey  # 面板登录密钥的派发与重置
 | proxy | 27 | CONNECT 与 SOCKS5、认证、域名解析策略、故障 |
 | transport | 6（Node）/ 10（Bun） | 默认通道保头序、fetch 通道的已知代价 |
 | agent | 17 | node:sqlite（WAL / busy_timeout / 事务 / 主键冲突）与代理 Agent 猴补丁在当前运行时真的生效 |
-| panel | 96 | 渲染产物完整、内联脚本可解析、前端调用的 action 后端都处理、六个痛点的实现特征都在、HTTP 层鉴权与读写 |
+| admin-api | 20 | 管理接口门面：鉴权、GET/POST 不互通、未知 action、建号链路、坏 body 不崩 |
 | gateway-contract | 37 | 对着官方网关兼容指南逐条验：/api/hello、21 个真实抓包头的逐位透传、beta 原样、官方点名的响应头 |
 | ja3 | 4（Node）/ 11（Bun） | 走 HTTP CONNECT 代理的 JA3 与真 Claude Code 逐位一致；通道选择规则 |
 | oauth | 25 | 授权两段式全链路（mock 令牌/profile/用量端点）：自动查额度并落库、查询失败不影响建号、rejected 封印、console 模式不查且兑换失败要报错 |
@@ -53,14 +60,14 @@ npm run test:adminkey  # 面板登录密钥的派发与重置
 测试全部监听 0 端口（随机端口），互不冲突，可以并行跑。
 
 ## 代码约定
-
-- **零运行时依赖**。只用 Node 内置模块。`dependencies` 是空的，加依赖前先想想能不能自己写
+- **`packages/core` 零运行时依赖**。只用 Node 内置模块，`dependencies` 是空的，加依赖前先想想能不能自己写。
+  （`apps/api` 只加了 fastify 与 @fastify/static，`apps/web` 是 vue / naive-ui 那套）
 - **TypeScript 直跑**。`tsconfig` 开了 `erasableSyntaxOnly`，所以不能用
   `enum`、命名空间、构造函数参数属性这些需要生成代码的语法
 - 导入带 `.ts` 后缀（`allowImportingTsExtensions` + `rewriteRelativeImportExtensions`）
 - 类型导入必须写 `import type`（`verbatimModuleSyntax`）
-- 面板是单文件原生 JS，**不用模板字符串**（用 `+` 拼接），因为整页是在一个
-  JS 字符串里生成的
+- `packages/core` 沿用上面三条（TS 直跑、带 `.ts` 后缀、import type）；
+  `apps/web` 是 Vite 项目，反过来 —— import 不带扩展名，走 Bundler 解析
 
 ## 抓包脚本
 

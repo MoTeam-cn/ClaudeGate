@@ -1,12 +1,12 @@
-import { sendJson } from "../../http/respond.ts";
-import { clampInt } from "../../utils.ts";
+import { sendJson } from "../http/respond.ts";
+import { clampInt } from "../utils.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { asBool, publicKey, str, strList } from "./views.ts";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 
 /** key.* 的 POST 动作。处理了返回 true，没处理返回 false 交给下一个域 */
 export async function postKey(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

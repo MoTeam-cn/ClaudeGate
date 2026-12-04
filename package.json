@@ -11,18 +11,20 @@
     "apps/*"
   ],
   "scripts": {
-    "start": "npm -w @claudegate/core run start",
-    "dev": "npm -w @claudegate/core run dev",
-    "start:bun": "bun packages/core/src/index.ts",
+    "start": "npm -w @claudegate/api run start",
+    "start:bun": "bun apps/api/src/server.ts",
+    "dev": "npm -w @claudegate/api run dev",
     "typecheck": "npm -w @claudegate/core run typecheck",
+    "typecheck:api": "cd apps/api && tsc --noEmit",
+    "typecheck:web": "npm -w @claudegate/web run typecheck",
     "test": "npm -w @claudegate/core run test",
     "test:bun": "npm -w @claudegate/core run test:bun",
-    "build": "npm -w @claudegate/core run build",
-    "start:dist": "node packages/core/dist/src/index.js",
-    "typecheck:api": "cd apps/api && tsc --noEmit",
     "test:api": "node --experimental-strip-types apps/api/test/app.test.ts",
     "spike": "node --experimental-strip-types apps/api/spike.ts",
-    "spike:bun": "bun apps/api/spike.ts"
+    "spike:bun": "bun apps/api/spike.ts",
+    "build": "npm -w @claudegate/web run build",
+    "build:dist": "npm -w @claudegate/core run build",
+    "start:dist": "node packages/core/dist/src/index.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

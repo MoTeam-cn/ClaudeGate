@@ -5,7 +5,10 @@
 以 `POST /v1/messages` 为例：
 
 ```text
- 1. 进入 server.ts 的请求处理
+ 1. Fastify 收到请求，按注册好的路由表匹配（apps/api/src/app.ts）
+       · /api/*     → 控制台 REST（apps/api/src/routes/admin.ts）
+       · /panel*    → 前端静态产物（@fastify/static）
+       · 其余 18 条  → reply.hijack() 后交给 core 的 runtime.handler
  2. 建 RequestMeta + RequestTracker，用 WeakMap 挂在 res 上
  3. 路由匹配（预建的 Map 索引，不做线性扫描）
  4. 鉴权 middleware/auth.ts —— 识别 sk-gw- / gw1. / sk-ant- 三种令牌，得出 AuthState
@@ -31,11 +34,26 @@
       · 向调度器汇报成功 / 失败 / 额度耗尽
 ```
 
-## 模块地图
+## 仓库结构
 
 ```text
-src/
-  index.ts              入口：监听、启动日志、优雅退出
+apps/
+  api/                  Fastify 服务：路由、控制台 REST、静态产物
+    src/app.ts          createApp()：注册全部路由，hijack 后转给 core
+    src/server.ts       入口：出口自检、监听、启动日志、优雅退出
+    src/routes/admin.ts 控制台 REST（/api/*），实现在 core/src/admin
+    spike.ts            阶段 0 的验证脚本：hijack 流式 / 大 body / 并发
+    test/app.test.ts    端到端：路由归 Fastify、SSE 真流式、指纹头照样注入
+  web/                  控制台前端：Vue 3 + naive-ui + Vite
+packages/
+  core/                 网关本体，不依赖 HTTP 框架
+```
+
+## 模块地图（packages/core/src）
+
+```text
+packages/core/src/
+  index.ts              入口（不经过 Fastify 的老形状）：监听、启动日志、优雅退出
   server.ts             装配：路由表、每请求上下文、记账、收尾落库
   config.ts             环境变量解析与运行时设置热应用
   ids.ts                请求 ID 与会话键派生
@@ -47,13 +65,15 @@ src/
   tokens.ts             自签网关令牌（gw1.）
   models.ts             模型别名映射
 
-  panel/
-    api.ts              面板后端：一个 action 端点，GET 读 POST 写
-    tokens.ts           设计 token（Element 调色板，亮暗两套）
-    components.ts       组件样式（类名对齐 Element）
-    client.ts           面板运行时：DOM、消息、对话框、表格、路由、自动刷新
-    views.ts            各页视图
-    shell.ts            外壳，拼成单页 HTML
+  admin/                管理接口处理器：一套实现，两个门面
+    get.ts              GET 类 action（overview / accounts / keys / logs / settings …）
+    post.ts             POST 分流入口
+    post-account.ts     建号、刷新、查用量、恢复、重置、批量
+    post-key.ts         Key 的增删改与换密钥
+    post-oauth.ts       授权、重新授权
+    post-misc.ts        登录密钥、模型目录、出口自检、设置、日志清理
+    usage.ts            带状态的 refreshUsage（额度窗口 rejected 就封印）
+    views.ts            publicAccount / publicKey 等对外视图，绝不回传凭据原文
 
   net/
     proxy.ts            出站代理：http / https / socks5 / socks5h
@@ -81,11 +101,24 @@ src/
     auth.ts             三种令牌 + 策略检查 + 拒绝响应
     quota.ts            限速与每日额度
 
-  routes/               admin / auth / anthropic / openai / panel
-  panel/                单页面板（原生 JS，无构建）与后端 API
+  routes/               admin / admin-api / auth / anthropic / openai
   translate/            OpenAI ↔ Anthropic 双向转译
   http/                 body 读取、响应助手、上下文、错误页
 ```
+
+## 管理接口的两层
+
+```text
+浏览器     ──►  /api/*                  REST 门面（apps/api/src/routes/admin.ts）
+                                        ↓ 路径 + 动词 → action 名
+内部/测试  ──►  /admin/api?action=xxx   action 门面（core/src/routes/admin-api.ts）
+                                        ↓
+                                    core/src/admin/**   ← 唯一实现
+```
+
+两层鉴权一样：同一个管理员令牌（x-admin-token 头或 ?key=）。
+REST 那层是给浏览器用的门面，action 那层让内部与测试能精确点到某个处理器。
+处理器本身**只写一份** —— 改行为不用改两处。
 
 ## 存储
 
@@ -98,7 +131,7 @@ SQLite（`node:sqlite`，WAL 模式，`busy_timeout` 5000）。五张表：
 | `api_key_usage` | 按 Key 按天的请求数与四维 token |
 | `request_logs` | 每请求一行：来源、协议、模型、账号、状态、耗时、token、拦截原因 |
 | `runtime_logs` | 进程级事件 |
-| `settings` | 面板可改的运行时设置 |
+| `settings` | 控制台可改的运行时设置 |
 
 表结构变更由启动时的迁移处理：先建表（`CREATE TABLE IF NOT EXISTS`），
 再按 `PRAGMA table_info` 探测缺列并 `ALTER TABLE` 补上。老库直接能用。

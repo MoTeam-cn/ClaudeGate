@@ -250,14 +250,14 @@ console.log("\n=== H. 端到端 ===");
   ok("网关首次启动派发了密钥", issued.startsWith(LOGIN_KEY_PREFIX), issued.slice(0, 10));
   ok("自动写了 .env", fs.existsSync(envFile));
 
-  const anon = await request(port, "/panel/api?action=overview");
+  const anon = await request(port, "/admin/api?action=overview");
   eq("无密钥 401", anon.status, 401);
-  const wrong = await request(port, "/panel/api?action=overview", { headers: { "x-admin-token": "nope" } });
+  const wrong = await request(port, "/admin/api?action=overview", { headers: { "x-admin-token": "nope" } });
   eq("错密钥 401", wrong.status, 401);
-  const good = await request(port, "/panel/api?action=overview", { headers: { "x-admin-token": issued } });
+  const good = await request(port, "/admin/api?action=overview", { headers: { "x-admin-token": issued } });
   eq("派发的密钥 200", good.status, 200);
 
-  const info = await request(port, "/panel/api?action=admin.keyinfo", { headers: { "x-admin-token": issued } });
+  const info = await request(port, "/admin/api?action=admin.keyinfo", { headers: { "x-admin-token": issued } });
   eq("keyinfo 200", info.status, 200);
   const d = (info.json as { data?: Record<string, unknown> }).data ?? {};
   eq("keyinfo 报告 derived", d.mode, "derived");
@@ -265,18 +265,18 @@ console.log("\n=== H. 端到端 ===");
   ok("keyinfo 不回传任何密钥材料", !JSON.stringify(d).includes(issued));
 
   const custom = "panel-key-i-choose-2026";
-  const reset = await request(port, "/panel/api?action=admin.keyreset", {
+  const reset = await request(port, "/admin/api?action=admin.keyreset", {
     headers: { "x-admin-token": issued }, body: { key: custom }
   });
   eq("重置 200", reset.status, 200);
   eq("重置返回自定义值", (reset.json as { data?: { key?: string } }).data?.key, custom);
 
-  const oldNow = await request(port, "/panel/api?action=overview", { headers: { "x-admin-token": issued } });
+  const oldNow = await request(port, "/admin/api?action=overview", { headers: { "x-admin-token": issued } });
   eq("重置后旧密钥立刻 401", oldNow.status, 401);
-  const newNow = await request(port, "/panel/api?action=overview", { headers: { "x-admin-token": custom } });
+  const newNow = await request(port, "/admin/api?action=overview", { headers: { "x-admin-token": custom } });
   eq("重置后新密钥 200", newNow.status, 200);
 
-  const tooShort = await request(port, "/panel/api?action=admin.keyreset", {
+  const tooShort = await request(port, "/admin/api?action=admin.keyreset", {
     headers: { "x-admin-token": custom }, body: { key: "abc" }
   });
   eq("太短的被拒 400", tooShort.status, 400);

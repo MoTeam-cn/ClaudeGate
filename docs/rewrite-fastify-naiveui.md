@@ -1,7 +1,7 @@
 # 整改方案：Fastify 骨架 + naive-ui 前端
 
-> 状态：**待确认，未动工**。本文只是核实结论与实施方案，仓库当前仍在 `2c6c0ae`，一行代码都没改。
-> 核实时间：2026-12-04。所有数字都是当场跑出来的，不是估计。
+> 状态：**已完成（2026-12-04）**。四个 Phase 全部落地并合并 main，方案 A（数据面也走 Fastify）已验证可行。
+> 本文保留为决策记录：当时怎么判断的、哪些风险真的出现了、哪些没出现。实测结果见文末「回填」。
 
 ---
 
@@ -313,3 +313,44 @@ naive-ui 对应关系：
 
 另外补一句：**Q3（放弃零依赖）我按「可以」处理**，因为你要 naive-ui，这条已经绕不过去了。
 如果你其实想保住零依赖，那就只能选手写 CSS 方案，naive-ui 得放弃 —— 这也要你说一句。
+
+---
+
+## 回填：落地之后回头看
+
+### 阶段结果
+
+| Phase | 内容 | 结果 |
+|---|---|---|
+| 0 | Fastify-on-Bun 的 hijack / 大 body / 并发验证 | **通过**。16 条断言 Node 与 Bun 双绿 |
+| 1 | npm workspaces 化 | **通过**。core 搬进 packages/core，163 个文件相对引用一个没改 |
+| 2 | Fastify 接管路由，core 退成运行时 | **通过**。另加 21 条端到端断言 |
+| 3 | 控制台 REST + Vue/naive-ui 前端 | **通过**。36 条 REST 路由，6 个页面 |
+| 4 | 删旧面板、三阶段 Dockerfile、文档 | **通过** |
+
+### R1（Fastify-on-Bun 是致命风险）—— 没出现
+
+方案里最担心的就是这个：Fastify 在 Bun 上跑不起来就等于整个方案作废。
+实测 `apps/api/spike.ts` 在 `oven/bun:1-alpine` 上 16 条全过，包括 hijack 之后
+的 SSE 真流式（首字节 < 1s、分段到达）与 10MB body。这条风险可以划掉。
+
+### 真的踩到的坑（方案里没预料到的）
+
+| 坑 | 现象 | 解法 |
+|---|---|---|
+| 内置 JSON 解析器抢 body | 只注册 `*` 解析器不够，`application/json` 更具体会先吃掉 body 并做校验，非 JSON 直接 400 | 先 `removeAllContentTypeParsers()` 再注册 `*` |
+| HEAD 路由撞车 | core 路由表里 GET 与 HEAD `/api/hello` 是两条独立路由，Fastify 默认会给 GET 补一条 HEAD | `exposeHeadRoutes: false` |
+| 同一路径同动词冲突 | `models.limits` 与 `models.limits.save` 在 core 里都是 POST | 路径拆成 `/api/models/limits/read` 与 `/api/models/limits` |
+| 处理器自己会读 body | REST 适配层先把流读了，再交给 core 就只剩空串 | 读完重新包一条 `Readable` 当 req 传进去 |
+
+### 代价（方案里说过的，确实付了）
+
+- 镜像不再是「零依赖 + 零构建产物」：现在是 fastify + @fastify/static + 一份 Vite 产物
+- 主 chunk 1.6MB（gzip 450KB），因为 naive-ui 全量注册；换来的是视图里直接用 `<n-xxx>` 不必逐个 import
+- Windows 本机构建会被火绒拦 %TEMP%，需要把 TEMP 指到项目内
+
+### 收益
+
+- 路由、404、静态资源、缓存头都交给框架，core 只剩业务
+- 控制台从 58 个文件 4771 行手写 DOM 变成 6 个 Vue 页面 + 36 条 REST
+- 管理接口的处理器只写一份，REST 与 action 两个门面共用

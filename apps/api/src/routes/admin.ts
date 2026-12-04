@@ -2,10 +2,10 @@ import { Readable } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { handleGet } from "@claudegate/core/src/panel/api/get.ts";
-import { handlePost } from "@claudegate/core/src/panel/api/post.ts";
-import { createRefreshUsage } from "@claudegate/core/src/panel/api/usage.ts";
-import type { PanelDeps } from "@claudegate/core/src/panel/api/types.ts";
+import { handleGet } from "@claudegate/core/src/admin/get.ts";
+import { handlePost } from "@claudegate/core/src/admin/post.ts";
+import { createRefreshUsage } from "@claudegate/core/src/admin/usage.ts";
+import type { AdminDeps } from "@claudegate/core/src/admin/types.ts";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 
 /**
@@ -77,7 +77,8 @@ interface Mapping {
 const ROUTES: Mapping[] = [
   /* 概览 */
   { method: "GET", url: "/api/overview", action: "overview" },
-  { method: "GET", url: "/api/net/ipcheck", action: "net.ipcheck" },
+  /* net.ipcheck 与 models.limits 在 core 里是 POST 处理器（post-misc.ts），别写成 GET */
+  { method: "POST", url: "/api/net/ipcheck", action: "net.ipcheck" },
 
   /* 账号 */
   { method: "GET", url: "/api/accounts", action: "accounts" },
@@ -115,7 +116,8 @@ const ROUTES: Mapping[] = [
 
   /* 模型 */
   { method: "GET", url: "/api/models", action: "models.status" },
-  { method: "GET", url: "/api/models/limits", action: "models.limits" },
+  /* models.limits（读）与 models.limits.save（写）在 core 里都是 POST，路径必须分开 */
+  { method: "POST", url: "/api/models/limits/read", action: "models.limits" },
   { method: "POST", url: "/api/models/limits", action: "models.limits.save" },
   { method: "POST", url: "/api/models/refresh", action: "models.refresh" },
   { method: "POST", url: "/api/models/disable", action: "models.disable" },
@@ -128,7 +130,7 @@ const ROUTES: Mapping[] = [
 ];
 
 export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntime): void {
-  const deps: PanelDeps = { ctx: runtime.ctx, refreshUsage: createRefreshUsage(runtime.ctx) };
+  const deps: AdminDeps = { ctx: runtime.ctx, refreshUsage: createRefreshUsage(runtime.ctx) };
 
   /*
    * 鉴权：整个 /api/* 一次性过。core 的 createPanelApi 里也有同样的

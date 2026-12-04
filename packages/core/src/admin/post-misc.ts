@@ -1,17 +1,17 @@
-import { sendJson } from "../../http/respond.ts";
-import { clampInt } from "../../utils.ts";
-import { applyRuntimeSettings } from "../../config.ts";
-import { checkEgress } from "../../net/ipcheck.ts";
-import { catalogStatus, applyModelDisabled, applyModelLimits, limitsEditorState } from "../../models.ts";
-import { parseLimitsSetting } from "../../model-limits.ts";
+import { sendJson } from "../http/respond.ts";
+import { clampInt } from "../utils.ts";
+import { applyRuntimeSettings } from "../config.ts";
+import { checkEgress } from "../net/ipcheck.ts";
+import { catalogStatus, applyModelDisabled, applyModelLimits, limitsEditorState } from "../models.ts";
+import { parseLimitsSetting } from "../model-limits.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { str } from "./views.ts";
 import { SETTING_KEYS } from "./views.ts";
-import type { PanelDeps } from "./types.ts";
+import type { AdminDeps } from "./types.ts";
 
 /** 登录密钥 / 模型目录 / 出口自检 / 设置 / 日志清理。处理了返回 true */
 export async function postMisc(
-  deps: PanelDeps,
+  deps: AdminDeps,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,

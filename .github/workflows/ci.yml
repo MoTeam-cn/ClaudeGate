@@ -108,5 +108,23 @@ jobs:
           docker logs cg
           exit 1
 
-      - name: 面板页可达
-        run: curl -fsS "http://127.0.0.1:8800/panel?key=ci-admin-token" | head -c 200
+      # 控制台是 apps/web 的 Vue 产物，由 Fastify 用 @fastify/static 下发。
+      # 这里验的是「镜像里真的有产物、资源真能取到」，不是页面渲染（CI 没有浏览器）。
+      - name: 控制台页面与资源
+        run: |
+          curl -fsS http://127.0.0.1:8800/panel | grep -q "ClaudeGate 控制台"
+          ASSET=$(curl -fsS http://127.0.0.1:8800/panel | grep -oE '/panel/assets/[^"]+\.js' | head -1)
+          test -n "$ASSET"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8800$ASSET")
+          test "$CODE" = "200"
+          echo "控制台骨架 OK：$ASSET"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/panel/)" = "200"
+          echo "带斜杠也 OK"
+
+      - name: 控制台 REST 接口
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/api/overview)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/overview)" = "200"
+          BODY=$(curl -fsS -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/accounts)
+          echo "账号列表：$BODY"
+          echo "REST 接口 OK"
