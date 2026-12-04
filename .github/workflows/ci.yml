@@ -42,6 +42,10 @@ jobs:
       - name: Fastify 桥接验证（Node）
         run: node --experimental-strip-types apps/api/spike.ts
 
+      # 端到端：core 挂到 Fastify 上之后，SSE 还是真流式、指纹头照样注入
+      - name: Fastify 路由端到端（Node）
+        run: node --experimental-strip-types apps/api/test/app.test.ts
+
   # 同一个网关必须也能跑在 Bun 上：BoringSSL 的 TLS 指纹才对得上真 Claude Code。
   # 这条不加的话，Bun 兼容会悄悄烂掉。
   test-bun:
@@ -72,6 +76,9 @@ jobs:
       # 不吞 10MB body。过不了就得退回原生 http 路由层。
       - name: Fastify 桥接验证（Bun）
         run: bun apps/api/spike.ts
+
+      - name: Fastify 路由端到端（Bun）
+        run: bun apps/api/test/app.test.ts
 
   # 镜像必须真能构建、真能起来。Dockerfile 换了基础镜像之后，
   # 只跑 bun test 是测不到 COPY 路径、权限、健康检查这些的。
