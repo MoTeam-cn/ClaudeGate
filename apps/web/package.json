@@ -13,6 +13,7 @@
     "test": "node --experimental-strip-types test/tracker.test.ts"
   },
   "dependencies": {
+    "@vicons/ionicons5": "^0.13.0",
     "axios": "^1.7.9",
     "naive-ui": "^2.45.3",
     "pinia": "^3.0.1",

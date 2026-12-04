@@ -2,18 +2,26 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { NButton, NCard, NInput, NSpace, NText } from "naive-ui";
+import { NButton, NInput, NTag } from "naive-ui";
 
 import logoUrl from "../assets/logo.svg";
 import { errorText } from "../i18n/api";
-import { ensureSession, login } from "../api/session";
+import { backendVersion, ensureSession, login } from "../api/session";
 import { toast } from "../ui";
 
+/**
+ * 登录页。
+ *
+ * 就一件事：把密钥换成一张 12 小时的票据。页面上不放任何说明文档式的长文本 ——
+ * 用户到这里只有一个动作，多余的句子只会让人多读两行。
+ */
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+
 const key = ref("");
 const busy = ref(false);
+const failed = ref("");
 
 function next(): string {
   return typeof route.query.next === "string" ? route.query.next : "";
@@ -22,73 +30,107 @@ function next(): string {
 async function submit(): Promise<void> {
   const v = key.value.trim();
   if (!v) {
-    toast.warning(t("login.required"));
+    failed.value = t("login.required");
     return;
   }
   busy.value = true;
+  failed.value = "";
   try {
-    /* 唯一一次把密钥发出去。之后浏览器手里只有一张 12 小时的派生票据 */
     await login(v);
     key.value = "";
+    toast.success(t("login.welcome"));
     void router.replace(next() || "/overview");
   } catch (e) {
-    toast.error(t("login.invalid") + ": " + errorText(e));
+    failed.value = errorText(e);
   } finally {
     busy.value = false;
   }
 }
 
 onMounted(async () => {
-  /* 票据还有效就直接进去，不用再输一遍 */
+  /* 票据还有效就直接进去 */
   if (await ensureSession(true)) void router.replace(next() || "/overview");
 });
 </script>
 
 <template>
-  <div class="login-wrap">
-    <div class="login-brand">
-      <img :src="logoUrl" alt="ClaudeGate" style="width: 34px; height: 34px;" />
-      <div>
-        <div class="login-name">ClaudeGate</div>
-        <div class="dim" style="font-size: 12px;">{{ t("app.tagline") }}</div>
+  <div class="login">
+    <div class="login-card">
+      <div class="login-brand">
+        <img :src="logoUrl" alt="ClaudeGate" />
+        <div>
+          <div class="login-name">ClaudeGate</div>
+          <div class="faint" style="font-size: 11.5px;">{{ t("app.tagline") }}</div>
+        </div>
+        <div class="spacer" />
+        <n-tag v-if="backendVersion" size="tiny" :bordered="false" class="mono">v{{ backendVersion }}</n-tag>
+      </div>
+
+      <n-input
+        v-model:value="key"
+        type="password"
+        show-password-on="click"
+        size="large"
+        :status="failed ? 'error' : undefined"
+        :placeholder="t('login.placeholder')"
+        :disabled="busy"
+        @keyup.enter="submit"
+      />
+
+      <div v-if="failed" class="login-err">{{ failed }}</div>
+
+      <n-button type="primary" size="large" block :loading="busy" @click="submit">
+        {{ t("login.submit") }}
+      </n-button>
+
+      <div class="faint" style="font-size: 11.5px; text-align: center;">
+        {{ t("login.hint") }}
       </div>
     </div>
-
-    <n-card size="small" style="width: 380px;">
-      <n-space vertical size="large">
-        <n-text depth="3" style="font-size: 13px;">{{ t("login.hint") }}</n-text>
-        <n-input
-          v-model:value="key"
-          type="password"
-          show-password-on="click"
-          :placeholder="t('login.placeholder')"
-          :disabled="busy"
-          @keyup.enter="submit"
-        />
-        <n-button type="primary" block :loading="busy" @click="submit">{{ t("login.submit") }}</n-button>
-      </n-space>
-    </n-card>
   </div>
 </template>
 
 <style scoped>
-.login-wrap {
+.login {
   min-height: 100vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
   padding: 24px;
+  background:
+    radial-gradient(1100px 520px at 50% -10%, rgba(91, 140, 255, 0.13), transparent 62%),
+    var(--cg-bg);
+}
+.login-card {
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--cg-line);
+  background: var(--cg-surface);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
 }
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
+  margin-bottom: 2px;
+}
+.login-brand img {
+  width: 32px;
+  height: 32px;
 }
 .login-name {
-  font-size: 18px;
+  font-size: 16.5px;
   font-weight: 600;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
+  line-height: 1.25;
+}
+.login-err {
+  color: var(--cg-danger);
+  font-size: 12.5px;
+  margin-top: -6px;
 }
 </style>

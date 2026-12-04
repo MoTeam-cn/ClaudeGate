@@ -2,14 +2,15 @@
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NButton, NCard, NCheckbox, NDataTable, NForm, NFormItem, NInput, NInputNumber,
-  NModal, NPopconfirm, NSelect, NSpace, NSwitch, NTag, NText
+  NButton, NCard, NCheckbox, NDataTable, NDrawer, NDrawerContent, NDropdown, NForm,
+  NFormItem, NIcon, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
+import { EllipsisHorizontal } from "@vicons/ionicons5";
 
-import PageTitle from "../components/layout/PageTitle.vue";
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
+import { dialogBox } from "../ui";
 import { get, post, patch, del } from "../api/client";
 
 interface KeyRecord {
@@ -36,14 +37,22 @@ interface KeyForm {
   allowedProtocols: string;
 }
 
+/**
+ * API Key。
+ *
+ * 明文只出现一次，所以「新建」和「重置」共用同一个展示弹窗。
+ * 行内只放一个开关（最常用），其余收进「⋯」。
+ */
 const { t } = useI18n();
 const { data, loading, error, run } = useAsync(() => get<KeyRecord[]>("/keys"));
 const load = (): Promise<unknown> => run();
 const { isBusy, exec } = useAction();
+const dialog = dialogBox.api;
 
 const rows = computed(() => data.value ?? []);
+const secret = ref({ show: false, value: "" });
 
-/* ---------- 编辑 / 新建 ---------- */
+/* ---------- 新建 / 编辑 ---------- */
 const showEdit = ref(false);
 const editing = ref<KeyRecord | null>(null);
 const form = ref<KeyForm>(blankForm());
@@ -82,14 +91,7 @@ const modeOptions = computed(() => [
   { label: t("keys.modePassthrough"), value: "passthrough" }
 ]);
 
-/* 明文只出现一次 —— 三处共用同一个弹窗 */
-const secret = ref({ show: false, value: "" });
-
-/**
- * 保存。
- * 关键点：用 exec 的 ok 判断成败，不是看返回值 —— 编辑走 PATCH 本来就回 null，
- * 早先按 null 判就会把「成功」当成「失败」，弹窗一直不关。
- */
+/** 用 exec 的 ok 判断成败，不是看返回值 —— 编辑走 PATCH 本来就回 null */
 async function save(): Promise<void> {
   const payload = { ...form.value, name: form.value.name.trim() || "key" };
   const key = editing.value ? "save:" + editing.value.id : "create";
@@ -124,12 +126,19 @@ async function toggle(k: KeyRecord): Promise<void> {
   if (r.ok) await load();
 }
 
-async function remove(k: KeyRecord): Promise<void> {
-  const r = await exec("del:" + k.id, () => del("/keys/" + k.id), { success: "common.deleted" });
-  if (r.ok) await load();
+function remove(k: KeyRecord): void {
+  dialog.warning({
+    title: t("common.delete"),
+    content: t("keys.removeConfirm"),
+    positiveText: t("common.delete"),
+    negativeText: t("common.cancel"),
+    onPositiveClick: async () => {
+      const r = await exec("del:" + k.id, () => del("/keys/" + k.id), { success: "common.deleted" });
+      if (r.ok) await load();
+    }
+  });
 }
 
-/* ---------- 表格 ---------- */
 function quotaText(k: KeyRecord): string {
   if (!k.quotaEnabled) return t("keys.unlimited");
   const parts: string[] = [];
@@ -140,29 +149,42 @@ function quotaText(k: KeyRecord): string {
 }
 
 const columns = computed<DataTableColumns<KeyRecord>>(() => [
-  { title: t("keys.colName"), key: "name", minWidth: 130 },
   {
-    title: t("keys.colPrefix"), key: "keyPrefix", minWidth: 210,
-    render: (k) => h("span", { class: "cg-mono" }, k.keyPrefix)
+    title: t("keys.colName"),
+    key: "name",
+    minWidth: 160,
+    render: (k) => h("div", { class: "cell" }, [
+      h("span", { style: "font-weight:500" }, k.name),
+      h(NTag, { size: "tiny", bordered: false, type: k.fingerprintMode === "passthrough" ? "default" : "info" }, {
+        default: () => (k.fingerprintMode === "passthrough" ? t("keys.fingerprintPassthrough") : t("keys.fingerprintClaudeCode"))
+      })
+    ])
   },
   {
-    title: t("keys.colFingerprint"), key: "fingerprintMode", width: 130,
-    render: (k) => h(NTag, { size: "small", type: k.fingerprintMode === "passthrough" ? "default" : "info" }, {
-      default: () => (k.fingerprintMode === "passthrough" ? t("keys.fingerprintPassthrough") : t("keys.fingerprintClaudeCode"))
-    })
+    title: t("keys.colPrefix"),
+    key: "keyPrefix",
+    minWidth: 200,
+    render: (k) => h("span", { class: "mono dim" }, k.keyPrefix)
   },
   {
-    title: t("keys.colToday"), key: "usageToday", width: 150,
-    render: (k) => h(NText, { depth: 3, style: "font-size:12px" }, {
-      default: () => k.usageToday.requests + " / " + k.usageToday.tokens
-    })
+    title: t("keys.colToday"),
+    key: "usageToday",
+    width: 160,
+    render: (k) => h("div", { style: "text-align:right" }, [
+      h("div", { class: "num" }, String(k.usageToday.requests) + " req"),
+      h("div", { class: "cell-sub" }, String(k.usageToday.tokens) + " tok")
+    ])
   },
   {
-    title: t("keys.colQuota"), key: "quota", width: 190,
-    render: (k) => h(NText, { depth: 3, style: "font-size:12px" }, { default: () => quotaText(k) })
+    title: t("keys.colQuota"),
+    key: "quota",
+    minWidth: 180,
+    render: (k) => h("span", { class: "cell-sub" }, quotaText(k))
   },
   {
-    title: t("keys.colEnabled"), key: "enabled", width: 80,
+    title: t("keys.colEnabled"),
+    key: "enabled",
+    width: 78,
     render: (k) => h(NSwitch, {
       value: k.enabled,
       size: "small",
@@ -171,32 +193,27 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
     })
   },
   {
-    title: t("keys.colActions"), key: "act", width: 240, align: "right",
-    render: (k) => h(NSpace, { justify: "end", size: "small" }, {
-      default: () => [
-        h(NButton, {
-          size: "tiny",
-          disabled: isBusy("reset:" + k.id) || isBusy("del:" + k.id),
-          onClick: () => openEdit(k)
-        }, { default: () => t("common.edit") }),
-        h(NPopconfirm, { onPositiveClick: () => void resetSecret(k) }, {
-          trigger: () => h(NButton, {
-            size: "tiny",
-            loading: isBusy("reset:" + k.id),
-            disabled: isBusy("del:" + k.id)
-          }, { default: () => t("keys.resetSecret") }),
-          default: () => t("keys.resetConfirm")
-        }),
-        h(NPopconfirm, { onPositiveClick: () => void remove(k) }, {
-          trigger: () => h(NButton, {
-            size: "tiny",
-            type: "error",
-            loading: isBusy("del:" + k.id),
-            disabled: isBusy("reset:" + k.id)
-          }, { default: () => t("common.delete") }),
-          default: () => t("keys.removeConfirm")
-        })
-      ]
+    title: t("keys.colActions"),
+    key: "act",
+    width: 64,
+    align: "right",
+    render: (k) => h(NDropdown, {
+      trigger: "click",
+      options: [
+        { label: t("common.edit"), key: "edit" },
+        { label: t("keys.resetSecret"), key: "reset" },
+        { type: "divider", key: "d" },
+        { label: t("common.delete"), key: "del" }
+      ],
+      onSelect: (key: string) => {
+        if (key === "edit") openEdit(k);
+        else if (key === "reset") void resetSecret(k);
+        else if (key === "del") remove(k);
+      }
+    }, {
+      trigger: () => h(NButton, { size: "tiny", quaternary: true }, {
+        icon: () => h(NIcon, null, { default: () => h(EllipsisHorizontal) })
+      })
     })
   }
 ]);
@@ -207,64 +224,76 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-title :title="t('keys.title')" :subtitle="t('keys.subtitle')" />
+  <div class="page">
+    <n-card size="small">
+      <template #header>
+        <div class="row" style="gap:8px">
+          <n-button size="small" type="primary" @click="openCreate">{{ t("common.create") }}</n-button>
+          <span class="dim" style="font-size: 12px;">{{ t("keys.count", { n: rows.length }) }}</span>
+          <div class="spacer" />
+          <n-button size="small" quaternary :loading="loading" @click="load">{{ t("common.refresh") }}</n-button>
+        </div>
+      </template>
 
-  <n-card size="small">
-    <template #header>
-      <n-space align="center">
-        <span>{{ t('keys.count', { n: rows.length }) }}</span>
-        <n-button size="small" type="primary" @click="openCreate">{{ t('common.create') }}</n-button>
-        <n-button size="small" quaternary @click="load">{{ t('common.refresh') }}</n-button>
-      </n-space>
-    </template>
-    <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small" />
-  </n-card>
+      <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
-  <n-modal
-    v-model:show="showEdit"
-    preset="card"
-    style="width: 520px;"
-    :title="editing ? t('keys.editTitle') : t('keys.createTitle')"
-  >
-    <n-form label-placement="left" label-width="120">
-      <n-form-item :label="t('keys.name')">
-        <n-input v-model:value="form.name" :placeholder="t('keys.namePlaceholder')" />
-      </n-form-item>
-      <n-form-item :label="t('keys.fingerprintMode')">
-        <n-select v-model:value="form.fingerprintMode" :options="modeOptions" />
-      </n-form-item>
-      <n-form-item :label="t('keys.rateLimit')">
-        <n-input-number v-model:value="form.rateLimitPerMin" :min="0" />
-      </n-form-item>
-      <n-form-item :label="t('keys.dailyRequests')">
-        <n-input-number v-model:value="form.dailyRequestLimit" :min="0" />
-      </n-form-item>
-      <n-form-item :label="t('keys.dailyTokens')">
-        <n-input-number v-model:value="form.dailyTokenLimit" :min="0" />
-      </n-form-item>
-      <n-form-item :label="t('keys.quotaEnabled')">
-        <n-checkbox v-model:checked="form.quotaEnabled" />
-      </n-form-item>
-      <n-form-item :label="t('keys.allowedModels')">
-        <n-input v-model:value="form.allowedModels" :placeholder="t('keys.allowedModelsPlaceholder')" />
-      </n-form-item>
-      <n-form-item :label="t('keys.allowedProtocols')">
-        <n-input v-model:value="form.allowedProtocols" :placeholder="t('keys.allowedProtocolsPlaceholder')" />
-      </n-form-item>
-    </n-form>
-    <template #footer>
-      <n-space justify="end">
-        <n-button :disabled="isBusy(saveKey)" @click="showEdit = false">{{ t('common.cancel') }}</n-button>
-        <!-- 只在这一个键上转圈，别被同一页其它操作带着转 -->
-        <n-button type="primary" :loading="isBusy(saveKey)" @click="save">{{ t('common.save') }}</n-button>
-      </n-space>
-    </template>
-  </n-modal>
+      <n-data-table
+        :columns="columns"
+        :data="rows"
+        :loading="loading"
+        :bordered="false"
+        size="small"
+        :row-key="(k: KeyRecord) => k.id"
+        :scroll-x="860"
+      />
+    </n-card>
 
-  <secret-modal
-    v-model:show="secret.show"
-    :title="t('keys.newSecretTitle')"
-    :hint="t('keys.newSecretHint')"
-    :value="secret.value"
-  />
+    <n-drawer v-model:show="showEdit" :width="480" placement="right">
+      <n-drawer-content :title="editing ? t('keys.editTitle') : t('keys.createTitle')" closable>
+        <n-form label-placement="top" :show-feedback="false">
+          <n-form-item :label="t('keys.name')">
+            <n-input v-model:value="form.name" :placeholder="t('keys.namePlaceholder')" />
+          </n-form-item>
+          <n-form-item :label="t('keys.fingerprintMode')">
+            <n-select v-model:value="form.fingerprintMode" :options="modeOptions" />
+          </n-form-item>
+          <n-form-item :label="t('keys.quotaEnabled')">
+            <n-checkbox v-model:checked="form.quotaEnabled" />
+          </n-form-item>
+          <div class="row" style="gap:10px; align-items:flex-start">
+            <n-form-item :label="t('keys.rateLimit')" style="flex:1 1 0">
+              <n-input-number v-model:value="form.rateLimitPerMin" :min="0" style="width:100%" />
+            </n-form-item>
+            <n-form-item :label="t('keys.dailyRequests')" style="flex:1 1 0">
+              <n-input-number v-model:value="form.dailyRequestLimit" :min="0" style="width:100%" />
+            </n-form-item>
+          </div>
+          <n-form-item :label="t('keys.dailyTokens')">
+            <n-input-number v-model:value="form.dailyTokenLimit" :min="0" style="width:100%" />
+          </n-form-item>
+          <n-form-item :label="t('keys.allowedModels')">
+            <n-input v-model:value="form.allowedModels" :placeholder="t('keys.allowedModelsPlaceholder')" />
+          </n-form-item>
+          <n-form-item :label="t('keys.allowedProtocols')">
+            <n-input v-model:value="form.allowedProtocols" :placeholder="t('keys.allowedProtocolsPlaceholder')" />
+          </n-form-item>
+        </n-form>
+
+        <template #footer>
+          <div class="row">
+            <div class="spacer" />
+            <n-button :disabled="isBusy(saveKey)" @click="showEdit = false">{{ t("common.cancel") }}</n-button>
+            <n-button type="primary" :loading="isBusy(saveKey)" @click="save">{{ t("common.save") }}</n-button>
+          </div>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
+
+    <secret-modal
+      v-model:show="secret.show"
+      :title="t('keys.newSecretTitle')"
+      :hint="t('keys.newSecretHint')"
+      :value="secret.value"
+    />
+  </div>
 </template>

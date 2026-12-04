@@ -15,7 +15,12 @@ export default {
     "settings": "Settings",
     "language": "Language",
     "logout": "Sign out",
-    "loggedOut": "Signed out"
+    "loggedOut": "Signed out",
+    "groupMonitor": "Monitor",
+    "groupConfig": "Config",
+    "groupSystem": "System",
+    "pool": "Pool",
+    "idle": "Idle"
   },
   "api": {
     "OK": "OK",
@@ -71,6 +76,7 @@ export default {
     "hint": "Enter the console login key (printed in container logs on first start).",
     "placeholder": "Login key",
     "submit": "Enter",
+    "welcome": "Signed in",
     "invalid": "Invalid key",
     "required": "Please enter the login key"
   },
@@ -85,6 +91,12 @@ export default {
     "poolDisabled": "Disabled",
     "keys": "API keys",
     "todayRequests": "Requests today",
+    "todayTokens": "Tokens today",
+    "poolTitle": "Pool composition",
+    "hintOk": "Pool is healthy — every account is usable.",
+    "hintPartial": "Some accounts are unusable (exhausted / error); requests will avoid them.",
+    "hintDead": "No usable account: all are exhausted or in error. Check quota and error messages.",
+    "hintEmpty": "The pool is empty: add an account on the Accounts page so the gateway has an upstream.",
     "policy": "Policy",
     "publicUrl": "Public URL",
     "upstream": "Upstream",
@@ -229,7 +241,9 @@ export default {
     "colScope": "Scope",
     "colMessage": "Message",
     "allLevels": "All levels",
-    "searchPlaceholder": "Search message"
+    "searchPlaceholder": "Search message",
+    "auto": "Auto refresh",
+    "autoHint": "Re-fetch every 5s (off by default: jumping content makes logs hard to read)"
   },
   "templates": {
     "available": "Available",

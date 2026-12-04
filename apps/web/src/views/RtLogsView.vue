@@ -1,84 +1,184 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { NButton, NCard, NDataTable, NInput, NPagination, NSelect, NSpace, NTag } from "naive-ui";
+import { NButton, NCard, NDataTable, NInput, NSelect, NSwitch, NTag, NTooltip } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import PageTitle from "../components/layout/PageTitle.vue";
 import { useAsync } from "../composables/useAsync";
 import { fmtTime } from "../utils/format";
 import { get } from "../api/client";
 
 interface Row { id: number; ts: number; level: string; scope: string | null; message: string }
 
+/**
+ * 运行日志。
+ *
+ * 排序是「新的在上面」——排查问题时最后一次动作最相关。
+ * 自动刷新默认关：日志页经常开着对照，自己跳来跳去很难受。
+ */
 const { t } = useI18n();
+
 const page = ref(1);
-const pageSize = 100;
+const pageSize = ref(100);
 const level = ref<string | null>(null);
 const search = ref("");
 
 const { data, loading, error, run } = useAsync(() => {
-  const q: Record<string, unknown> = { limit: pageSize, offset: (page.value - 1) * pageSize };
+  const q: Record<string, unknown> = { limit: pageSize.value, offset: (page.value - 1) * pageSize.value };
   if (level.value) q.level = level.value;
   if (search.value.trim()) q.search = search.value.trim();
   return get<{ rows: Row[]; total: number }>("/logs/runtime", q);
 });
-const load = (): Promise<unknown> => run();
+const load = (silent = false): Promise<unknown> => run({ silent });
 
 const rows = computed(() => data.value?.rows ?? []);
 const total = computed(() => data.value?.total ?? 0);
+
+/* ---------- 自动刷新 ---------- */
+const auto = ref(false);
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function stopAuto(): void {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+watch(auto, (on) => {
+  stopAuto();
+  if (on) timer = setInterval(() => void load(true), 5000);
+});
+onBeforeUnmount(stopAuto);
 
 function requery(): void {
   page.value = 1;
   void load();
 }
 
-function levelType(l: string): "default" | "info" | "warning" | "error" {
-  if (l === "error") return "error";
-  if (l === "warn") return "warning";
-  if (l === "debug") return "default";
-  return "info";
+function onPage(p: number): void {
+  page.value = p;
+  void load();
 }
 
-const levelOptions = ["debug", "info", "warn", "error"].map((v) => ({ label: v, value: v }));
+function onPageSize(n: number): void {
+  pageSize.value = n;
+  page.value = 1;
+  void load();
+}
+
+const levelOptions = computed(() => [
+  { label: "error", value: "error" },
+  { label: "warn", value: "warn" },
+  { label: "info", value: "info" },
+  { label: "debug", value: "debug" }
+]);
+
+const LEVEL_COLOR: Record<string, string> = {
+  error: "#f87171",
+  warn: "#fbbf24",
+  info: "#5b8cff",
+  debug: "#5d6779"
+};
 
 const columns = computed<DataTableColumns<Row>>(() => [
-  { title: t("runtimeLogs.colTime"), key: "ts", width: 120, render: (r) => fmtTime(r.ts) },
   {
-    title: t("runtimeLogs.colLevel"), key: "level", width: 84,
-    render: (r) => h(NTag, { size: "small", type: levelType(r.level) }, { default: () => r.level })
+    title: t("runtimeLogs.colTime"),
+    key: "ts",
+    width: 150,
+    render: (r) => h("span", { class: "mono dim" }, fmtTime(r.ts, true))
   },
-  { title: t("runtimeLogs.colScope"), key: "scope", width: 110 },
-  { title: t("runtimeLogs.colMessage"), key: "message", minWidth: 420, ellipsis: { tooltip: true } }
+  {
+    title: t("runtimeLogs.colLevel"),
+    key: "level",
+    width: 92,
+    render: (r) => h("div", { class: "cell" }, [
+      h("span", {
+        style: "width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:" + (LEVEL_COLOR[r.level] ?? "#5d6779")
+      }),
+      h("span", { class: "mono", style: "color:" + (LEVEL_COLOR[r.level] ?? "#8b95a9") }, r.level)
+    ])
+  },
+  {
+    title: t("runtimeLogs.colScope"),
+    key: "scope",
+    width: 110,
+    render: (r) => h(NTag, { size: "tiny", bordered: false }, { default: () => r.scope ?? "—" })
+  },
+  {
+    title: t("runtimeLogs.colMessage"),
+    key: "message",
+    minWidth: 320,
+    /* 单行截断，整句进 tooltip —— 行高才不会因为换行参差不齐 */
+    ellipsis: { tooltip: true },
+    render: (r) => h("span", { class: "mono" }, r.message)
+  }
 ]);
+
+const pagination = computed(() => ({
+  page: page.value,
+  pageSize: pageSize.value,
+  itemCount: total.value,
+  showSizePicker: true,
+  pageSizes: [50, 100, 200],
+  prefix: () => t("common.total", { n: total.value })
+}));
 
 onMounted(() => void load());
 </script>
 
 <template>
-  <page-title :title="t('runtimeLogs.title')" :subtitle="t('runtimeLogs.subtitle', { n: total })" />
+  <div class="page">
+    <n-card size="small">
+      <template #header>
+        <div class="row" style="gap:8px">
+          <n-select
+            v-model:value="level"
+            style="width: 130px"
+            size="small"
+            clearable
+            :placeholder="t('runtimeLogs.allLevels')"
+            :options="levelOptions"
+            @update:value="requery"
+          />
+          <n-input
+            v-model:value="search"
+            style="width: 240px"
+            size="small"
+            clearable
+            :placeholder="t('runtimeLogs.searchPlaceholder')"
+            @keyup.enter="requery"
+            @clear="requery"
+          />
+          <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
+          <div class="spacer" />
+          <n-tooltip>
+            <template #trigger>
+              <div class="row" style="gap:6px">
+                <n-switch v-model:value="auto" size="small" />
+                <span class="dim" style="font-size: 12px;">{{ t("runtimeLogs.auto") }}</span>
+              </div>
+            </template>
+            {{ t("runtimeLogs.autoHint") }}
+          </n-tooltip>
+        </div>
+      </template>
 
-  <n-card size="small">
-    <template #header>
-      <n-space align="center">
-        <n-select
-          v-model:value="level" style="width: 140px;" clearable
-          :placeholder="t('runtimeLogs.allLevels')" :options="levelOptions" @update:value="requery"
-        />
-        <n-input
-          v-model:value="search" style="width: 220px;"
-          :placeholder="t('runtimeLogs.searchPlaceholder')" @keyup.enter="requery"
-        />
-        <n-button size="small" :loading="loading" @click="requery">{{ t('common.query') }}</n-button>
-        <n-button size="small" quaternary @click="load">{{ t('common.refresh') }}</n-button>
-      </n-space>
-    </template>
+      <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
-    <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small"
-      :row-key="(r: Row) => r.id" />
-
-    <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
-      <n-pagination v-model:page="page" :page-size="pageSize" :item-count="total" @update:page="load" />
-    </div>
-  </n-card>
+      <n-data-table
+        remote
+        :columns="columns"
+        :data="rows"
+        :loading="loading"
+        :bordered="false"
+        size="small"
+        :row-key="(r: Row) => r.id"
+        :pagination="pagination"
+        :scroll-x="760"
+        @update:page="onPage"
+        @update:page-size="onPageSize"
+      />
+    </n-card>
+  </div>
 </template>

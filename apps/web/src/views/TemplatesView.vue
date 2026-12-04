@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, h, onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NAlert, NButton, NCard, NDataTable, NPopconfirm, NSpace, NSwitch, NTag, NText
+  NButton, NCard, NEmpty, NGi, NGrid, NIcon, NTag, NSwitch, NTooltip
 } from "naive-ui";
-import type { DataTableColumns } from "naive-ui";
+import { LayersOutline, RefreshOutline } from "@vicons/ionicons5";
 
-import PageTitle from "../components/layout/PageTitle.vue";
 import CopyField from "../components/CopyField.vue";
 import { useAction, useAsync } from "../composables/useAsync";
+import { dialogBox } from "../ui";
 import { get, post, del } from "../api/client";
 
 interface TemplateRow {
@@ -19,7 +19,6 @@ interface TemplateRow {
   author: string;
   builtin: boolean;
   active: boolean;
-  /** 允许被激活吗；停用的模板只能看不能切 */
   enabled: boolean;
 }
 
@@ -29,19 +28,26 @@ interface TemplatesPayload {
   templates: TemplateRow[];
 }
 
+/**
+ * 模板。
+ *
+ * 所有模板共用同一个地址，用哪个是后端一个设置项 —— URL 里不出现模板 id。
+ * 所以这里做成卡片墙而不是表格：每张卡是一个可以「换上去」的整套前端，
+ * 切换按钮就在卡上，比在一行里找操作更直观。
+ *
+ * 停用的模板只是不能切，产物还在盘上。
+ */
 const { t } = useI18n();
-const { data, loading, error, run } = useAsync(() => get<TemplatesPayload>("/templates"));
+const { data, loading, run } = useAsync(() => get<TemplatesPayload>("/templates"));
 const load = (): Promise<unknown> => run();
 const { isBusy, exec } = useAction();
+const dialog = dialogBox.api;
 
 const rows = computed(() => data.value?.templates ?? []);
 
 async function activate(row: TemplateRow): Promise<void> {
   const r = await exec("act:" + row.id, () => post("/templates/" + row.id + "/activate"), { success: "templates.activated" });
-  /*
-   * 所有模板共用同一个地址，切换只是后端改了个设置 ——
-   * 地址不变，必须整页重载才会换成另一套产物。
-   */
+  /* 地址不变，必须整页重载才会换成另一套产物 */
   if (r.ok) location.reload();
 }
 
@@ -52,92 +58,145 @@ async function toggle(row: TemplateRow): Promise<void> {
   if (r.ok) await load();
 }
 
-async function unregister(row: TemplateRow): Promise<void> {
-  const r = await exec("del:" + row.id, () => del("/templates/" + row.id), { success: "common.deleted" });
-  if (r.ok) await load();
+function unregister(row: TemplateRow): void {
+  dialog.warning({
+    title: t("templates.remove"),
+    content: t("templates.removeConfirm"),
+    positiveText: t("common.delete"),
+    negativeText: t("common.cancel"),
+    onPositiveClick: async () => {
+      const r = await exec("del:" + row.id, () => del("/templates/" + row.id), { success: "common.deleted" });
+      if (r.ok) await load();
+    }
+  });
 }
-
-const columns = computed<DataTableColumns<TemplateRow>>(() => [
-  {
-    title: "id",
-    key: "id",
-    width: 150,
-    render: (r) => h("div", { style: "display:flex;align-items:center;gap:6px" }, [
-      h("span", { class: "cg-mono" }, r.id),
-      r.active ? h(NTag, { size: "tiny", type: "success" }, { default: () => t("templates.active") }) : null
-    ])
-  },
-  { title: t("keys.name"), key: "name", minWidth: 150 },
-  {
-    title: t("templates.source"),
-    key: "builtin",
-    width: 96,
-    render: (r) => h(NTag, { size: "small", type: r.builtin ? "info" : "default" }, {
-      default: () => (r.builtin ? t("templates.builtin") : t("templates.user"))
-    })
-  },
-  { title: t("templates.version"), key: "version", width: 96 },
-  {
-    /* 地址对所有模板都一样，这里显示的是「能不能被切过去」 */
-    title: t("templates.available"),
-    key: "enabled",
-    width: 110,
-    render: (r) => h(NSwitch, {
-      value: r.enabled,
-      size: "small",
-      loading: isBusy("en:" + r.id),
-      /* 正在用的那个停不掉（后端也会拒），不如直接禁掉减少一次报错 */
-      disabled: r.active,
-      onUpdateValue: () => void toggle(r)
-    })
-  },
-  { title: t("templates.author"), key: "author", width: 120 },
-  {
-    title: t("common.actions"),
-    key: "act",
-    width: 210,
-    align: "right",
-    render: (r) => h(NSpace, { justify: "end", size: "small" }, {
-      default: () => [
-        h(NButton, {
-          size: "tiny",
-          type: r.active ? "primary" : "default",
-          disabled: r.active || !r.enabled,
-          loading: isBusy("act:" + r.id),
-          onClick: () => void activate(r)
-        }, { default: () => (r.active ? t("templates.active") : t("templates.activate")) }),
-        r.builtin
-          ? null
-          : h(NPopconfirm, { onPositiveClick: () => void unregister(r) }, {
-              trigger: () => h(NButton, { size: "tiny", type: "error" }, { default: () => t("templates.remove") }),
-              default: () => t("templates.removeConfirm")
-            })
-      ]
-    })
-  }
-]);
 
 onMounted(() => void load());
 </script>
 
 <template>
-  <page-title :title="t('templates.title')" :subtitle="t('templates.subtitle')" />
+  <div class="page">
+    <div class="row">
+      <span class="dim" style="font-size: 12.5px;">
+        {{ t("templates.activeHint", { id: data?.active ?? "-" }) }}
+      </span>
+      <div class="spacer" />
+      <n-button size="small" quaternary :loading="loading" @click="load">
+        <template #icon><n-icon :component="RefreshOutline" /></template>
+        {{ t("common.refresh") }}
+      </n-button>
+    </div>
 
-  <n-card size="small" :title="t('templates.activeHint', { id: data?.active ?? '-' })">
-    <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small"
-      :row-key="(r: TemplateRow) => r.id" />
-  </n-card>
+    <n-grid v-if="rows.length" cols="1 620:2 1080:3" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
+      <n-gi v-for="r in rows" :key="r.id">
+        <n-card size="small" :class="{ 'tpl-active': r.active, 'tpl-off': !r.enabled }" hoverable>
+          <div class="tpl-head">
+            <n-icon :component="LayersOutline" :size="18" class="dim" />
+            <strong class="tpl-name">{{ r.name }}</strong>
+            <n-tag v-if="r.active" size="tiny" type="success" :bordered="false">{{ t("templates.active") }}</n-tag>
+            <div class="spacer" />
+            <n-tooltip>
+              <template #trigger>
+                <n-switch
+                  :value="r.enabled"
+                  size="small"
+                  :loading="isBusy('en:' + r.id)"
+                  :disabled="r.active"
+                  @update:value="() => toggle(r)"
+                />
+              </template>
+              {{ r.active ? t("templates.enabledHint") : t("templates.available") }}
+            </n-tooltip>
+          </div>
 
-  <n-card size="small" :title="t('templates.howTitle')" style="margin-top: 12px;">
-    <n-space vertical size="small">
-      <n-text depth="3" style="font-size: 13px;">1. {{ t('templates.how1') }}</n-text>
-      <copy-field :value="data?.userDir ?? ''" />
-      <n-text depth="3" style="font-size: 13px;">2. {{ t('templates.how2') }}</n-text>
-      <n-text depth="3" style="font-size: 13px;">3. {{ t('templates.how3') }}</n-text>
-      <n-alert type="info" :bordered="false" style="font-size: 12px;">
-        {{ t('templates.userDir') }}: <span class="cg-mono">{{ data?.userDir }}</span>
-      </n-alert>
-      <n-button size="small" quaternary :loading="loading" @click="load">{{ t('common.refresh') }}</n-button>
-    </n-space>
-  </n-card>
+          <div class="tpl-meta">
+            <span class="mono dim">{{ r.id }}</span>
+            <span class="faint">·</span>
+            <span class="mono faint">v{{ r.version }}</span>
+            <span class="faint">·</span>
+            <n-tag size="tiny" :bordered="false" :type="r.builtin ? 'info' : 'default'">
+              {{ r.builtin ? t("templates.builtin") : t("templates.user") }}
+            </n-tag>
+          </div>
+
+          <div class="tpl-desc dim">{{ r.description || "—" }}</div>
+
+          <div class="tpl-actions">
+            <span class="faint" style="font-size: 11.5px;">{{ r.author }}</span>
+            <div class="spacer" />
+            <n-button
+              v-if="!r.builtin"
+              size="tiny"
+              quaternary
+              type="error"
+              :disabled="r.active"
+              :loading="isBusy('del:' + r.id)"
+              @click="unregister(r)"
+            >
+              {{ t("templates.remove") }}
+            </n-button>
+            <n-button
+              size="tiny"
+              :type="r.active ? 'default' : 'primary'"
+              :disabled="r.active || !r.enabled"
+              :loading="isBusy('act:' + r.id)"
+              @click="activate(r)"
+            >
+              {{ r.active ? t("templates.active") : t("templates.activate") }}
+            </n-button>
+          </div>
+        </n-card>
+      </n-gi>
+    </n-grid>
+
+    <n-empty v-else :description="t('common.empty')" style="padding: 40px 0;" />
+
+    <n-card size="small" :title="t('templates.howTitle')">
+      <div class="stack">
+        <div class="dim" style="font-size: 12.5px;">1. {{ t("templates.how1") }}</div>
+        <copy-field :value="data?.userDir ?? ''" />
+        <div class="dim" style="font-size: 12.5px;">2. {{ t("templates.how2") }}</div>
+        <div class="dim" style="font-size: 12.5px;">3. {{ t("templates.how3") }}</div>
+      </div>
+    </n-card>
+  </div>
 </template>
+
+<style scoped>
+.tpl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tpl-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tpl-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+.tpl-desc {
+  margin-top: 10px;
+  font-size: 12.5px;
+  min-height: 34px;
+  line-height: 1.5;
+}
+.tpl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+/* 正在用的那张描个边，一眼能看出「现在跑的是这个」 */
+.tpl-active {
+  border-color: rgba(52, 211, 153, 0.5) !important;
+}
+.tpl-off {
+  opacity: 0.6;
+}
+</style>

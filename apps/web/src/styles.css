@@ -1,14 +1,12 @@
 /*
- * 样式入口：按职责拆分，方便单文件维护。
- * 字体全部自托管（不联网、不依赖 Google Fonts）：
- *   Inter          —— 界面拉丁文/数字（47KB 可变字重）
- *   JetBrains Mono —— 版本号、token 数、ID 这类等宽内容（39KB）
- *   Noto Sans SC   —— 中文正文，按 unicode-range 切成 101 个子集，浏览器只取用得上的那几个
+ * 样式入口。
+ *
+ * 字体全部自托管：Inter（拉丁/数字）、JetBrains Mono（ID、token 数）、
+ * Noto Sans SC（中文，101 个 unicode-range 子集，浏览器只取用得上的）。
+ * 其余样式按职责拆在 styles/ 下。
  */
 @import "./assets/fonts/noto-sc.css";
 @import "./styles/fonts.css";
 @import "./styles/base.css";
 @import "./styles/scrollbar.css";
 @import "./styles/transitions.css";
-@import "./styles/tip.css";
-@import "./styles/markdown.css";

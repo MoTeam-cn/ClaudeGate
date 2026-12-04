@@ -15,7 +15,12 @@ export default {
     "settings": "设置",
     "language": "语言",
     "logout": "退出",
-    "loggedOut": "已退出登录"
+    "loggedOut": "已退出登录",
+    "groupMonitor": "监控",
+    "groupConfig": "配置",
+    "groupSystem": "系统",
+    "pool": "号池",
+    "idle": "空闲"
   },
   "api": {
     "OK": "成功",
@@ -71,6 +76,7 @@ export default {
     "hint": "请输入控制台登录密钥（首次启动时打印在容器日志里）。",
     "placeholder": "登录密钥",
     "submit": "进入",
+    "welcome": "登录成功",
     "invalid": "密钥无效",
     "required": "请输入登录密钥"
   },
@@ -85,6 +91,12 @@ export default {
     "poolDisabled": "已停用",
     "keys": "API Key",
     "todayRequests": "今日请求",
+    "todayTokens": "今日 token",
+    "poolTitle": "号池构成",
+    "hintOk": "号池健康，所有账号都可用。",
+    "hintPartial": "部分账号不可用（额度用尽 / 异常），请求会自动避开它们。",
+    "hintDead": "没有可用账号：全部处于 exhausted 或 error，检查额度与错误信息。",
+    "hintEmpty": "号池是空的：去「号池」页添加一个账号，网关才有上游可用。",
     "policy": "策略",
     "publicUrl": "出口地址",
     "upstream": "上游",
@@ -229,7 +241,9 @@ export default {
     "colScope": "域",
     "colMessage": "内容",
     "allLevels": "全部级别",
-    "searchPlaceholder": "搜内容"
+    "searchPlaceholder": "搜内容",
+    "auto": "自动刷新",
+    "autoHint": "每 5 秒重新拉一次（默认关：对照日志时内容自己跳很难受）"
   },
   "templates": {
     "available": "可切换",
