@@ -42,6 +42,11 @@ interface Account {
   cooldownUntil: number | null;
   apiKeyPreview: string | null;
   hasRefreshToken: boolean;
+  /** 这个号专属的 device_id（64 位十六进制）；首次转发时生成并落库，之后固定 */
+  deviceId: string | null;
+  /** OAuth 号的 account_uuid，full 模式下写进 metadata.user_id */
+  accountUuid: string | null;
+  createdAt: number | null;
 }
 
 /**
@@ -302,6 +307,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
           "id：" + a.id,
           a.email ? t("accounts.email") + "：" + a.email : null,
           t("accounts.colCredential") + "：" + (a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key"),
+          t("accounts.colDevice") + "：" + (a.deviceId ?? t("accounts.devicePending")),
           t("accounts.colRequests") + "：" + a.requestCount + (a.errorCount ? " · err " + a.errorCount : ""),
           a.lastError ? t("requestLogs.tipError") + "：" + a.lastError : null
         ));
@@ -359,6 +365,30 @@ const columns = computed<DataTableColumns<Account>>(() => [
     key: "expiresAt",
     width: 150,
     render: (a) => h("div", { class: "cell-sub" }, a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key")
+  },
+  {
+    /* 指纹面最关键的一项：同一个号必须永远是同一台「设备」。
+       没生成过就明写待生成，别用空字符串让人以为是后端没实现 */
+    title: t("accounts.colDevice"),
+    key: "deviceId",
+    width: 140,
+    render: (a) => {
+      if (!a.deviceId) {
+        return tip(
+          () => h("span", { class: "cell-sub" }, t("accounts.devicePending")),
+          () => lines(t("accounts.deviceHint"))
+        );
+      }
+      return tip(
+        () => h("span", { class: "mono dim" }, a.deviceId!.slice(0, 8) + "…"),
+        () => lines(
+          a.deviceId,
+          a.accountUuid ? t("accounts.accountUuid") + "：" + a.accountUuid : null,
+          t("accounts.deviceHint")
+        ),
+        420
+      );
+    }
   },
   {
     title: t("accounts.colActions"),
