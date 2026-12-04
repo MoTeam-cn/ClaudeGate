@@ -2,7 +2,8 @@
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NButton, NCard, NCheckbox, NDataTable, NDrawer, NDrawerContent, NDropdown, NForm,
+  NButton, NCard, NCheckbox, NDataTable, NDropdown, NForm,
+  NModal,
   NFormItem, NIcon, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
@@ -246,46 +247,57 @@ onMounted(() => void load());
       />
     </n-card>
 
-    <n-drawer v-model:show="showEdit" :width="480" placement="right">
-      <n-drawer-content :title="editing ? t('keys.editTitle') : t('keys.createTitle')" closable>
-        <n-form label-placement="top" :show-feedback="false">
-          <n-form-item :label="t('keys.name')">
+    <n-modal
+      v-model:show="showEdit"
+      preset="card"
+      style="width: 560px;"
+      :title="editing ? t('keys.editTitle') : t('keys.createTitle')"
+      :bordered="false"
+    >
+      <n-alert type="info" :bordered="false" style="margin-bottom: 14px;">{{ t("keys.formHint") }}</n-alert>
+
+      <n-form label-placement="top" :show-feedback="false">
+        <div class="row" style="gap: 12px; align-items: flex-start;">
+          <n-form-item :label="t('keys.name')" style="flex: 1 1 0;">
             <n-input v-model:value="form.name" :placeholder="t('keys.namePlaceholder')" />
           </n-form-item>
-          <n-form-item :label="t('keys.fingerprintMode')">
+          <n-form-item :label="t('keys.fingerprintMode')" style="flex: 1 1 0;">
             <n-select v-model:value="form.fingerprintMode" :options="modeOptions" />
           </n-form-item>
-          <n-form-item :label="t('keys.quotaEnabled')">
-            <n-checkbox v-model:checked="form.quotaEnabled" />
+        </div>
+
+        <n-form-item :label="t('keys.quotaEnabled')">
+          <n-switch v-model:value="form.quotaEnabled" size="small" />
+        </n-form-item>
+
+        
+        <div class="row" style="gap: 12px; align-items: flex-start;">
+          <n-form-item :label="t('keys.rateLimit')" style="flex: 1 1 0;">
+            <n-input-number v-model:value="form.rateLimitPerMin" :min="0" :disabled="!form.quotaEnabled" style="width: 100%;" />
           </n-form-item>
-          <div class="row" style="gap:10px; align-items:flex-start">
-            <n-form-item :label="t('keys.rateLimit')" style="flex:1 1 0">
-              <n-input-number v-model:value="form.rateLimitPerMin" :min="0" style="width:100%" />
-            </n-form-item>
-            <n-form-item :label="t('keys.dailyRequests')" style="flex:1 1 0">
-              <n-input-number v-model:value="form.dailyRequestLimit" :min="0" style="width:100%" />
-            </n-form-item>
-          </div>
-          <n-form-item :label="t('keys.dailyTokens')">
-            <n-input-number v-model:value="form.dailyTokenLimit" :min="0" style="width:100%" />
+          <n-form-item :label="t('keys.dailyRequests')" style="flex: 1 1 0;">
+            <n-input-number v-model:value="form.dailyRequestLimit" :min="0" :disabled="!form.quotaEnabled" style="width: 100%;" />
           </n-form-item>
-          <n-form-item :label="t('keys.allowedModels')">
+        </div>
+        <n-form-item :label="t('keys.dailyTokens')">
+          <n-input-number v-model:value="form.dailyTokenLimit" :min="0" :disabled="!form.quotaEnabled" style="width: 100%;" />
+        </n-form-item>
+        <div class="row" style="gap: 12px; align-items: flex-start;">
+          <n-form-item :label="t('keys.allowedModels')" style="flex: 1 1 0;">
             <n-input v-model:value="form.allowedModels" :placeholder="t('keys.allowedModelsPlaceholder')" />
           </n-form-item>
-          <n-form-item :label="t('keys.allowedProtocols')">
+          <n-form-item :label="t('keys.allowedProtocols')" style="flex: 1 1 0;">
             <n-input v-model:value="form.allowedProtocols" :placeholder="t('keys.allowedProtocolsPlaceholder')" />
           </n-form-item>
-        </n-form>
+        </div>
+      </n-form>
 
-        <template #footer>
-          <div class="row">
-            <div class="spacer" />
-            <n-button :disabled="isBusy(saveKey)" @click="showEdit = false">{{ t("common.cancel") }}</n-button>
-            <n-button type="primary" :loading="isBusy(saveKey)" @click="save">{{ t("common.save") }}</n-button>
-          </div>
-        </template>
-      </n-drawer-content>
-    </n-drawer>
+      <div class="row" style="margin-top: 8px;">
+        <div class="spacer" />
+        <n-button :disabled="isBusy(saveKey)" @click="showEdit = false">{{ t("common.cancel") }}</n-button>
+        <n-button type="primary" :loading="isBusy(saveKey)" @click="save">{{ t("common.save") }}</n-button>
+      </div>
+    </n-modal>
 
     <secret-modal
       v-model:show="secret.show"

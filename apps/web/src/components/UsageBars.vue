@@ -37,9 +37,13 @@ function st(pct: number): "success" | "warning" | "error" {
 <template>
   <div v-if="list.length" style="display: flex; flex-direction: column; gap: 3px;">
     <div v-for="x in list" :key="x.key" style="display: flex; align-items: center; gap: 6px;">
-      <n-text depth="3" style="font-size: 11px; width: 56px;">{{ x.label }}</n-text>
+      <n-text
+        depth="3"
+        style="font-size: 11px; width: 60px; flex: 0 0 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+        :title="x.label"
+      >{{ x.label }}</n-text>
       <n-progress type="line" :percentage="x.pct" :height="6" :show-indicator="false" :status="st(x.pct)" style="flex: 1;" />
-      <n-text depth="3" style="font-size: 11px; width: 34px; text-align: right;">{{ x.pct }}%</n-text>
+      <n-text depth="3" style="font-size: 11px; width: 34px; flex: 0 0 34px; text-align: right;">{{ x.pct }}%</n-text>
     </div>
   </div>
   <n-text v-else depth="3" style="font-size: 11px;">

@@ -108,18 +108,47 @@ function openAdd(): void {
   add.value = { show: true, tab: "oauth", label: "", secret: "", state: "", url: "", code: "" };
 }
 
+/**
+ * 从粘贴的内容里取 code / state。
+ *
+ * 用户粘的通常是整条回调地址（https://…/callback?code=xxx&state=yyy），
+ * 也可能是只带查询串的片段，或者干脆只贴了 code。三种都认。
+ */
+function extractOAuth(input: string): { code: string; state: string } {
+  const s = input.trim();
+  if (!s) return { code: "", state: "" };
+  const fromQuery = (q: string) => {
+    const p = new URLSearchParams(q.replace(/^\?/, ""));
+    return { code: p.get("code") ?? "", state: p.get("state") ?? "" };
+  };
+  try {
+    const u = new URL(s);
+    return { code: u.searchParams.get("code") ?? "", state: u.searchParams.get("state") ?? "" };
+  } catch {
+    if (s.includes("?")) return fromQuery(s.slice(s.indexOf("?")));
+    if (s.includes("code=")) return fromQuery(s);
+    return { code: s, state: "" };
+  }
+}
+
+/* 粘进来的东西解析出了什么，用来在界面上给个即时反馈 */
+const addPicked = computed(() => extractOAuth(add.value.code));
+const reloginPicked = computed(() => extractOAuth(relogin.value.code));
+
 async function startOAuth(): Promise<void> {
   const r = await exec("oauth-start", () => post<{ state: string; authorizeUrl: string }>("/oauth/start"));
   if (!r.ok || !r.value) return;
   add.value.state = r.value.state;
   add.value.url = r.value.authorizeUrl;
-  window.open(r.value.authorizeUrl, "_blank");
 }
 
 async function finishOAuth(): Promise<void> {
-  if (!add.value.state || !add.value.code.trim()) return;
+  const picked = extractOAuth(add.value.code);
+  const code = picked.code;
+  const state = picked.state || add.value.state;
+  if (!code || !state) return;
   const r = await exec("oauth-finish", () =>
-    post("/oauth/finish", { state: add.value.state, code: add.value.code.trim() }), { success: "accounts.added" });
+    post("/oauth/finish", { state, code }), { success: "accounts.added" });
   if (r.ok) {
     add.value.show = false;
     await load();
@@ -153,13 +182,15 @@ async function openRelogin(a: Account): Promise<void> {
   }
   relogin.value.state = r.value.state;
   relogin.value.url = r.value.authorizeUrl;
-  window.open(r.value.authorizeUrl, "_blank");
 }
 
 async function finishRelogin(): Promise<void> {
-  if (!relogin.value.state || !relogin.value.code.trim()) return;
+  const picked = extractOAuth(relogin.value.code);
+  const code = picked.code;
+  const state = picked.state || relogin.value.state;
+  if (!code || !state) return;
   const r = await exec("relogin-finish", () =>
-    post("/oauth/relogin/finish", { state: relogin.value.state, code: relogin.value.code.trim() }),
+    post("/oauth/relogin/finish", { state, code }),
     { success: "accounts.relogined" });
   if (r.ok) {
     relogin.value.show = false;
@@ -388,17 +419,40 @@ onMounted(() => void load());
       <n-tabs v-model:value="add.tab" type="line" animated>
         <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
           <div class="stack">
-            <div class="dim" style="font-size: 12.5px;">{{ t("accounts.oauthHint") }}</div>
+            <n-alert type="info" :bordered="false">{{ t("accounts.oauthHint") }}</n-alert>
             <n-button type="primary" :loading="isBusy('oauth-start')" @click="startOAuth">
               {{ t("accounts.startAuth") }}
             </n-button>
+
             <template v-if="add.url">
-              <div class="faint" style="font-size: 11.5px;">{{ t("accounts.pasteCode") }}</div>
+              <div class="field-label">{{ t("accounts.oauthUrlHint") }}</div>
               <copy-field :value="add.url" />
-              <n-input v-model:value="add.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishOAuth" />
-              <n-button type="primary" :loading="isBusy('oauth-finish')" :disabled="!add.state" @click="finishOAuth">
-                {{ t("accounts.finishAdd") }}
-              </n-button>
+              <n-input
+                v-model:value="add.code"
+                type="textarea"
+                :autosize="{ minRows: 2, maxRows: 4 }"
+                :placeholder="t('accounts.callbackPlaceholder')"
+              />
+              <!-- 粘完立刻告诉用户抓到了什么，省得点了提交才发现粘错 -->
+              <n-space v-if="addPicked.code" :size="6">
+                <n-tag size="small" :bordered="false" type="success">
+                  code {{ addPicked.code.slice(0, 8) }}…
+                </n-tag>
+                <n-tag size="small" :bordered="false" :type="addPicked.state || add.state ? 'success' : 'warning'">
+                  state {{ (addPicked.state || add.state).slice(0, 8) }}…
+                </n-tag>
+              </n-space>
+              <div class="row">
+                <div class="spacer" />
+                <n-button
+                  type="primary"
+                  :loading="isBusy('oauth-finish')"
+                  :disabled="!addPicked.code || !(addPicked.state || add.state)"
+                  @click="finishOAuth"
+                >
+                  {{ t("accounts.finishAdd") }}
+                </n-button>
+              </div>
             </template>
           </div>
         </n-tab-pane>
@@ -443,19 +497,38 @@ onMounted(() => void load());
 
     <!-- 重新授权 -->
     <n-modal v-model:show="relogin.show" preset="card" :title="t('accounts.reloginTitle')" style="width: 540px" :bordered="false">
-      <n-alert type="info" :bordered="false" style="margin-bottom: 14px;">{{ t("accounts.reloginHint") }}</n-alert>
       <n-spin :show="isBusy('relogin-start:' + (relogin.target?.id ?? ''))">
-        <div class="stack">
-          <copy-field v-if="relogin.url" :value="relogin.url" />
-          <n-input v-model:value="relogin.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishRelogin" />
+        <n-space vertical :size="12">
+          <n-alert type="info" :bordered="false">{{ t("accounts.reloginHint") }}</n-alert>
+          <template v-if="relogin.url">
+            <div class="field-label">{{ t("accounts.oauthUrlHint") }}</div>
+            <copy-field :value="relogin.url" />
+            <n-input
+              v-model:value="relogin.code"
+              type="textarea"
+              :autosize="{ minRows: 2, maxRows: 4 }"
+              :placeholder="t('accounts.callbackPlaceholder')"
+            />
+            <n-space v-if="reloginPicked.code" :size="6">
+              <n-tag size="small" :bordered="false" type="success">code {{ reloginPicked.code.slice(0, 8) }}…</n-tag>
+              <n-tag size="small" :bordered="false" :type="reloginPicked.state || relogin.state ? 'success' : 'warning'">
+                state {{ (reloginPicked.state || relogin.state).slice(0, 8) }}…
+              </n-tag>
+            </n-space>
+          </template>
           <div class="row">
             <div class="spacer" />
             <n-button @click="relogin.show = false">{{ t("common.cancel") }}</n-button>
-            <n-button type="primary" :loading="isBusy('relogin-finish')" :disabled="!relogin.state" @click="finishRelogin">
+            <n-button
+              type="primary"
+              :loading="isBusy('relogin-finish')"
+              :disabled="!reloginPicked.code || !(reloginPicked.state || relogin.state)"
+              @click="finishRelogin"
+            >
               {{ t("accounts.finishRelogin") }}
             </n-button>
           </div>
-        </div>
+        </n-space>
       </n-spin>
     </n-modal>
 
