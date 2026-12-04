@@ -170,6 +170,8 @@ export default {
     "requests": "{n} req",
     "errors": "{n} err",
     "addTitle": "Add account",
+    "email": "Email",
+    "resetsAt": "resets",
     "addHint": "OAuth is the most reliable; if you already have a refresh_token or Console Key, use the matching tab.",
     "tabOAuth": "Browser authorization (subscription)",
     "tabRefresh": "Paste refresh_token",

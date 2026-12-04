@@ -170,6 +170,8 @@ export default {
     "requests": "{n} 次",
     "errors": "错 {n}",
     "addTitle": "添加账号",
+    "email": "邮箱",
+    "resetsAt": "重置",
     "addHint": "OAuth 授权最稳；已经有 refresh_token 或 Console Key 的直接填对应标签页。",
     "tabOAuth": "浏览器授权（订阅号）",
     "tabRefresh": "粘贴 refresh_token",

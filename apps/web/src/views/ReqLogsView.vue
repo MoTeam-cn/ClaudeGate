@@ -9,7 +9,7 @@ import type { DataTableColumns } from "naive-ui";
 import { useAsync } from "../composables/useAsync";
 import { useIsMobile } from "../composables/useMedia";
 import { tableScrollX } from "../utils/table";
-import { oneLine, tip, tipPanel } from "../utils/tooltip";
+import { lines, oneLine, tip } from "../utils/tooltip";
 import { fmtTime } from "../utils/format";
 import { get } from "../api/client";
 
@@ -47,7 +47,7 @@ interface Paged { rows: Row[]; total: number }
  * 一张筛选卡（下拉 + 搜索 + 条数 + 刷新平铺一行），一张表格卡（上限高度 600 内部滚动）。
  * 不分页 —— 用「条数」下拉控制范围，避免表格底下再挂一排页码。
  *
- * 详情不占列：一行扫得完的列留在表里，长内容进 tooltip（tipPanel 会做颜色分层）。
+ * 详情不占列：一行扫得完的列留在表里，长内容进 tooltip。
  */
 const { t } = useI18n();
 const isMobile = useIsMobile();
@@ -129,13 +129,10 @@ const columns = computed<DataTableColumns<Row>>(() => [
           : null
       );
       return tip(() => line, () =>
-        tipPanel({
-          title: t("requestLogs.tipModel"),
-          rows: [
-            { label: t("requestLogs.tipReq"), value: r.model ?? "—", strong: true },
-            { label: t("requestLogs.tipSent"), value: r.upstreamModel || "—", dim: true }
-          ]
-        }));
+        lines(
+          t("requestLogs.tipReq") + "：" + (r.model ?? "—"),
+          t("requestLogs.tipSent") + "：" + (r.upstreamModel || "—")
+        ));
     }
   },
   {
@@ -160,16 +157,13 @@ const columns = computed<DataTableColumns<Row>>(() => [
         () => h("span", { class: "mono", style: "white-space:nowrap" },
           r.promptTokens + " / " + (r.cacheReadTokens ?? 0) + " / " + r.completionTokens),
         () =>
-          tipPanel({
-            title: t("requestLogs.tipTokens"),
-            rows: [
-              { label: t("requestLogs.tipIn"), value: String(r.promptTokens), strong: true },
-              { label: t("requestLogs.tipCache"), value: String(r.cacheReadTokens ?? 0), dim: true },
-              { label: t("requestLogs.tipCacheWrite"), value: String(r.cacheCreationTokens ?? 0), dim: true },
-              { label: t("requestLogs.tipOut"), value: String(r.completionTokens), strong: true },
-              { label: t("requestLogs.tipTotal"), value: String(total), strong: true }
-            ]
-          }));
+          lines(
+            t("requestLogs.tipIn") + "：" + r.promptTokens,
+            t("requestLogs.tipCache") + "：" + (r.cacheReadTokens ?? 0),
+            t("requestLogs.tipCacheWrite") + "：" + (r.cacheCreationTokens ?? 0),
+            t("requestLogs.tipOut") + "：" + r.completionTokens,
+            t("requestLogs.tipTotal") + "：" + total
+          ));
     }
   },
   {
@@ -181,13 +175,10 @@ const columns = computed<DataTableColumns<Row>>(() => [
         () => h("span", { class: "mono", style: "white-space:nowrap" },
           r.durationMs === null ? "—" : t("requestLogs.ms", { n: r.durationMs })),
         () =>
-          tipPanel({
-            title: t("requestLogs.tipDuration"),
-            rows: [
-              { label: t("requestLogs.tipTotalMs"), value: r.durationMs === null ? "—" : t("requestLogs.ms", { n: r.durationMs }), strong: true },
-              { label: t("requestLogs.tipStream"), value: r.stream ? t("common.enabled") : t("common.disabled"), dim: true }
-            ]
-          }))
+          lines(
+            t("requestLogs.tipTotalMs") + "：" + (r.durationMs === null ? "—" : t("requestLogs.ms", { n: r.durationMs })),
+            t("requestLogs.tipStream") + "：" + (r.stream ? t("common.enabled") : t("common.disabled"))
+          ))
   },
   {
     title: t("requestLogs.colDetail"),
@@ -196,16 +187,13 @@ const columns = computed<DataTableColumns<Row>>(() => [
     render: (r) => {
       const text = r.blockReason || r.errorMessage || r.blockDetail || "—";
       return tip(() => h("span", { class: "dim mono" }, text.slice(0, 60)), () =>
-        tipPanel({
-          title: t("requestLogs.colDetail"),
-          tags: [{ text: outcomeText(r.outcome), type: outcomeType(r.outcome) }],
-          rows: [
-            { label: t("requestLogs.tipBlock"), value: r.blockReason || "—", strong: !!r.blockReason },
-            { label: t("requestLogs.tipError"), value: r.errorMessage || "—", dim: !r.errorMessage },
-            { label: "ip", value: r.clientIp || "—", dim: true },
-            { label: "route", value: (r.method ?? "") + " " + (r.path ?? ""), dim: true }
-          ]
-        }), 420);
+        lines(
+          r.blockReason ? t("requestLogs.tipBlock") + "：" + r.blockReason : null,
+          r.errorMessage ? t("requestLogs.tipError") + "：" + r.errorMessage : null,
+          r.blockDetail && r.blockDetail !== r.blockReason ? r.blockDetail : null,
+          "ip：" + (r.clientIp || "—"),
+          "route：" + ((r.method ?? "") + " " + (r.path ?? ""))
+        ), 460);
     }
   }
 ]);

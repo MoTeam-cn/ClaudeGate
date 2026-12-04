@@ -2,6 +2,8 @@
 import { computed } from "vue";
 import { NProgress, NText } from "naive-ui";
 
+import { usageLabel, usagePct } from "../utils/usage";
+
 /**
  * 额度窗口进度条。
  * 窗口 key 是上游给的（five_hour / seven_day / seven_day_opus…），这里翻成短标签并按占用率上色。
@@ -14,26 +16,14 @@ export interface UsageWindow {
 
 const props = defineProps<{ windows: Record<string, UsageWindow>; max?: number }>();
 
-const LABELS: Record<string, string> = {
-  five_hour: "5h",
-  fiveHour: "5h",
-  "5h": "5h",
-  seven_day: "7d",
-  sevenDay: "7d",
-  "7d": "7d",
-  seven_day_opus: "7d Opus",
-  seven_day_sonnet: "7d Sonnet",
-  seven_day_oauth_apps: "7d OAuth"
-};
-
 const list = computed(() =>
   Object.entries(props.windows ?? {})
     .filter(([, w]) => w && w.utilization !== null && w.utilization !== undefined)
     .slice(0, props.max ?? 2)
     .map(([k, w]) => ({
       key: k,
-      label: w.scopeLabel || LABELS[k] || k,
-      pct: Math.min(100, Math.round((w.utilization ?? 0) * 100))
+      label: usageLabel(k, w),
+      pct: usagePct(w)
     }))
 );
 

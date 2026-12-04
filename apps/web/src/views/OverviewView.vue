@@ -38,6 +38,17 @@ const health = computed(() => {
   return { type: "success" as const, text: t("overview.hintOk") };
 });
 
+/** 策略枚举上屏前翻成人话，别直接露 strict / block / error */
+function guardText(v: string): string {
+  return t("settings.guard" + v.charAt(0).toUpperCase() + v.slice(1));
+}
+function stegoText(v: string): string {
+  return t("settings.stego" + v.charAt(0).toUpperCase() + v.slice(1));
+}
+function reqIdText(v: string): string {
+  return t("settings.reqId" + v.charAt(0).toUpperCase() + v.slice(1));
+}
+
 /** 号池构成：每条一个百分比条，颜色和状态标签保持一致 */
 const poolRows = computed(() => {
   const p = pool.value;
@@ -196,15 +207,15 @@ const stuck = computed(() => {
           </n-descriptions-item>
           <n-descriptions-item :label="t('overview.guard')">
             <div class="row" style="gap: 6px;">
-              <n-tag size="small" :bordered="false" type="info">{{ data.guardMode }}</n-tag>
-              <n-tag size="small" :bordered="false">{{ t("overview.stego") }} {{ data.stegoMode }}</n-tag>
+              <n-tag size="small" :bordered="false" type="info">{{ guardText(data.guardMode) }}</n-tag>
+              <n-tag size="small" :bordered="false">{{ t("overview.stego") }} {{ stegoText(data.stegoMode) }}</n-tag>
               <n-tag size="small" :bordered="false" :type="data.injectMissing ? 'warning' : 'default'">
                 {{ t("overview.injectMissing") }} {{ data.injectMissing ? t("common.enabled") : t("common.disabled") }}
               </n-tag>
             </div>
           </n-descriptions-item>
           <n-descriptions-item :label="t('overview.reqId')">
-            <n-tag size="small" :bordered="false">{{ data.reqIdInResponse }}</n-tag>
+            <n-tag size="small" :bordered="false">{{ reqIdText(data.reqIdInResponse) }}</n-tag>
           </n-descriptions-item>
         </n-descriptions>
       </n-card>

@@ -16,7 +16,8 @@ import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
 import { dialogBox } from "../ui";
 import { countdown, expiresIn, fmtTime } from "../utils/format";
-import { tip, tipPanel } from "../utils/tooltip";
+import { lines, tip } from "../utils/tooltip";
+import { usageLabel, usagePct } from "../utils/usage";
 import { get, post, patch, del } from "../api/client";
 
 interface UsageWindow {
@@ -230,21 +231,14 @@ const columns = computed<DataTableColumns<Account>>(() => [
       ]);
       /* 列表里只放得一行的信息，完整内容进 tooltip */
       return tip(() => cell, () =>
-        tipPanel({
-          title: t("accounts.colAccount"),
-          tags: [
-            { text: a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"), type: a.kind === "oauth" ? "info" : "default" },
-            { text: t("accounts.status" + a.status.charAt(0).toUpperCase() + a.status.slice(1)), type: a.status === "active" ? "success" : "warning" }
-          ],
-          rows: [
-            { label: t("accounts.label"), value: a.label, strong: true },
-            { label: "id", value: a.id, dim: true },
-            { label: "email", value: a.email || "—", dim: true },
-            { label: t("accounts.colCredential"), value: a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key", dim: true },
-            { label: t("accounts.colRequests"), value: String(a.requestCount) + (a.errorCount ? " · err " + a.errorCount : ""), dim: true },
-            ...(a.lastError ? [{ label: t("requestLogs.tipError"), value: a.lastError }] : [])
-          ]
-        }));
+        lines(
+          a.label,
+          "id：" + a.id,
+          a.email ? t("accounts.email") + "：" + a.email : null,
+          t("accounts.colCredential") + "：" + (a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key"),
+          t("accounts.colRequests") + "：" + a.requestCount + (a.errorCount ? " · err " + a.errorCount : ""),
+          a.lastError ? t("requestLogs.tipError") + "：" + a.lastError : null
+        ));
     }
   },
   {
@@ -271,15 +265,13 @@ const columns = computed<DataTableColumns<Account>>(() => [
       const wins = Object.entries(a.usage?.windows ?? {});
       if (!wins.length) return bars;
       return tip(() => bars, () =>
-        tipPanel({
-          title: t("accounts.colUsage"),
-          rows: wins.slice(0, 6).map(([k, w]: [string, any]) => ({
-            label: w.scopeLabel || k,
-            value: (w.utilization === null || w.utilization === undefined ? "—" : Math.round(w.utilization * 100) + "%") +
-              (w.resetsAt ? " · " + fmtTime(w.resetsAt * 1000) : ""),
-            dim: (w.utilization ?? 0) < 0.8
-          }))
-        }), 360);
+        lines(
+          t("accounts.colUsage"),
+          ...wins.slice(0, 6).map(([k, w]: [string, any]) =>
+            usageLabel(k, w) + "：" + usagePct(w) + "%" +
+            (w.resetsAt ? " · " + t("accounts.resetsAt") + " " + fmtTime(w.resetsAt * 1000) : "")
+          )
+        ), 320);
     }
   },
   {
