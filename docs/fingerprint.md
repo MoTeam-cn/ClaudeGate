@@ -11,8 +11,27 @@
 | `claude_code` | **校验**客户端头：UA 必须是 `claude-cli/*`、`x-app` 必须是 `cli` 等，缺头直接 403 | 真 Claude Code 客户端 |
 | `passthrough` | **不校验**，但网关**强制注入**规范 UA / `x-app` / `x-claude-code-session-id` | Cursor、Cherry Studio、各种 SDK |
 
-`x-claude-code-session-id` 由 API Key 主键派生，所以**同一把 Key 跨请求稳定**——
-这正是「指纹稳定化」的落点：上游看到的始终是同一个人、同一个会话形态。
+### 会话 id 怎么定
+
+`x-claude-code-session-id` 与 `metadata.user_id.session_id` **永远是同一个值**（真客户端也这样），
+裁决顺序：
+
+| 顺序 | 来源 | 什么时候命中 |
+|---|---|---|
+| 1 | 客户端的 `x-claude-code-session-id` 头 | 真 Claude Code 每个会话自带一个 |
+| 2 | 客户端的 `metadata.user_id.session_id` | 有些 SDK 只给这个 —— 那就让头和体对齐 |
+| 3 | 派生：`uuidFrom(Key种子 + 账号 + 时间窗)` | 客户端什么都没给 |
+
+第 3 步**必须掺账号**，这一点踩过坑：早先只掺 Key，号池里所有号共用一个会话，
+上游看到的是「同一台设备、同一个会话、三个不同的号」——一个会话只属于一个账号，
+这个组合物理上不可能，**比三个设备还显眼**。掺账号之后，一台设备三个号 = 三条不同会话，
+就是「一台机器上开了三个 Claude Code」。
+
+同时掺了时间窗（`SESSION_ID_TTL_SEC`，默认 6 小时）：真客户端的会话活几天就换，
+一个 ID 用半年本身就是特征。设 `0` 表示不轮转。
+
+用 `/v1/messages` 之外的自建客户端时，最省事的做法是**自己发一个会话头**——
+真客户端就是这么做的，网关原样透传。
 
 ## 请求头保真度
 

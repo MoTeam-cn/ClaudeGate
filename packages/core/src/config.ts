@@ -142,6 +142,8 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
       ? (String(env.TRANSPORT ?? "auto").toLowerCase() as Config["transport"])
       : "auto",
     deviceIdMode,
+    /* 派生会话每 6 小时换一次：真客户端的会话活不了那么久，一个 ID 用半年本身就是特征 */
+    sessionIdTtlSec: num(env.SESSION_ID_TTL_SEC, 21600),
     rewriteUserId: (USER_ID_MODES as readonly string[]).includes(String(env.REWRITE_USER_ID ?? "device").toLowerCase())
       ? (String(env.REWRITE_USER_ID ?? "device").toLowerCase() as Config["rewriteUserId"])
       : "device",

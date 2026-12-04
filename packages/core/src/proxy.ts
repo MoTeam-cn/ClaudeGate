@@ -1,5 +1,7 @@
 import { buildUpstreamHeaders, upstreamRequest } from "./upstream.ts";
 import { rewriteUserId, sharedDeviceId } from "./userid.ts";
+import { bodySessionOf, resolveSessionId } from "./session-id.ts";
+import { fingerprintSeed } from "./guard.ts";
 import {
   injectAttributionHeader,
   clientVersion,
@@ -134,7 +136,19 @@ async function sendOnce(
   account: Account | null
 ): Promise<UpstreamResult> {
   const cfg = ctx.cfg;
-  const headers = buildUpstreamHeaders(req, auth, cfg, account);
+  /*
+   * 会话 id 先裁决好，头与 body 共用同一个值。
+   * 真 Claude Code 的 x-claude-code-session-id 与 metadata.user_id.session_id 是同一个，
+   * 之前这里一个是「按 Key 派生、终身不变」，另一个客户端没带时是随机 uuid —— 两边还对不上。
+   */
+  const sid = resolveSessionId({
+    headerSession: req.headers["x-claude-code-session-id"] as string | undefined,
+    bodySession: bodySessionOf(body),
+    seed: fingerprintSeed(auth),
+    accountId: account?.id ?? null,
+    ttlSec: cfg.sessionIdTtlSec
+  });
+  const headers = buildUpstreamHeaders(req, auth, cfg, account, sid.id);
   /* 只兜底不覆盖：真 Claude Code 发的是 accept: application/json，
      替它改成 text/event-stream 会多一个可被识别的差异 */
   if (opts.stream && !Object.keys(headers).some((k) => k.toLowerCase() === "accept")) {
@@ -190,14 +204,12 @@ async function sendOnce(
     const deviceId = cfg.deviceIdMode === "shared"
       ? sharedDeviceId(ctx.settings)
       : ctx.accounts.ensureDeviceId(account.id);
-    const hdrSession = req.headers["x-claude-code-session-id"];
-    const sessionId = typeof hdrSession === "string" && hdrSession ? hdrSession : crypto.randomUUID();
     const r = rewriteUserId(body as Record<string, unknown>, {
       deviceId,
       accountUuid: account.accountUuid,
       mode: cfg.rewriteUserId,
       createIfMissing: cfg.rewriteUserId !== "off",
-      sessionId
+      sessionId: sid.id
     });
     if (r.changed) ctx.log.debug?.("user_id: " + r.reason);
   }

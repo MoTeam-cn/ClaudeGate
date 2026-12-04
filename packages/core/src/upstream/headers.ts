@@ -31,7 +31,9 @@ export function buildUpstreamHeaders(
   req: IncomingMessage,
   auth: AuthState,
   cfg: Config,
-  account: Account | null
+  account: Account | null,
+  /** 已经裁决好的会话 id（按 Key + 账号 + 时间窗派生）。客户端自己带了头的话不会用它 */
+  sessionId?: string
 ): Record<string, string | string[] | undefined> {
   /* 用 rawHeaders 而不是 headers：前者保留客户端发来的原始顺序与大小写。
      HTTP 头的顺序本身是可观测的指纹，打乱它等于白做保真。 */
@@ -65,7 +67,12 @@ export function buildUpstreamHeaders(
      它们是网关的职责：session-id 从 Key 种子派生，保证同一调用方跨请求稳定。
      注意这一段读的是 rawHeaders 重建出来的对象，守卫写回的 req.headers 到这里已经不算数，
      所以注入必须在这里再做一次，否则 claude_code 的 Key 根本拿不到 session-id。 */
+  /* 客户端有没有自己带会话头，注入前先记下来 —— 带了就用它的，没带才用派生值 */
+  const clientHadSession = typeof headers["x-claude-code-session-id"] === "string" &&
+    (headers["x-claude-code-session-id"] as string).trim() !== "";
   headers = injectFingerprintHeaders(headers, cfg, fingerprintSeed(auth));
+  /* injectFingerprintHeaders 只按 Key 种子派生，号池里所有号会拿到同一个会话 —— 这里换成按号的值 */
+  if (!clientHadSession && sessionId) headers["x-claude-code-session-id"] = sessionId;
 
   /* 身份头（user-agent / x-app）：非 Claude Code 指纹的 Key 必须补，否则上游一眼看出是第三方 */
   if (cfg.injectMissing || auth.useClaudeFingerprint === false) {

@@ -17,6 +17,7 @@ import path from "node:path";
 import { createGateway } from "../src/server.ts";
 import { checkIdentity, IDENTITY_LINES, systemDigest } from "../src/security/identity.ts";
 import { sharedDeviceId } from "../src/userid.ts";
+import { bodySessionOf, deriveSessionId, resolveSessionId } from "../src/session-id.ts";
 import { BILLING_HEADER_PREFIX } from "../src/fingerprint/attribution.ts";
 import { signGatewayToken } from "../src/tokens.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
@@ -156,6 +157,33 @@ const s2 = sharedDeviceId(sharedGw.settings);
 ok("共用 device_id 稳定", s1 === s2, s1 + " vs " + s2);
 ok("共用 device_id 是 64 位十六进制", /^[0-9a-f]{64}$/.test(s1), s1);
 ok("共用 device_id 落到了 settings", sharedGw.settings.get("sharedDeviceId", "") === s1);
+
+/* ---- 会话 id 裁决 ----
+   一个会话只属于一个账号：派生值必须掺账号，否则号池里三个号共用一个会话，
+   上游看到「同设备、同会话、三个号」——物理上不可能的组合 */
+const NOW = 1_800_000_000_000;
+const ttl = 21600;
+const a1 = deriveSessionId("key1|acc1", ttl, NOW);
+const a1Again = deriveSessionId("key1|acc1", ttl, NOW + 1000 * 60 * 30);
+const a2 = deriveSessionId("key1|acc2", ttl, NOW);
+const a1Later = deriveSessionId("key1|acc1", ttl, NOW + 1000 * ttl);
+
+ok("同 Key 同账号，窗口内会话 id 稳定", a1 === a1Again, a1 + " vs " + a1Again);
+ok("同 Key 不同账号，会话 id 不同", a1 !== a2, a1 + " vs " + a2);
+ok("过了窗口会话 id 换新", a1 !== a1Later, a1 + " vs " + a1Later);
+ok("派生会话 id 是 uuid 形状", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/.test(a1), a1);
+ok("TTL=0 时不轮转", deriveSessionId("k|a", 0, NOW) === deriveSessionId("k|a", 0, NOW + 1e12));
+
+eq("客户端头优先", resolveSessionId({ headerSession: "h-1", bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl }).id, "h-1");
+eq("没有头时用 body 里的", resolveSessionId({ bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl }).id, "b-1");
+eq("都没有才派生", resolveSessionId({ seed: "k", accountId: "a", ttlSec: ttl, nowMs: NOW }).source, "derived");
+eq("派生结果与纯函数一致", resolveSessionId({ seed: "k|a", accountId: "", ttlSec: 0, nowMs: NOW }).id, deriveSessionId("k|a|", 0, NOW));
+
+/* body 里读 session_id */
+eq("从 body 读 session_id",
+  bodySessionOf({ metadata: { user_id: JSON.stringify({ device_id: "d", session_id: "s-9" }) } }), "s-9");
+eq("body 不是 JSON 时返回 null", bodySessionOf({ metadata: { user_id: "not-json" } }), null);
+eq("没有 metadata 时返回 null", bodySessionOf({ messages: [] }), null);
 
 clearTimeout(watchdog);
 console.log("\n" + (fail === 0 ? "全部通过" : failures.join("\n")));

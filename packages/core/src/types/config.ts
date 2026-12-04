@@ -76,6 +76,8 @@ export interface Config {
   rewriteUserId: UserIdMode;
   /** device_id 怎么分配：按号一个 / 全池共用 */
   deviceIdMode: DeviceIdMode;
+  /** 派生会话 id 的轮转周期（秒）；0 表示不轮转 */
+  sessionIdTtlSec: number;
   tlsMin: string;
   /** 出站 TLS 密码套件；空串表示用 Node 默认 */
   tlsCiphers: string;

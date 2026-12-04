@@ -59,6 +59,7 @@ packages/core/src/
   server.ts             装配：路由表、每请求上下文、记账、收尾落库
   config.ts             环境变量解析与运行时设置热应用
   ids.ts                请求 ID 与会话键派生
+  session-id.ts         会话 id 裁决：客户端头 > 客户端 body > (Key+账号+时间窗) 派生
   guard.ts              按 Key 的指纹守卫与规范头注入
   proxy.ts              上游调用：挑号 + 注入凭据
   upstream.ts           连接池、TLS 指纹、SSE 转发、用量嗅探、响应头透传
