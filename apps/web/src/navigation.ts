@@ -29,9 +29,10 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { name: "overview", path: "/overview", icon: SpeedometerOutline, group: "nav.groupMonitor" },
+  /* 号池放第二位：日常最高频的动作就是看还有没有号能用 */
+  { name: "accounts", path: "/accounts", icon: PeopleOutline, group: "nav.groupMonitor" },
   { name: "requestLogs", path: "/request-logs", icon: PulseOutline, group: "nav.groupMonitor" },
   { name: "runtimeLogs", path: "/runtime-logs", icon: TerminalOutline, group: "nav.groupMonitor" },
-  { name: "accounts", path: "/accounts", icon: PeopleOutline, group: "nav.groupConfig" },
   { name: "keys", path: "/keys", icon: KeyOutline, group: "nav.groupConfig" },
   { name: "templates", path: "/templates", icon: ColorPaletteOutline, group: "nav.groupSystem" },
   { name: "settings", path: "/settings", icon: SettingsOutline, group: "nav.groupSystem" }

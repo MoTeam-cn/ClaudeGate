@@ -153,7 +153,7 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
     title: t("keys.colName"),
     key: "name",
     minWidth: 160,
-    render: (k) => h("div", { class: "cell" }, [
+    render: (k) => h("div", { class: "cell-line" }, [
       h("span", { style: "font-weight:500" }, k.name),
       h(NTag, { size: "tiny", bordered: false, type: k.fingerprintMode === "passthrough" ? "default" : "info" }, {
         default: () => (k.fingerprintMode === "passthrough" ? t("keys.fingerprintPassthrough") : t("keys.fingerprintClaudeCode"))

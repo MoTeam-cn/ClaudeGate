@@ -2,8 +2,8 @@
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NAlert, NButton, NCard, NDataTable, NDrawer, NDrawerContent, NDropdown, NForm,
-  NFormItem, NInput, NSpace, NSpin, NTabPane, NTabs, NTag, NTooltip
+  NAlert, NButton, NCard, NDataTable, NDropdown, NForm,
+  NFormItem, NInput, NModal, NSpace, NSpin, NTabPane, NTabs, NTag, NTooltip
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
@@ -15,7 +15,8 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
 import { dialogBox } from "../ui";
-import { countdown, expiresIn } from "../utils/format";
+import { countdown, expiresIn, fmtTime } from "../utils/format";
+import { tip, tipPanel } from "../utils/tooltip";
 import { get, post, patch, del } from "../api/client";
 
 interface UsageWindow {
@@ -216,15 +217,35 @@ const columns = computed<DataTableColumns<Account>>(() => [
     title: t("accounts.colAccount"),
     key: "label",
     minWidth: 190,
-    render: (a) => h("div", { style: "min-width:0" }, [
-      h("div", { class: "cell" }, [
-        h(NTag, { size: "tiny", bordered: false, type: a.kind === "oauth" ? "info" : "default" }, {
-          default: () => (a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"))
-        }),
-        h("span", { style: "font-weight:500" }, a.label)
-      ]),
-      h("div", { class: "cell-sub" }, a.email ?? a.apiKeyPreview ?? "—")
-    ])
+    render: (a) => {
+      /* 标签和名字之间的间距由 cell-line 的 gap 控制，这里压到 4px —— 6px 看着像断开 */
+      const cell = h("div", { style: "min-width:0" }, [
+        h("div", { class: "cell-line", style: "gap:4px" }, [
+          h(NTag, { size: "tiny", bordered: false, type: a.kind === "oauth" ? "info" : "default" }, {
+            default: () => (a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"))
+          }),
+          h("span", { style: "font-weight:500;overflow:hidden;text-overflow:ellipsis" }, a.label)
+        ]),
+        h("div", { class: "cell-sub" }, a.email ?? a.apiKeyPreview ?? "—")
+      ]);
+      /* 列表里只放得一行的信息，完整内容进 tooltip */
+      return tip(() => cell, () =>
+        tipPanel({
+          title: t("accounts.colAccount"),
+          tags: [
+            { text: a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"), type: a.kind === "oauth" ? "info" : "default" },
+            { text: t("accounts.status" + a.status.charAt(0).toUpperCase() + a.status.slice(1)), type: a.status === "active" ? "success" : "warning" }
+          ],
+          rows: [
+            { label: t("accounts.label"), value: a.label, strong: true },
+            { label: "id", value: a.id, dim: true },
+            { label: "email", value: a.email || "—", dim: true },
+            { label: t("accounts.colCredential"), value: a.kind === "oauth" ? expiresIn(t, a.expiresAt, now.value) : "API Key", dim: true },
+            { label: t("accounts.colRequests"), value: String(a.requestCount) + (a.errorCount ? " · err " + a.errorCount : ""), dim: true },
+            ...(a.lastError ? [{ label: t("requestLogs.tipError"), value: a.lastError }] : [])
+          ]
+        }));
+    }
   },
   {
     title: t("accounts.colStatus"),
@@ -245,7 +266,21 @@ const columns = computed<DataTableColumns<Account>>(() => [
     title: t("accounts.colUsage"),
     key: "usage",
     minWidth: 190,
-    render: (a) => h(UsageBars, { windows: a.usage?.windows ?? {}, max: 2 })
+    render: (a) => {
+      const bars = h(UsageBars, { windows: a.usage?.windows ?? {}, max: 2 });
+      const wins = Object.entries(a.usage?.windows ?? {});
+      if (!wins.length) return bars;
+      return tip(() => bars, () =>
+        tipPanel({
+          title: t("accounts.colUsage"),
+          rows: wins.slice(0, 6).map(([k, w]: [string, any]) => ({
+            label: w.scopeLabel || k,
+            value: (w.utilization === null || w.utilization === undefined ? "—" : Math.round(w.utilization * 100) + "%") +
+              (w.resetsAt ? " · " + fmtTime(w.resetsAt * 1000) : ""),
+            dim: (w.utilization ?? 0) < 0.8
+          }))
+        }), 360);
+    }
   },
   {
     title: t("accounts.colRequests"),
@@ -256,7 +291,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
     render: (a) => h("div", { style: "text-align:right" }, [
       h("div", { class: "num" }, String(a.requestCount)),
       a.errorCount > 0
-        ? h("div", { class: "cell-sub" }, h("span", { style: "color:var(--cg-danger)" }, "err " + a.errorCount))
+        ? h("div", { class: "cell-sub" }, h("span", { style: "color:#e88080" }, "err " + a.errorCount))
         : null
     ])
   },
@@ -355,89 +390,94 @@ onMounted(() => void load());
       </div>
     </n-card>
 
-    <!-- 添加：抽屉里分三个 tab，比一个弹窗塞三种输入好读 -->
-    <n-drawer v-model:show="add.show" :width="460" placement="right">
-      <n-drawer-content :title="t('accounts.addTitle')" closable>
-        <n-tabs v-model:value="add.tab" type="line" animated>
-          <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
-            <div class="stack">
-              <div class="dim" style="font-size: 12.5px;">{{ t("accounts.oauthHint") }}</div>
-              <n-button type="primary" :loading="isBusy('oauth-start')" @click="startOAuth">
-                {{ t("accounts.startAuth") }}
+    <!-- 添加账号：弹窗而不是抽屉 —— 这是一次性操作，弹窗能把注意力收拢 -->
+    <n-modal v-model:show="add.show" preset="card" :title="t('accounts.addTitle')" style="width: 540px" :bordered="false">
+      <n-alert type="info" :bordered="false" style="margin-bottom: 14px;">{{ t("accounts.addHint") }}</n-alert>
+      <n-tabs v-model:value="add.tab" type="line" animated>
+        <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
+          <div class="stack">
+            <div class="dim" style="font-size: 12.5px;">{{ t("accounts.oauthHint") }}</div>
+            <n-button type="primary" :loading="isBusy('oauth-start')" @click="startOAuth">
+              {{ t("accounts.startAuth") }}
+            </n-button>
+            <template v-if="add.url">
+              <div class="faint" style="font-size: 11.5px;">{{ t("accounts.pasteCode") }}</div>
+              <copy-field :value="add.url" />
+              <n-input v-model:value="add.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishOAuth" />
+              <n-button type="primary" :loading="isBusy('oauth-finish')" :disabled="!add.state" @click="finishOAuth">
+                {{ t("accounts.finishAdd") }}
               </n-button>
-              <template v-if="add.url">
-                <div class="faint" style="font-size: 11.5px;">{{ t("accounts.pasteCode") }}</div>
-                <copy-field :value="add.url" />
-                <n-input v-model:value="add.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishOAuth" />
-                <n-button type="primary" :loading="isBusy('oauth-finish')" :disabled="!add.state" @click="finishOAuth">
-                  {{ t("accounts.finishAdd") }}
-                </n-button>
-              </template>
-            </div>
-          </n-tab-pane>
+            </template>
+          </div>
+        </n-tab-pane>
 
-          <n-tab-pane name="refresh" :tab="t('accounts.tabRefresh')">
-            <div class="stack">
-              <n-form label-placement="top" :show-feedback="false">
-                <n-form-item :label="t('accounts.label')">
-                  <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
-                </n-form-item>
-                <n-form-item :label="t('accounts.refreshToken')">
-                  <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
-                </n-form-item>
-              </n-form>
+        <n-tab-pane name="refresh" :tab="t('accounts.tabRefresh')">
+          <div class="stack">
+            <n-form label-placement="top" :show-feedback="false">
+              <n-form-item :label="t('accounts.label')">
+                <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
+              </n-form-item>
+              <n-form-item :label="t('accounts.refreshToken')">
+                <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
+              </n-form-item>
+            </n-form>
+            <div class="row">
+              <div class="spacer" />
+              <n-button @click="add.show = false">{{ t("common.cancel") }}</n-button>
               <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t("accounts.add") }}</n-button>
             </div>
-          </n-tab-pane>
+          </div>
+        </n-tab-pane>
 
-          <n-tab-pane name="key" :tab="t('accounts.tabKey')">
-            <div class="stack">
-              <n-form label-placement="top" :show-feedback="false">
-                <n-form-item :label="t('accounts.label')">
-                  <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
-                </n-form-item>
-                <n-form-item :label="t('accounts.apiKey')">
-                  <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
-                </n-form-item>
-              </n-form>
+        <n-tab-pane name="key" :tab="t('accounts.tabKey')">
+          <div class="stack">
+            <n-form label-placement="top" :show-feedback="false">
+              <n-form-item :label="t('accounts.label')">
+                <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
+              </n-form-item>
+              <n-form-item :label="t('accounts.apiKey')">
+                <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
+              </n-form-item>
+            </n-form>
+            <div class="row">
+              <div class="spacer" />
+              <n-button @click="add.show = false">{{ t("common.cancel") }}</n-button>
               <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t("accounts.add") }}</n-button>
             </div>
-          </n-tab-pane>
-        </n-tabs>
-      </n-drawer-content>
-    </n-drawer>
+          </div>
+        </n-tab-pane>
+      </n-tabs>
+    </n-modal>
 
     <!-- 重新授权 -->
-    <n-drawer v-model:show="relogin.show" :width="460" placement="right">
-      <n-drawer-content :title="t('accounts.reloginTitle')" closable>
-        <n-spin :show="isBusy('relogin-start:' + (relogin.target?.id ?? ''))">
-          <div class="stack">
-            <div class="dim" style="font-size: 12.5px;">{{ t("accounts.reloginHint") }}</div>
-            <copy-field v-if="relogin.url" :value="relogin.url" />
-            <n-input v-model:value="relogin.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishRelogin" />
+    <n-modal v-model:show="relogin.show" preset="card" :title="t('accounts.reloginTitle')" style="width: 540px" :bordered="false">
+      <n-alert type="info" :bordered="false" style="margin-bottom: 14px;">{{ t("accounts.reloginHint") }}</n-alert>
+      <n-spin :show="isBusy('relogin-start:' + (relogin.target?.id ?? ''))">
+        <div class="stack">
+          <copy-field v-if="relogin.url" :value="relogin.url" />
+          <n-input v-model:value="relogin.code" :placeholder="t('accounts.pasteCode')" @keyup.enter="finishRelogin" />
+          <div class="row">
+            <div class="spacer" />
+            <n-button @click="relogin.show = false">{{ t("common.cancel") }}</n-button>
             <n-button type="primary" :loading="isBusy('relogin-finish')" :disabled="!relogin.state" @click="finishRelogin">
               {{ t("accounts.finishRelogin") }}
             </n-button>
           </div>
-        </n-spin>
-      </n-drawer-content>
-    </n-drawer>
+        </div>
+      </n-spin>
+    </n-modal>
 
     <!-- 改备注名 -->
-    <n-drawer v-model:show="rename.show" :width="400" placement="right">
-      <n-drawer-content :title="t('accounts.renameTitle')" closable>
-        <div class="stack">
-          <n-input v-model:value="rename.value" :placeholder="t('accounts.renamePlaceholder')" @keyup.enter="submitRename" />
-          <div class="row">
-            <div class="spacer" />
-            <n-button @click="rename.show = false">{{ t("common.cancel") }}</n-button>
-            <n-button type="primary" :loading="isBusy('rename:' + rename.id)" @click="submitRename">
-              {{ t("common.save") }}
-            </n-button>
-          </div>
-        </div>
-      </n-drawer-content>
-    </n-drawer>
+    <n-modal v-model:show="rename.show" preset="card" :title="t('accounts.renameTitle')" style="width: 440px" :bordered="false">
+      <n-input v-model:value="rename.value" :placeholder="t('accounts.renamePlaceholder')" @keyup.enter="submitRename" />
+      <div class="row" style="margin-top: 14px;">
+        <div class="spacer" />
+        <n-button @click="rename.show = false">{{ t("common.cancel") }}</n-button>
+        <n-button type="primary" :loading="isBusy('rename:' + rename.id)" @click="submitRename">
+          {{ t("common.save") }}
+        </n-button>
+      </div>
+    </n-modal>
   </div>
 </template>
 <style scoped>

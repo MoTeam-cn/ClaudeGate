@@ -81,6 +81,15 @@ const LEVEL_COLOR: Record<string, string> = {
   debug: "#5d6779"
 };
 
+/** 级别本地化；未知级别原样显示，不吞信息 */
+function levelText(l: string): string {
+  if (l === "info") return t("runtimeLogs.levelInfo");
+  if (l === "warn") return t("runtimeLogs.levelWarn");
+  if (l === "error") return t("runtimeLogs.levelError");
+  if (l === "debug") return t("runtimeLogs.levelDebug");
+  return l;
+}
+
 const columns = computed<DataTableColumns<Row>>(() => [
   {
     title: t("runtimeLogs.colTime"),
@@ -92,11 +101,11 @@ const columns = computed<DataTableColumns<Row>>(() => [
     title: t("runtimeLogs.colLevel"),
     key: "level",
     width: 92,
-    render: (r) => h("div", { class: "cell" }, [
+    render: (r) => h("div", { class: "cell-line" }, [
       h("span", {
         style: "width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:" + (LEVEL_COLOR[r.level] ?? "#5d6779")
       }),
-      h("span", { class: "mono", style: "color:" + (LEVEL_COLOR[r.level] ?? "#8b95a9") }, r.level)
+      h("span", { class: "mono", style: "color:" + (LEVEL_COLOR[r.level] ?? "#8b95a9") }, levelText(r.level))
     ])
   },
   {

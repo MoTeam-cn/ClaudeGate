@@ -99,7 +99,7 @@ onMounted(async () => {
   padding: 24px;
   background:
     radial-gradient(1100px 520px at 50% -10%, rgba(91, 140, 255, 0.13), transparent 62%),
-    var(--cg-bg);
+    #101014;
 }
 .login-card {
   width: 380px;
@@ -108,8 +108,8 @@ onMounted(async () => {
   gap: 16px;
   padding: 26px 24px;
   border-radius: 14px;
-  border: 1px solid var(--cg-line);
-  background: var(--cg-surface);
+  border: 1px solid #1e222b;
+  background: #16181d;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
 }
 .login-brand {
@@ -129,7 +129,7 @@ onMounted(async () => {
   line-height: 1.25;
 }
 .login-err {
-  color: var(--cg-danger);
+  color: #e88080;
   font-size: 12.5px;
   margin-top: -6px;
 }

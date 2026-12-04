@@ -76,6 +76,14 @@ const outcomeOptions = computed(() => [
 const limitOptions = computed(() =>
   ["50", "100", "200", "500"].map((v) => ({ label: v + t("requestLogs.unit"), value: v })));
 
+/** 枚举值上屏前先本地化：表格里直接露 ok / blocked / error 太生硬 */
+function outcomeText(o: string): string {
+  if (o === "ok") return t("requestLogs.outcomeOk");
+  if (o === "blocked") return t("requestLogs.outcomeBlocked");
+  if (o === "error") return t("requestLogs.outcomeError");
+  return o || "—";
+}
+
 function outcomeType(o: string): "success" | "warning" | "error" | "default" {
   if (o === "ok") return "success";
   if (o === "blocked") return "warning";
@@ -104,7 +112,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
     render: (r) =>
       h(NSpace, { size: 4, wrap: false }, {
         default: () => [
-          h(NTag, { size: "tiny", bordered: false, type: outcomeType(r.outcome) }, { default: () => r.outcome }),
+          h(NTag, { size: "tiny", bordered: false, type: outcomeType(r.outcome) }, { default: () => outcomeText(r.outcome) }),
           h(NTag, { size: "tiny", bordered: false, type: statusType(r.status) }, { default: () => String(r.status ?? "—") })
         ]
       })
@@ -190,7 +198,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
       return tip(() => h("span", { class: "dim mono" }, text.slice(0, 60)), () =>
         tipPanel({
           title: t("requestLogs.colDetail"),
-          tags: [{ text: r.outcome, type: outcomeType(r.outcome) }],
+          tags: [{ text: outcomeText(r.outcome), type: outcomeType(r.outcome) }],
           rows: [
             { label: t("requestLogs.tipBlock"), value: r.blockReason || "—", strong: !!r.blockReason },
             { label: t("requestLogs.tipError"), value: r.errorMessage || "—", dim: !r.errorMessage },
@@ -255,7 +263,7 @@ onMounted(() => void load());
           <div class="row" style="justify-content: space-between">
             <span class="mono dim" style="font-size: 11px">{{ fmtTime(r.ts, true) }}</span>
             <span class="row" style="gap: 6px">
-              <n-tag size="tiny" :bordered="false" :type="outcomeType(r.outcome)">{{ r.outcome }}</n-tag>
+              <n-tag size="tiny" :bordered="false" :type="outcomeType(r.outcome)">{{ outcomeText(r.outcome) }}</n-tag>
               <n-tag size="tiny" :bordered="false" :type="statusType(r.status)">{{ r.status ?? "—" }}</n-tag>
             </span>
           </div>

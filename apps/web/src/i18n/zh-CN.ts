@@ -147,9 +147,9 @@ export default {
     "queryUsage": "查用量",
     "refreshInfo": "刷新",
     "more": "更多",
-    "token": "刷新凭证（用 refresh_token 换）",
-    "relogin": "重新授权（重新登录这个号）",
-    "revive": "恢复额度（清掉封印）",
+    "token": "刷新凭证",
+    "relogin": "重新授权",
+    "revive": "恢复额度",
     "reset": "重置状态（清冷却与错误计数）",
     "rename": "改备注名",
     "remove": "删除账号",
@@ -170,6 +170,7 @@ export default {
     "requests": "{n} 次",
     "errors": "错 {n}",
     "addTitle": "添加账号",
+    "addHint": "OAuth 授权最稳；已经有 refresh_token 或 Console Key 的直接填对应标签页。",
     "tabOAuth": "浏览器授权（订阅号）",
     "tabRefresh": "粘贴 refresh_token",
     "tabKey": "Console Key",
@@ -262,7 +263,11 @@ export default {
     "tipTotalMs": "总耗时",
     "tipStream": "流式",
     "tipBlock": "拦截原因",
-    "tipError": "错误"
+    "tipError": "错误",
+    "outcomeOk": "成功",
+    "outcomeBlocked": "拦截",
+    "outcomeError": "错误",
+    "status": "状态 {n}"
   },
   "runtimeLogs": {
     "title": "运行日志",
@@ -274,7 +279,11 @@ export default {
     "allLevels": "全部级别",
     "searchPlaceholder": "搜内容",
     "auto": "自动刷新",
-    "autoHint": "每 5 秒重新拉一次（默认关：对照日志时内容自己跳很难受）"
+    "autoHint": "每 5 秒重新拉一次（默认关：对照日志时内容自己跳很难受）",
+    "levelInfo": "信息",
+    "levelWarn": "警告",
+    "levelError": "错误",
+    "levelDebug": "调试"
   },
   "templates": {
     "available": "可切换",
@@ -354,6 +363,21 @@ export default {
     "modelsSource": "来源",
     "aboutTitle": "关于",
     "version": "版本",
-    "panelPath": "面板路径"
+    "panelPath": "面板路径",
+    "egressTitle": "出口检测",
+    "egressRun": "立即检测",
+    "egressHint": "换了代理不用重启就能验：同时跑一次带代理和一次直连，比对出口 IP。",
+    "egressProxy": "出站代理",
+    "egressProxied": "经代理的出口",
+    "egressDirect": "直连的出口",
+    "egressNone": "未配置",
+    "limitsTitle": "模型映射（上下文限制）",
+    "limitsHint": "按模型配上下文上限；没配的走兜底值，目录里新增模型会自动继承。守卫模式下超限会被拦或压缩。",
+    "limitsFallback": "兜底上下文",
+    "limitsFallbackOut": "兜底输出上限",
+    "limitsModel": "模型",
+    "limitsContext": "上下文上限",
+    "limitsOutput": "输出上限",
+    "limitsSaved": "模型限制已更新"
   }
 };

@@ -147,9 +147,9 @@ export default {
     "queryUsage": "Usage",
     "refreshInfo": "Refresh",
     "more": "More",
-    "token": "Refresh token (exchange refresh_token)",
-    "relogin": "Re-authorize (log this account in again)",
-    "revive": "Revive quota (clear the seal)",
+    "token": "Refresh token",
+    "relogin": "Re-authorize",
+    "revive": "Revive quota",
     "reset": "Reset state (cooldown and error count)",
     "rename": "Rename",
     "remove": "Delete account",
@@ -170,6 +170,7 @@ export default {
     "requests": "{n} req",
     "errors": "{n} err",
     "addTitle": "Add account",
+    "addHint": "OAuth is the most reliable; if you already have a refresh_token or Console Key, use the matching tab.",
     "tabOAuth": "Browser authorization (subscription)",
     "tabRefresh": "Paste refresh_token",
     "tabKey": "Console key",
@@ -262,7 +263,11 @@ export default {
     "tipTotalMs": "Total",
     "tipStream": "Streaming",
     "tipBlock": "Blocked by",
-    "tipError": "Error"
+    "tipError": "Error",
+    "outcomeOk": "OK",
+    "outcomeBlocked": "Blocked",
+    "outcomeError": "Error",
+    "status": "Status {n}"
   },
   "runtimeLogs": {
     "title": "Runtime logs",
@@ -274,7 +279,11 @@ export default {
     "allLevels": "All levels",
     "searchPlaceholder": "Search message",
     "auto": "Auto refresh",
-    "autoHint": "Re-fetch every 5s (off by default: jumping content makes logs hard to read)"
+    "autoHint": "Re-fetch every 5s (off by default: jumping content makes logs hard to read)",
+    "levelInfo": "Info",
+    "levelWarn": "Warn",
+    "levelError": "Error",
+    "levelDebug": "Debug"
   },
   "templates": {
     "available": "Available",
@@ -354,6 +363,21 @@ export default {
     "modelsSource": "Source",
     "aboutTitle": "About",
     "version": "Version",
-    "panelPath": "Panel path"
+    "panelPath": "Panel path",
+    "egressTitle": "Egress check",
+    "egressRun": "Check now",
+    "egressHint": "Verify a new proxy without restarting: one proxied and one direct probe, then compare exit IPs.",
+    "egressProxy": "Outbound proxy",
+    "egressProxied": "Via proxy",
+    "egressDirect": "Direct",
+    "egressNone": "not configured",
+    "limitsTitle": "Model limits",
+    "limitsHint": "Per-model context limits. Unset models fall back to the default, so new catalog models inherit it automatically.",
+    "limitsFallback": "Default context",
+    "limitsFallbackOut": "Default max output",
+    "limitsModel": "Model",
+    "limitsContext": "Context limit",
+    "limitsOutput": "Max output",
+    "limitsSaved": "Model limits updated"
   }
 };
