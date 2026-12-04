@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { NButton, NDropdown, NIcon, NMenu, NSpin, NTag, NTooltip } from "naive-ui";
-import { LanguageOutline, LogOutOutline, MenuOutline } from "@vicons/ionicons5";
+import { MenuOutline } from "@vicons/ionicons5";
 
-/* 官方 Claude 图形（来自 simple-icons 的品牌矢量），不是自己画的 */
 import claudeIcon from "../../assets/claude.svg";
 import { NAV } from "../../navigation";
 import { useNetActivity } from "../../composables/useNetActivity";
@@ -11,10 +10,8 @@ import { useAppLocale } from "../../i18n";
 import type { LocaleCode } from "../../i18n";
 
 /**
- * 顶栏：一行品牌与全局状态，一行横排导航，整体 sticky 吸顶。
- *
- * 横排而不是侧栏：数据表页最怕两侧同时被挤，侧栏一上来就吃掉 220px；
- * 顶栏把宽度完整留给内容。
+ * 顶栏。结构与 codex-gateway 的 AppHeader 一致：
+ * 一行「品牌 + 全局状态 + 语言/退出」，一行横排导航，整体 sticky。
  */
 defineProps<{
   authed: boolean;
@@ -48,13 +45,12 @@ const langOptions = [
       </n-button>
 
       <img :src="claudeIcon" alt="Claude" class="brand-logo" />
-      <strong class="brand-name">ClaudeGate</strong>
-      <n-tag v-if="version" size="tiny" :bordered="false" class="mono" style="opacity: 0.7;">v{{ version }}</n-tag>
+      <strong style="font-size: 15px; letter-spacing: 0.3px;">ClaudeGate</strong>
+      <n-tag v-if="version" size="tiny" :bordered="false" class="mono" style="opacity: 0.6;">v{{ version }}</n-tag>
 
-      <div class="spacer" />
+      <div style="flex: 1" />
 
-      <!-- 号池可用数：最常问的问题就是「还有号能跑吗」 -->
-      <n-tooltip v-if="authed && pool">
+      <n-tooltip v-if="authed && pool" placement="bottom">
         <template #trigger>
           <n-tag size="small" :bordered="false" :type="pool.active > 0 ? 'success' : 'error'">
             {{ pool.active }} / {{ pool.total }}
@@ -63,27 +59,27 @@ const langOptions = [
         {{ t("nav.pool") }}
       </n-tooltip>
 
-      <n-tooltip placement="bottom-end">
+      <n-tooltip placement="bottom">
         <template #trigger>
-          <span class="net" :class="{ 'is-active': active }">
+          <span class="net-indicator" :class="{ 'is-active': active }">
             <n-spin v-if="active" :size="12" />
             <span v-else class="net-dot" />
-            <span v-if="active" class="num">{{ pending }}</span>
+            <span class="net-text">{{ active ? pending : "" }}</span>
           </span>
         </template>
         {{ active ? label : t("nav.idle") }}
       </n-tooltip>
 
-      <n-dropdown trigger="click" :options="langOptions" @select="(k: string) => setLocale(k as LocaleCode)">
-        <n-button size="tiny" quaternary>
-          <template #icon><n-icon :component="LanguageOutline" /></template>
-          {{ locale === "zh-CN" ? "中" : "EN" }}
-        </n-button>
-      </n-dropdown>
+      <n-tooltip placement="bottom">
+        <template #trigger>
+          <n-dropdown trigger="click" :options="langOptions" @select="(k: string) => setLocale(k as LocaleCode)">
+            <n-button size="tiny" quaternary>{{ locale === "zh-CN" ? "中文" : "EN" }}</n-button>
+          </n-dropdown>
+        </template>
+        {{ t("nav.language") }}
+      </n-tooltip>
 
-      <n-button v-if="authed" size="tiny" quaternary @click="emit('logout')">
-        <template #icon><n-icon :component="LogOutOutline" /></template>
-      </n-button>
+      <n-button v-if="authed" size="tiny" quaternary @click="emit('logout')">{{ t("nav.logout") }}</n-button>
     </div>
 
     <div v-if="!isMobile && authed" class="app-header-nav">

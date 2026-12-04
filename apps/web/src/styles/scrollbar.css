@@ -1,79 +1,56 @@
 /*
- * 滚动条。
+ * 滚动条：只给"真正的原生滚动区"上样式。
  *
- * 只给「自己管理的原生滚动区」上样式（页面、设置了内高的容器、文本域、下拉菜单）。
- * **不要**碰 .n-scrollbar-container / .n-data-table-base-table-body ——
- * naive 的滚动条是「原生 overflow 隐藏 + 自己画导轨」，两边同时出现就是两条滚动条，
- * 而且滚动范围不一致（表现为「底部两条横条，其中一条永远滑不到最右」）。
+ * 血泪教训：naive-ui 的 Scrollbar 内部是"原生 overflow 隐藏 + 自己画导轨"，
+ * 一旦用 ::-webkit-scrollbar 把 .n-scrollbar-container / .n-data-table-base-table-body
+ * 的原生滚动条又显示出来，就等于同一个容器上有两条滚动条（一条原生的、一条 naive 的），
+ * 而且两条的滚动范围不一致 —— 这就是"表格底部两条横条、其中一条永远滑不到最右"。
+ *
+ * 结论：naive 的容器交给 naive 自己管（它自带导轨），这里一概不碰。
  */
-
-:root {
-  --cg-scroll-thumb: rgba(122, 136, 160, 0.38);
-  --cg-scroll-thumb-hover: rgba(146, 162, 190, 0.62);
-  --cg-scroll-size: 10px;
-}
-
 html,
-body,
-.cg-scroll,
+.pre-block,
+.model-scroll,
 textarea,
 .n-select-menu {
   scrollbar-width: thin;
-  scrollbar-color: var(--cg-scroll-thumb) transparent;
+  scrollbar-color: #3a4256 transparent;
 }
 
 html::-webkit-scrollbar,
-body::-webkit-scrollbar,
-.cg-scroll::-webkit-scrollbar,
+.pre-block::-webkit-scrollbar,
+.model-scroll::-webkit-scrollbar,
 textarea::-webkit-scrollbar,
 .n-select-menu::-webkit-scrollbar {
-  width: var(--cg-scroll-size);
-  height: var(--cg-scroll-size);
+  width: 8px;
+  height: 8px;
 }
 
 html::-webkit-scrollbar-track,
-body::-webkit-scrollbar-track,
-.cg-scroll::-webkit-scrollbar-track,
-textarea::-webkit-scrollbar-track {
+.pre-block::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* 用内描边把滑块做细：轨道透明，看起来像一根浮在上面的胶囊 */
 html::-webkit-scrollbar-thumb,
-body::-webkit-scrollbar-thumb,
-.cg-scroll::-webkit-scrollbar-thumb,
+.pre-block::-webkit-scrollbar-thumb,
+.model-scroll::-webkit-scrollbar-thumb,
 textarea::-webkit-scrollbar-thumb,
 .n-select-menu::-webkit-scrollbar-thumb {
-  background: var(--cg-scroll-thumb);
-  border: 2px solid transparent;
-  background-clip: content-box;
-  border-radius: 999px;
-  transition: background-color 0.18s ease;
+  background: #333c4e;
+  border-radius: 8px;
+  transition: background 0.2s ease;
 }
 
 html::-webkit-scrollbar-thumb:hover,
-body::-webkit-scrollbar-thumb:hover,
-.cg-scroll::-webkit-scrollbar-thumb:hover,
+.pre-block::-webkit-scrollbar-thumb:hover,
+.model-scroll::-webkit-scrollbar-thumb:hover,
 textarea::-webkit-scrollbar-thumb:hover,
 .n-select-menu::-webkit-scrollbar-thumb:hover {
-  background: var(--cg-scroll-thumb-hover);
-  background-clip: content-box;
+  background: #4a576f;
 }
 
-html::-webkit-scrollbar-corner,
-.cg-scroll::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* naive 自己的导轨只统一配色与粗细，不改结构 */
+/* naive 自己的导轨只统一配色，不改结构 */
 .n-scrollbar-rail__scrollbar {
-  background-color: var(--cg-scroll-thumb) !important;
-  border-radius: 999px;
-  transition: background-color 0.18s ease;
-}
-.n-scrollbar-rail__scrollbar:hover {
-  background-color: var(--cg-scroll-thumb-hover) !important;
-}
-.n-data-table .n-scrollbar-rail__scrollbar {
-  background-color: rgba(122, 136, 160, 0.3) !important;
+  background-color: #3a4256 !important;
+  border-radius: 8px;
 }

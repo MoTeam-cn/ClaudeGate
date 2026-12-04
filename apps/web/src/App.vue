@@ -72,24 +72,14 @@ watch(() => route.fullPath, () => window.scrollTo({ top: 0 }));
 
 const themeOverrides = {
   common: {
-    primaryColor: "#5b8cff",
-    primaryColorHover: "#7aa2ff",
-    primaryColorPressed: "#4b7ae6",
-    primaryColorSuppl: "#5b8cff",
-    borderRadius: "10px",
+    primaryColor: "#4c8dff",
+    primaryColorHover: "#6ba1ff",
+    primaryColorPressed: "#3b78e0",
+    borderRadius: "8px",
     fontFamily: "var(--font-sans)",
-    fontFamilyMono: "var(--font-mono)",
-    bodyColor: "#0b0d11",
-    cardColor: "#12151b",
-    modalColor: "#181c24",
-    popoverColor: "#181c24",
-    tableColor: "#12151b",
-    borderColor: "#232833",
-    dividerColor: "#1b202a",
-    textColorBase: "#e9edf5"
+    fontFamilyMono: "var(--font-mono)"
   },
-  Card: { borderColor: "#232833", paddingSmall: "14px 16px" },
-  DataTable: { thColor: "#12151b", tdColor: "#0f1218", borderColor: "#1b202a" }
+  Card: { paddingSmall: isMobile.value ? "10px 12px" : "16px 18px" }
 };
 </script>
 
@@ -103,7 +93,7 @@ const themeOverrides = {
 
           <router-view v-if="isLogin" />
 
-          <template v-else>
+          <div v-if="!isLogin" class="app-shell">
             <top-bar
               :authed="authed"
               :is-mobile="isMobile"
@@ -115,16 +105,14 @@ const themeOverrides = {
               @logout="logout"
             />
 
-            <main class="app-main">
-              <div class="page">
-                <router-view v-slot="{ Component }">
-                  <transition name="fade" mode="out-in" appear>
-                    <component :is="Component" :key="String(route.name ?? '')" />
-                  </transition>
-                </router-view>
-              </div>
+            <main class="app-main" :style="{ padding: isMobile ? '10px' : '16px 20px' }">
+              <router-view v-slot="{ Component }">
+                <transition name="fade" mode="out-in" appear>
+                  <component :is="Component" :key="String(route.name ?? '')" />
+                </transition>
+              </router-view>
             </main>
-          </template>
+          </div>
 
           <n-drawer v-model:show="drawerOpen" :width="220" placement="left">
             <n-drawer-content title="ClaudeGate" closable>

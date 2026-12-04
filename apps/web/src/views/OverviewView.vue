@@ -80,7 +80,7 @@ const stuck = computed(() => {
 
     <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
 
-    <div v-if="loading && !data" class="auto-grid">
+    <div v-if="loading && !data" class="grid">
       <n-skeleton v-for="i in 4" :key="i" height="104px" :sharp="false" />
     </div>
 
@@ -168,7 +168,7 @@ const stuck = computed(() => {
           <n-card size="small" :title="t('overview.stuckTitle')">
             <div v-if="stuck.length" class="stack" style="gap: 8px;">
               <div v-for="s in stuck" :key="s.key" class="row" style="justify-content: space-between; gap: 8px;">
-                <div class="cell" style="min-width: 0;">
+                <div class="cell-line" style="min-width: 0;">
                   <n-tag size="tiny" :bordered="false" :type="s.type">{{ s.why }}</n-tag>
                   <span style="font-size: 12.5px;">{{ s.label }}</span>
                 </div>
