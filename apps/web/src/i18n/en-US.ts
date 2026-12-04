@@ -172,6 +172,13 @@ export default {
     "addTitle": "Add account",
     "email": "Email",
     "resetsAt": "resets",
+    "export": "Export",
+    "batchImport": "Batch import",
+    "batchHint": "One per line, as \"label|secret\". The label is optional; lines starting with # are skipped.",
+    "batchPlaceholder": "primary | sk-ant-xxx\nbackup | sk-ant-yyy",
+    "batchResult": "Imported: {ok} ok, {bad} failed",
+    "batchStart": "Import",
+    "tokenRound": "{ok} refreshed, {bad} failed this round",
     "oauthUrlHint": "Open this URL in a browser, then paste the full address back here (it must contain code and state).",
     "callbackPlaceholder": "Paste the full callback URL, e.g. https://…/callback?code=…&state=…",
     "addHint": "OAuth is the most reliable; if you already have a refresh_token or Console Key, use the matching tab.",
@@ -383,6 +390,10 @@ export default {
     "limitsModel": "Model",
     "limitsContext": "Context limit",
     "limitsOutput": "Max output",
-    "limitsSaved": "Model limits updated"
+    "limitsSaved": "Model limits updated",
+    "hiddenModels": "Hidden models",
+    "hiddenModelsHint": "Selected models disappear from the public list",
+    "hiddenModelsNote": "Hiding only affects /v1/models. Clients with a cached list may still use them.",
+    "hiddenSaved": "Hidden list updated"
   }
 };

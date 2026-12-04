@@ -132,6 +132,26 @@ interface LimitsState {
   guard: string;
   headroom: number;
 }
+/** 隐藏模型：选中即对外不可见，保存后立刻重算对外清单 */
+const allModels = ref<Array<{ id: string; label: string; hidden: boolean }>>([]);
+const hiddenIds = ref<string[]>([]);
+
+async function loadHidden(): Promise<void> {
+  const c = await get<{ models?: Array<{ id: string; label: string; hidden: boolean }> }>("/models");
+  allModels.value = c.models ?? [];
+  hiddenIds.value = allModels.value.filter((m) => m.hidden).map((m) => m.id);
+}
+
+async function saveHidden(): Promise<void> {
+  const r = await exec("hidden", () => post<{ count: number; total: number }>("/models/disable", { ids: hiddenIds.value }),
+    { success: "settings.hiddenSaved" });
+  if (r.ok) await loadHidden();
+}
+
+const modelPickOptions = computed(() =>
+  allModels.value.map((m) => ({ label: m.label + "（" + m.id + "）", value: m.id }))
+);
+
 const limits = ref<LimitsState>({
   fallback: { context: null, maxOutput: null },
   models: [],
@@ -219,6 +239,7 @@ async function pruneNow(): Promise<void> {
 onMounted(() => {
   void load();
   void loadLimits();
+  void loadHidden();
 });
 </script>
 
@@ -390,6 +411,25 @@ onMounted(() => {
               :max-height="320"
               :row-key="(m: LimitRow) => m.id"
             />
+            <div style="border-top: 1px solid #1e222b; padding-top: 12px;">
+              <div class="field-label">{{ t("settings.hiddenModels") }}</div>
+              <div class="row" style="gap: 12px; align-items: flex-start;">
+                <n-select
+                  v-model:value="hiddenIds"
+                  multiple
+                  filterable
+                  clearable
+                  style="flex: 1 1 0;"
+                  :options="modelPickOptions"
+                  :placeholder="t('settings.hiddenModelsHint')"
+                  :max-tag-count="4"
+                />
+                <n-button size="small" type="primary" :loading="isBusy('hidden')" @click="saveHidden">
+                  {{ t("common.save") }}
+                </n-button>
+              </div>
+              <div class="dim" style="font-size: 12px; margin-top: 6px;">{{ t("settings.hiddenModelsNote") }}</div>
+            </div>
           </n-space>
         </n-collapse-item>
       </n-collapse>

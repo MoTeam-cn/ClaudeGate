@@ -3,7 +3,7 @@ import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NDataTable, NDropdown, NForm,
-  NFormItem, NInput, NModal, NSpace, NSpin, NTabPane, NTabs, NTag
+  NFormItem, NInput, NModal, NRadioButton, NRadioGroup, NSpace, NSpin, NTabPane, NTabs, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
@@ -14,7 +14,7 @@ import { useAction, useAsync } from "../composables/useAsync";
 import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
-import { dialogBox } from "../ui";
+import { dialogBox, toast } from "../ui";
 import { countdown, expiresIn, fmtTime } from "../utils/format";
 import { lines, tip } from "../utils/tooltip";
 import { usageLabel, usagePct } from "../utils/usage";
@@ -98,7 +98,44 @@ async function submitRename(): Promise<void> {
 /* ---------- 批量 ---------- */
 async function bulk(kind: "usage" | "token"): Promise<void> {
   const r = await exec("bulk-" + kind, () => post("/accounts/" + kind, { all: true }));
-  if (r.ok) await load(true);
+  if (!r.ok) return;
+  await load(true);
+  /* 刷完凭证顺手把巡检状态取回来，告诉用户这一轮到底成了几个 */
+  if (kind === "token") {
+    const st = await get<TokenState>("/accounts/token-state");
+    toast.info(t("accounts.tokenRound", { ok: st.lastRefreshed ?? 0, bad: st.lastFailed ?? 0 }));
+  }
+}
+
+/* ---------- 导出 / 批量导入 ---------- */
+interface TokenState { lastRefreshed?: number; lastFailed?: number; lastScanned?: number }
+
+async function exportAccounts(): Promise<void> {
+  const r = await exec("export", () => get<unknown>("/accounts/export"));
+  if (!r.ok || !r.value) return;
+  /* 导出内容不含任何凭据原文（core 只回 id/label/kind/status/email/scope/expiresAt 与两个布尔） */
+  const blob = new Blob([JSON.stringify(r.value, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "claudegate-accounts-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+interface BatchResult { created: number; failed: number; errors: string[] }
+const batch = ref({ show: false, kind: "apikey" as "apikey" | "oauth", lines: "", result: null as BatchResult | null });
+
+function openBatch(): void {
+  batch.value = { show: true, kind: "apikey", lines: "", result: null };
+}
+
+async function submitBatch(): Promise<void> {
+  const r = await exec("batch", () =>
+    post<BatchResult>("/accounts/batch", { kind: batch.value.kind, lines: batch.value.lines }));
+  if (!r.ok || !r.value) return;
+  batch.value.result = r.value;
+  await load(true);
 }
 
 /* ---------- 添加（抽屉，比弹窗更适合分步） ---------- */
@@ -385,11 +422,15 @@ onMounted(() => void load());
       <template #header-extra>
         <n-space align="center" :size="8">
           <n-button size="small" type="primary" @click="openAdd">{{ t("accounts.add") }}</n-button>
+          <n-button size="small" @click="openBatch">{{ t("accounts.batchImport") }}</n-button>
           <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
             {{ t("accounts.usageAll") }}
           </n-button>
           <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
             {{ t("accounts.tokenAll") }}
+          </n-button>
+          <n-button size="small" quaternary :loading="isBusy('export')" @click="exportAccounts">
+            {{ t("accounts.export") }}
           </n-button>
           <n-button size="small" quaternary :loading="loading" @click="load()">
             {{ t("accounts.refreshList") }}
@@ -492,6 +533,36 @@ onMounted(() => void load());
           </div>
         </n-tab-pane>
       </n-tabs>
+    </n-modal>
+
+    <!-- 批量导入 -->
+    <n-modal v-model:show="batch.show" preset="card" :title="t('accounts.batchImport')" style="width: 560px" :bordered="false">
+      <n-space vertical :size="12">
+        <n-alert type="info" :bordered="false">{{ t("accounts.batchHint") }}</n-alert>
+        <n-radio-group v-model:value="batch.kind" size="small">
+          <n-space>
+            <n-radio-button value="apikey">{{ t("accounts.kindKey") }}</n-radio-button>
+            <n-radio-button value="oauth">{{ t("accounts.kindOauth") }}</n-radio-button>
+          </n-space>
+        </n-radio-group>
+        <n-input
+          v-model:value="batch.lines"
+          type="textarea"
+          :autosize="{ minRows: 6, maxRows: 14 }"
+          :placeholder="t('accounts.batchPlaceholder')"
+        />
+        <n-alert v-if="batch.result" :type="batch.result.failed ? 'warning' : 'success'" :bordered="false">
+          {{ t("accounts.batchResult", { ok: batch.result.created, bad: batch.result.failed }) }}
+          <div v-for="(e, i) in batch.result.errors" :key="i" class="mono" style="margin-top: 4px;">{{ e }}</div>
+        </n-alert>
+        <div class="row">
+          <div class="spacer" />
+          <n-button @click="batch.show = false">{{ t("common.close") }}</n-button>
+          <n-button type="primary" :loading="isBusy('batch')" :disabled="!batch.lines.trim()" @click="submitBatch">
+            {{ t("accounts.batchStart") }}
+          </n-button>
+        </div>
+      </n-space>
     </n-modal>
 
     <!-- 重新授权 -->

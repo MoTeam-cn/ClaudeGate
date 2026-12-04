@@ -4,10 +4,9 @@ import { useI18n } from "vue-i18n";
 import {
   NButton, NCard, NCheckbox, NDataTable, NDropdown, NForm,
   NModal,
-  NFormItem, NIcon, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag
+  NFormItem, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
-import { EllipsisHorizontal } from "@vicons/ionicons5";
 
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
@@ -232,9 +231,7 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
         else if (key === "del") remove(k);
       }
     }, {
-      trigger: () => h(NButton, { size: "tiny", quaternary: true }, {
-        icon: () => h(NIcon, null, { default: () => h(EllipsisHorizontal) })
-      })
+      trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
     })
   }
 ]);

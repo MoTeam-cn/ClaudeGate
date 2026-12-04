@@ -172,6 +172,13 @@ export default {
     "addTitle": "添加账号",
     "email": "邮箱",
     "resetsAt": "重置",
+    "export": "导出",
+    "batchImport": "批量导入",
+    "batchHint": "一行一个，格式为「备注|凭据」。备注可以省略（只写凭据也行）；以 # 开头的行会被跳过。",
+    "batchPlaceholder": "主力号 | sk-ant-xxx\n备用号 | sk-ant-yyy",
+    "batchResult": "导入完成：成功 {ok} 个，失败 {bad} 个",
+    "batchStart": "开始导入",
+    "tokenRound": "本轮刷新 {ok} 个，失败 {bad} 个",
     "oauthUrlHint": "在浏览器里打开下面这个地址完成授权，完成后把地址栏的整条链接复制回来（要带 code 和 state）。",
     "callbackPlaceholder": "粘贴完整回调链接，例如 https://…/callback?code=…&state=…",
     "addHint": "OAuth 授权最稳；已经有 refresh_token 或 Console Key 的直接填对应标签页。",
@@ -383,6 +390,10 @@ export default {
     "limitsModel": "模型",
     "limitsContext": "上下文上限",
     "limitsOutput": "输出上限",
-    "limitsSaved": "模型限制已更新"
+    "limitsSaved": "模型限制已更新",
+    "hiddenModels": "隐藏模型",
+    "hiddenModelsHint": "选中即对客户端不可见",
+    "hiddenModelsNote": "隐藏只影响 /v1/models 的对外清单，已有客户端缓存旧清单仍可能用到它。",
+    "hiddenSaved": "隐藏清单已更新"
   }
 };
