@@ -7,13 +7,11 @@ import { NButton, NCard, NInput, NSpace, NText } from "naive-ui";
 import logoUrl from "../assets/logo.svg";
 import { errorText } from "../i18n/api";
 import { ensureSession, login } from "../api/session";
-import { useUi } from "../ui";
+import { toast } from "../ui";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { message } = useUi();
-
 const key = ref("");
 const busy = ref(false);
 
@@ -24,7 +22,7 @@ function next(): string {
 async function submit(): Promise<void> {
   const v = key.value.trim();
   if (!v) {
-    message.warning(t("login.required"));
+    toast.warning(t("login.required"));
     return;
   }
   busy.value = true;
@@ -34,7 +32,7 @@ async function submit(): Promise<void> {
     key.value = "";
     void router.replace(next() || "/overview");
   } catch (e) {
-    message.error(t("login.invalid") + ": " + errorText(e));
+    toast.error(t("login.invalid") + ": " + errorText(e));
   } finally {
     busy.value = false;
   }
