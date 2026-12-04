@@ -138,6 +138,7 @@ export async function handleGet(
           stegoMode: cfg.stegoMode,
           reqIdInResponse: cfg.reqIdInResponse,
           injectMissing: cfg.injectMissing,
+          deviceIdMode: cfg.deviceIdMode,
           logRetentionDays: Number(settings.get("logRetentionDays", "14")),
           runtimeLogMax: Number(settings.get("runtimeLogMax", "20000"))
         }

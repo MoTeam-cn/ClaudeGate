@@ -142,7 +142,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
       ? (String(env.TRANSPORT ?? "auto").toLowerCase() as Config["transport"])
       : "auto",
     deviceIdMode,
-    /* 派生会话每 6 小时换一次：真客户端的会话活不了那么久，一个 ID 用半年本身就是特征 */
+    /* 会话静默 6 小时才换新：长对话中途不硬切，一个 ID 也不会用上半年 */
     sessionIdTtlSec: num(env.SESSION_ID_TTL_SEC, 21600),
     rewriteUserId: (USER_ID_MODES as readonly string[]).includes(String(env.REWRITE_USER_ID ?? "device").toLowerCase())
       ? (String(env.REWRITE_USER_ID ?? "device").toLowerCase() as Config["rewriteUserId"])
@@ -274,4 +274,8 @@ export function applyRuntimeSettings(cfg: Config, patch: Record<string, string>)
   if (patch.injectMissing !== undefined) {
     cfg.injectMissing = patch.injectMissing === "true" || patch.injectMissing === "1";
   }
+
+  /* 设备指纹：每号一个还是一起共用一个 device_id。热生效，下一笔请求就按新值走 */
+  const dev = patch.deviceIdMode;
+  if (dev === "shared" || dev === "per-account") cfg.deviceIdMode = dev;
 }

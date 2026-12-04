@@ -359,7 +359,7 @@ naive-ui 对应关系：
 - 管理接口 `admin.ts` 一张表 **37 条**（`/api/accounts|keys|logs|models|settings|oauth|admin|net`），
   另有会话 3 条、模板 5 条、更新检查 1 条、`/api/panel/info`
 - 页面 **8 个**：登录、概览、号池、请求日志、运行日志、Key、模板、设置
-- 断言：core **1203**、api **60**、web **17**、spike **16**，三处 `tsc --noEmit` 全 0
+- 断言：core **1206**、api **60**、web **17**、spike **16**，三处 `tsc --noEmit` 全 0
 - 表现层最后整体对齐 codex-gateway 的设计系统（`styles/base.css` 与 `scrollbar.css` 原样搬过来）
 - 新增 `GET /api/update`：查 GitHub Releases 提示新版；配 `.github/workflows/release.yml`，
   推 `v*` tag 自动建 Release

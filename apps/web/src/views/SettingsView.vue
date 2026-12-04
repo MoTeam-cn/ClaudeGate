@@ -19,6 +19,8 @@ interface Settings {
   stegoMode: string;
   reqIdInResponse: string;
   injectMissing: boolean;
+  /** per-account：每号一个 device_id / shared：全池共用一个 */
+  deviceIdMode: string;
   logRetentionDays: number;
   runtimeLogMax: number;
 }
@@ -40,7 +42,7 @@ const dialog = dialogBox.api;
 
 const EMPTY: Settings = {
   guardMode: "strict", stegoMode: "block", reqIdInResponse: "error",
-  injectMissing: false, logRetentionDays: 14, runtimeLogMax: 20000
+  injectMissing: false, deviceIdMode: "per-account", logRetentionDays: 14, runtimeLogMax: 20000
 };
 
 const form = ref<Settings>({ ...EMPTY });
@@ -82,6 +84,12 @@ async function save(): Promise<void> {
   const r = await exec("save", () => post("/settings", patch), { success: "settings.savedHint" });
   if (r.ok) await load();
 }
+
+/* 设备指纹：单 IP 小号池更适合共用（一台设备登几个号），多 IP 大号池适合按号分 */
+const deviceIdOptions = computed(() => [
+  { label: t("settings.devicePerAccount"), value: "per-account" },
+  { label: t("settings.deviceShared"), value: "shared" }
+]);
 
 const guardOptions = computed(() => [
   { label: t("settings.guardStrict"), value: "strict" },
@@ -281,11 +289,16 @@ onMounted(() => {
               <div class="field-label">{{ t("settings.reqId") }}</div>
               <n-select v-model:value="form.reqIdInResponse" size="small" :options="reqIdOptions" style="width: 100%" />
             </div>
+            <div style="width: 220px">
+              <div class="field-label">{{ t("settings.deviceIdMode") }}</div>
+              <n-select v-model:value="form.deviceIdMode" size="small" :options="deviceIdOptions" style="width: 100%" />
+            </div>
             <div>
               <div class="field-label">{{ t("settings.injectMissing") }}</div>
               <n-switch v-model:value="form.injectMissing" size="small" />
             </div>
           </div>
+          <div class="dim" style="font-size: 12px; margin-top: 8px">{{ t("settings.deviceIdHint") }}</div>
         </n-collapse-item>
 
         <!-- 日志 -->

@@ -17,7 +17,7 @@ import path from "node:path";
 import { createGateway } from "../src/server.ts";
 import { checkIdentity, IDENTITY_LINES, systemDigest } from "../src/security/identity.ts";
 import { sharedDeviceId } from "../src/userid.ts";
-import { bodySessionOf, deriveSessionId, resolveSessionId } from "../src/session-id.ts";
+import { bodySessionOf, liveSessionCount, resetSessionTracker, resolveSessionId } from "../src/session-id.ts";
 import { BILLING_HEADER_PREFIX } from "../src/fingerprint/attribution.ts";
 import { signGatewayToken } from "../src/tokens.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
@@ -163,21 +163,47 @@ ok("共用 device_id 落到了 settings", sharedGw.settings.get("sharedDeviceId"
    上游看到「同设备、同会话、三个号」——物理上不可能的组合 */
 const NOW = 1_800_000_000_000;
 const ttl = 21600;
-const a1 = deriveSessionId("key1|acc1", ttl, NOW);
-const a1Again = deriveSessionId("key1|acc1", ttl, NOW + 1000 * 60 * 30);
-const a2 = deriveSessionId("key1|acc2", ttl, NOW);
-const a1Later = deriveSessionId("key1|acc1", ttl, NOW + 1000 * ttl);
+const HOUR = 3600 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/;
 
-ok("同 Key 同账号，窗口内会话 id 稳定", a1 === a1Again, a1 + " vs " + a1Again);
-ok("同 Key 不同账号，会话 id 不同", a1 !== a2, a1 + " vs " + a2);
-ok("过了窗口会话 id 换新", a1 !== a1Later, a1 + " vs " + a1Later);
-ok("派生会话 id 是 uuid 形状", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/.test(a1), a1);
-ok("TTL=0 时不轮转", deriveSessionId("k|a", 0, NOW) === deriveSessionId("k|a", 0, NOW + 1e12));
+/** 一次「取会话」的简写 */
+function sessionAt(accountId: string, atMs: number, idleSec = ttl, seed = "key1"): string {
+  return resolveSessionId({ seed, accountId, ttlSec: idleSec, nowMs: atMs }).id;
+}
 
-eq("客户端头优先", resolveSessionId({ headerSession: "h-1", bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl }).id, "h-1");
-eq("没有头时用 body 里的", resolveSessionId({ bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl }).id, "b-1");
+resetSessionTracker();
+const sessA = sessionAt("acc1", NOW);
+ok("派生会话是 uuid 形状", UUID_RE.test(sessA), sessA);
+ok("同一账号连续请求沿用同一个会话", sessionAt("acc1", NOW + 30 * 60 * 1000) === sessA);
+ok("同 Key 不同账号的会话不同", sessionAt("acc2", NOW + 30 * 60 * 1000) !== sessA);
+ok("静默未超时就不换", sessionAt("acc1", NOW + 5 * HOUR) === sessA);
+
+/* 静默超过窗口：换下一个，而不是在会话中途硬切 */
+resetSessionTracker();
+const beforeIdle = sessionAt("acc1", NOW);
+const afterIdle = sessionAt("acc1", NOW + ttl * 1000 + 1000);
+ok("静默超过窗口后换新会话", beforeIdle !== afterIdle, beforeIdle + " vs " + afterIdle);
+ok("换新之后继续请求仍然稳定", sessionAt("acc1", NOW + ttl * 1000 + 2 * HOUR) === afterIdle);
+
+/* 活跃中不断续期：一直有请求就永远不换（真会话就是这么活的） */
+resetSessionTracker();
+const aliveStart = sessionAt("acc1", NOW);
+let tick = NOW;
+for (let i = 0; i < 24; i++) {
+  tick += ttl * 1000 * 0.5; /* 每半个窗口来一次请求，跨过 12 个窗口 */
+  if (sessionAt("acc1", tick) !== aliveStart) break;
+}
+ok("持续活跃的会话不会因为到点被切", sessionAt("acc1", tick) === aliveStart);
+
+resetSessionTracker();
+const forever = sessionAt("acc1", NOW, 0);
+ok("会话窗口=0 时永不轮换", sessionAt("acc1", NOW + 1000 * HOUR, 0) === forever);
+
+resetSessionTracker();
+eq("客户端头优先", resolveSessionId({ headerSession: "h-1", bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl, nowMs: NOW }).id, "h-1");
+eq("客户端头优先时不落活体表", liveSessionCount(), 0);
+eq("没有头时用 body 里的", resolveSessionId({ bodySession: "b-1", seed: "k", accountId: "a", ttlSec: ttl, nowMs: NOW }).id, "b-1");
 eq("都没有才派生", resolveSessionId({ seed: "k", accountId: "a", ttlSec: ttl, nowMs: NOW }).source, "derived");
-eq("派生结果与纯函数一致", resolveSessionId({ seed: "k|a", accountId: "", ttlSec: 0, nowMs: NOW }).id, deriveSessionId("k|a|", 0, NOW));
 
 /* body 里读 session_id */
 eq("从 body 读 session_id",

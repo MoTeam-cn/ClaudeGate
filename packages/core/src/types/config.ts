@@ -76,7 +76,10 @@ export interface Config {
   rewriteUserId: UserIdMode;
   /** device_id 怎么分配：按号一个 / 全池共用 */
   deviceIdMode: DeviceIdMode;
-  /** 派生会话 id 的轮转周期（秒）；0 表示不轮转 */
+  /**
+   * 派生会话的**静默窗口**（秒）：一个会话只要还在请求就一直沿用，
+   * 彻底静默超过这个时长之后，下一笔才开新会话。0 表示永不轮换。
+   */
   sessionIdTtlSec: number;
   tlsMin: string;
   /** 出站 TLS 密码套件；空串表示用 Node 默认 */
