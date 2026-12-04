@@ -11,7 +11,9 @@ import StatusTag from "../components/StatusTag.vue";
 import UsageBars from "../components/UsageBars.vue";
 import CopyField from "../components/CopyField.vue";
 import { useAction, useAsync } from "../composables/useAsync";
+import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
+import { tableScrollX } from "../utils/table";
 import { dialogBox } from "../ui";
 import { countdown, expiresIn } from "../utils/format";
 import { get, post, patch, del } from "../api/client";
@@ -205,6 +207,10 @@ function onMore(a: Account, key: string): void {
 }
 
 /* ---------- 表格 ---------- */
+/* 表格容器宽度：>=1080 时操作列全平铺，窄屏才收进「⋯」（照 codex 的做法） */
+const tableWrap = ref<HTMLElement | null>(null);
+const { width: wrapWidth } = useElementWidth(tableWrap);
+const wide = computed(() => wrapWidth.value >= 1080);
 const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colAccount"),
@@ -263,27 +269,55 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colActions"),
     key: "act",
-    width: 168,
+    width: 300,
     align: "right",
-    render: (a) => h(NSpace, { justify: "end", size: 4, wrap: false }, {
-      default: () => [
+    render: (a) => {
+      const primary = [
         h(NButton, {
           size: "tiny",
-          quaternary: true,
           loading: isBusy("usage:" + a.id),
           onClick: () => void op(a, "usage", "accounts.usageDone")
         }, { default: () => t("accounts.queryUsage") }),
-        h(NDropdown, {
-          trigger: "click",
-          options: moreOptions(a),
-          onSelect: (k: string) => onMore(a, k)
-        }, {
-          trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
-        })
-      ]
-    })
+        h(NButton, {
+          size: "tiny",
+          disabled: !a.hasRefreshToken || isBusy("token:" + a.id),
+          loading: isBusy("token:" + a.id),
+          onClick: () => void op(a, "token", "accounts.tokenDone")
+        }, { default: () => t("accounts.token") }),
+        h(NButton, {
+          size: "tiny",
+          disabled: a.kind !== "oauth",
+          onClick: () => openRelogin(a)
+        }, { default: () => t("accounts.relogin") })
+      ];
+      if (wide.value) {
+        return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
+          default: () => [
+            ...primary,
+            h(NButton, { size: "tiny", quaternary: true, loading: isBusy("revive:" + a.id), onClick: () => void op(a, "revive", "accounts.reviveDone") }, { default: () => t("accounts.revive") }),
+            h(NButton, { size: "tiny", quaternary: true, onClick: () => openRename(a) }, { default: () => t("accounts.rename") }),
+            h(NButton, { size: "tiny", type: "error", ghost: true, loading: isBusy("delete:" + a.id), onClick: () => void remove(a) }, { default: () => t("common.delete") })
+          ]
+        });
+      }
+      return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
+        default: () => [
+          ...primary,
+          h(NDropdown, {
+            trigger: "click",
+            options: moreOptions(a),
+            onSelect: (k: string) => onMore(a, k)
+          }, {
+            trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
+          })
+        ]
+      });
+    }
   }
 ]);
+
+/* scroll-x 按真实列宽算，写死数字到后面加列就滑不到最右 */
+const scrollX = computed(() => tableScrollX(columns.value as any));
 
 onMounted(() => void load());
 </script>
@@ -308,15 +342,17 @@ onMounted(() => void load());
 
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
-      <n-data-table
-        :columns="columns"
-        :data="rows"
-        :loading="loading"
-        :bordered="false"
-        size="small"
-        :row-key="(a: Account) => a.id"
-        :scroll-x="880"
-      />
+      <div ref="tableWrap" class="table-holder">
+        <n-data-table
+          :columns="columns"
+          :data="rows"
+          :loading="loading"
+          :bordered="false"
+          size="small"
+          :row-key="(a: Account) => a.id"
+          :scroll-x="scrollX"
+        />
+      </div>
     </n-card>
 
     <!-- 添加：抽屉里分三个 tab，比一个弹窗塞三种输入好读 -->
@@ -404,3 +440,12 @@ onMounted(() => void load());
     </n-drawer>
   </div>
 </template>
+<style scoped>
+/* 表格自己滚（n-data-table 内部），这里只负责量宽度，绝不再产生第二条横向滚动条 */
+.table-holder {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+</style>
