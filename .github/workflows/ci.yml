@@ -61,8 +61,11 @@ jobs:
       - name: 类型检查
         run: cd packages/core && bunx tsc --noEmit
 
+      # run-all.ts 用相对 CWD 的路径 spawn 每个测试文件，
+      # 所以必须站在 packages/core 里跑，不能在仓库根跑
       - name: 测试
-        run: bun packages/core/test/run-all.ts
+        working-directory: packages/core
+        run: bun test/run-all.ts
 
       # 这条是 Fastify 方案的成败线：
       # Docker 里跑的是 Bun，Fastify 必须能在 Bun 上起得来、hijack 得住流式、

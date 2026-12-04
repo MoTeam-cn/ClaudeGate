@@ -16,7 +16,7 @@
     "start:bun": "bun packages/core/src/index.ts",
     "typecheck": "npm -w @claudegate/core run typecheck",
     "test": "npm -w @claudegate/core run test",
-    "test:bun": "bun packages/core/test/run-all.ts",
+    "test:bun": "npm -w @claudegate/core run test:bun",
     "build": "npm -w @claudegate/core run build",
     "start:dist": "node packages/core/dist/src/index.js",
     "spike": "node --experimental-strip-types apps/api/spike.ts",
