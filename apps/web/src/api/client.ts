@@ -1,23 +1,84 @@
 import axios from "axios";
 import { reactive } from "vue";
 
+/*
+ * 票据的本地存取就放在这个文件里，不单独拆模块。
+ *
+ * 拆出去过一版，结果 apps/web/test/tracker.test.ts 在 Node 里直接跑 client.ts，
+ * 而 Node 的 ESM 解析器不吃无扩展名的相对 import（"../token" 找不到 "../token.ts"），
+ * Vite 那边又不能用带 .ts 的写法。放一起就绕开了这个两边都不讨好的地方。
+ * 存取只有十行，不值得为它引入构建期/运行时的分歧。
+ */
+const TICKET_KEY = "cg_ticket";
+
+let ticketMemo: string | null = null;
+
+/** 当前会话票据；没有就空串 */
+export function getTicket(): string {
+  if (ticketMemo === null) {
+    try {
+      ticketMemo = localStorage.getItem(TICKET_KEY) ?? "";
+    } catch {
+      /* 隐私模式下 localStorage 可能抛异常，当作没有票据 */
+      ticketMemo = "";
+    }
+  }
+  return ticketMemo;
+}
+
+export function setTicket(token: string): void {
+  ticketMemo = token;
+  try {
+    if (token) localStorage.setItem(TICKET_KEY, token);
+    else localStorage.removeItem(TICKET_KEY);
+  } catch {
+    /* 存不进去就只留内存里的这份，刷新要重登，可以接受 */
+  }
+}
+
 /**
  * 控制台 API 客户端。
  *
- * ===== 登录态 =====
- * 不再有「把管理员密钥存 localStorage、每个请求塞进请求头」这回事。
- * 密钥只在登录时 POST 一次，服务端回一个 HttpOnly Cookie 票据；
- * 这里要做的只有三件：
- *   1. 同源请求自动带上 Cookie（axios 默认行为，不需要手动塞任何令牌）
- *   2. 改状态的方法带 x-cg-csrf 头（跨站表单设不了自定义头）
- *   3. 401 时通知路由把用户送回登录页
+ * ===== 鉴权 =====
+ * 密钥只在登录时 POST 一次，服务端回一张 12 小时过期的票据；
+ * 之后每个请求带 `Authorization: Bearer <票据>`。
+ * 不用 Cookie —— 面板多半跑在 http 上，Secure Cookie 发不出去，
+ * 反代改写 Host/Path 也容易把 Cookie 作用域配错（表现为「登录成功但一刷新又回登录页」）。
  */
 export const http = axios.create({
   baseURL: "/api",
-  timeout: 30000,
-  /* 同源其实不需要，但把面板反代到另一个域名时（/api 走别的 host）这条就有用 */
-  withCredentials: true
+  timeout: 30000
 });
+
+/* ===== 后端统一的响应信封 =====
+ *   { code, data, msg, time, rid }
+ * code 是稳定的机器标识，前端拿它查自己的词条；msg 是后端按 Accept-Language 出的白话，
+ * 只在没有对应词条时兜底。rid 是请求 id，出问题时让用户贴这个就能定位。 */
+export interface Envelope<T> {
+  code: string;
+  data: T | null;
+  msg: string;
+  time: number;
+  rid: string;
+}
+
+/** 业务错误。视图层用 code 查 i18n，msg 只做兜底 */
+export class ApiError extends Error {
+  readonly code: string;
+  /** 后端按 Accept-Language 出的原话，只在没有对应词条时兜底 */
+  readonly msg: string;
+  readonly rid: string;
+  readonly status: number;
+
+  constructor(code: string, msg: string, rid: string, status: number) {
+    super(msg);
+    this.name = "ApiError";
+    this.code = code;
+    this.msg = msg;
+    this.rid = rid;
+    this.status = status;
+  }
+}
 
 /* ===== 401 处理 =====
  * 不在这里直接跳转 —— client 不该知道路由长什么样（而且会和 router 循环依赖）。
@@ -29,24 +90,13 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
 }
 
 /* ===== 全局请求追踪 =====
- * 顶部进度条、右上角转圈图标都看这一份状态。
- * 放在这里而不是每个页面各记一份 —— 否则「同时有两个请求在飞」就数不清了。 */
+ * 顶部进度条、右上角转圈图标都看这一份状态。 */
 export interface RequestState {
-  /** 在途请求数 */
   pending: number;
-  /** 本轮累计发出多少个（pending 归零时清空） */
   total: number;
-  /** 最近一个请求的说明，用于 tooltip */
   label: string;
-  /**
-   * 累计失败次数，**只增不清**。
-   *
-   * 一开始写的是「本轮是否出过错」，然后在 pending 归零时复位 ——
-   * 结果顶层进度条永远读不到那个 true，红灯从来没亮过。
-   * 改成单调计数：谁要判断「刚才是不是失败了」就自己记上次看到的值。
-   */
+  /** 累计失败次数，只增不清（谁要判断「刚才是不是失败了」就自己记上次的值） */
   errorSeq: number;
-  /** 最近一次请求耗时（毫秒） */
   lastMs: number;
 }
 
@@ -61,7 +111,8 @@ export const requestState = reactive<RequestState>({
 const startedAt = new WeakMap<object, number>();
 
 http.interceptors.request.use((cfg) => {
-  cfg.headers.set("x-cg-csrf", "1");
+  const ticket = getTicket();
+  if (ticket) cfg.headers.set("Authorization", "Bearer " + ticket);
 
   requestState.pending += 1;
   requestState.total += 1;
@@ -75,17 +126,9 @@ function settle(cfg: object | undefined, failed: boolean): void {
   if (failed) requestState.errorSeq += 1;
   const t0 = cfg ? startedAt.get(cfg) : undefined;
   if (t0) requestState.lastMs = Date.now() - t0;
-  /* 全部结束了才清空总数，否则并发的第二个请求会把计数抹掉 */
   if (requestState.pending === 0) requestState.total = 0;
 }
 
-/**
- * 这个请求是不是「登录态探测」本身。
- *
- * 不能只比 config.url === "/session"：走 baseURL 时它是相对路径，
- * 但用绝对地址打（测试、跨域调试）就变成 http://host/api/session 了。
- * 统一取 pathname 再比。
- */
 function isSessionProbe(rawUrl: string): boolean {
   let p = rawUrl;
   if (rawUrl.includes("://")) {
@@ -101,51 +144,67 @@ function isSessionProbe(rawUrl: string): boolean {
 http.interceptors.response.use(
   (r) => {
     settle(r.config as object, false);
+    /* 滑动续期：服务端快过期时会顺手发一张新的，这里悄悄换掉 */
+    const renewed = r.headers["x-cg-renew-token"];
+    if (typeof renewed === "string" && renewed) setTicket(renewed);
     return r;
   },
   (err) => {
     settle(err?.config as object | undefined, true);
     const status = err?.response?.status as number | undefined;
-    /* /session 的 401 是「没登录」，由登录流程自己处理；
-       在这儿再触发一次会把登录页自己踢走 */
-    if (status === 401 && !isSessionProbe(String(err?.config?.url ?? ""))) unauthorizedHandler?.();
+    /* /session 的 401 是「没登录」，由登录流程自己处理 */
+    if (status === 401 && !isSessionProbe(String(err?.config?.url ?? ""))) {
+      setTicket("");
+      unauthorizedHandler?.();
+    }
     return Promise.reject(err);
   }
 );
 
-/** core 的处理器统一回 { ok: true, data: ... }，这里拆掉信封 */
+/**
+ * 发出请求并拆掉信封。
+ * 非 OK 的 code 一律抛 ApiError —— 调用方只用处理「成功拿到 data」和「catch」两种。
+ */
+async function send<T>(fn: () => Promise<{ data: Envelope<T>; status: number }>): Promise<T> {
+  let res: { data: Envelope<T>; status: number };
+  try {
+    res = await fn();
+  } catch (e) {
+    /* 走到这里说明 HTTP 层面就失败了（401/403/500…），信封可能是空的 */
+    const ax = e as { response?: { status?: number; data?: Partial<Envelope<unknown>> } };
+    const env = ax.response?.data;
+    if (env && typeof env.code === "string") {
+      throw new ApiError(env.code, env.msg ?? "", env.rid ?? "", ax.response?.status ?? 0);
+    }
+    throw e;
+  }
+
+  const env = res.data;
+  if (env && typeof env.code === "string" && env.code !== "OK") {
+    throw new ApiError(env.code, env.msg ?? "", env.rid ?? "", res.status);
+  }
+  return env.data as T;
+}
+
 export async function get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
-  const r = await http.get(url, { params });
-  return (r.data as { data: T }).data;
+  return send<T>(() => http.get(url, { params }) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
 export async function post<T>(url: string, body?: unknown): Promise<T> {
-  const r = await http.post(url, body ?? {});
-  return (r.data as { data: T }).data;
+  return send<T>(() => http.post(url, body ?? {}) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
 export async function patch<T>(url: string, body?: unknown): Promise<T> {
-  const r = await http.patch(url, body ?? {});
-  return (r.data as { data: T }).data;
+  return send<T>(() => http.patch(url, body ?? {}) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
 export async function del<T>(url: string): Promise<T> {
-  const r = await http.delete(url);
-  return (r.data as { data: T }).data;
+  return send<T>(() => http.delete(url) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
-/**
- * 不走 data 信封的接口。
- * logs.requests / logs.runtime 是 { ok, rows, total } —— core 那两个处理器把结果
- * 摊在顶层而不是塞进 data，所以这里单独给一个原样返回的版本。
- */
-export async function getRaw<T>(url: string, params?: Record<string, unknown>): Promise<T> {
-  const r = await http.get(url, { params });
-  return r.data as T;
-}
-
-/** 从 axios 错误里挖出后端那句人话 */
+/** 后端原话，兜底用（正常路径应当走 i18n 词条） */
 export function errText(e: unknown): string {
-  const ax = e as { response?: { data?: { error?: { message?: string } } }; message?: string };
-  return ax?.response?.data?.error?.message ?? ax?.message ?? String(e);
+  if (e instanceof ApiError) return e.msg || e.code;
+  const ax = e as { message?: string };
+  return ax?.message ?? String(e);
 }

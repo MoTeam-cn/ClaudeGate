@@ -118,7 +118,9 @@ packages/core/src/
                                     core/src/admin/**   ← 唯一实现
 ```
 
-控制台（`/api/*`）走 Cookie 会话票据：登录时密钥 POST 一次，之后只带 HttpOnly Cookie。
+控制台（`/api/*`）走会话票据：登录时密钥 POST 一次，之后每个请求带 `Authorization: Bearer`。
+响应统一是 `{ code, data, msg, time, rid }` —— 界面认 code 查自己的词条，msg 只做兜底，
+rid 用来对日志。
 core 的 `/admin/api` 动作门面仍认 `x-admin-token` 头或 `?key=`，那是 CLI 与测试的入口。
 REST 那层是给浏览器用的门面，action 那层让内部与测试能精确点到某个处理器。
 处理器本身**只写一份** —— 改行为不用改两处。
@@ -185,13 +187,16 @@ SQLite（`node:sqlite`，WAL 模式，`busy_timeout` 5000）。五张表：
 
 ## 模板系统
 
-前端不是写死的页面，而是可挂载、可整套替换的模板。挂载点 `/panel/t/<id>/`，
-`/panel` 只是 302 到当前激活的那个（设置项 `activeTemplate`）。
+前端不是写死的页面，而是可整套替换的模板。**所有模板共用 `<PANEL_PATH>/` 一个地址**，
+用哪个由设置项 `activeTemplate` 决定，URL 里不出现模板 id。
 
 ```text
-内置  apps/web/dist                  →  /panel/t/default/
-用户  DATA_DIR/templates/<id>/      →  /panel/t/<id>/
+内置  apps/web/dist
+用户  DATA_DIR/templates/<id>/      ← 热扫描，丢目录进去就能用
 ```
 
-两个 `@fastify/static` 实例分别挂这两个来源；用户那个是热扫描，丢目录进去就能用。
-前提是产物用相对资源路径（Vite `base: "./"`）+ hash 路由，否则换目录就 404。
+`<PANEL_PATH>/*` 那条路由每次请求解析出当前启用模板的目录，再用 `reply.sendFile`
+把文件发出去 —— `@fastify/static` 的 root 是注册时固定的，所以目录选择必须自己来。
+换模板只是改一个设置项，地址不变。
+
+前提是产物用相对资源路径（Vite `base: "./"`）+ hash 路由，否则换一套产物就 404。

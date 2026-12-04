@@ -7,7 +7,7 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import StatusTag from "../components/StatusTag.vue";
 import UsageBars from "../components/UsageBars.vue";
 import CopyField from "../components/CopyField.vue";
@@ -278,7 +278,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('accounts.title')" :subtitle="t('accounts.subtitle', { n: rows.length })" :loading="loading" :error="!!error" />
+  <page-title :title="t('accounts.title')" :subtitle="t('accounts.subtitle', { n: rows.length })" />
 
   <n-card size="small">
     <template #header>

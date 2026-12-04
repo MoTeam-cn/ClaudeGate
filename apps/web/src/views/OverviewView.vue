@@ -3,7 +3,7 @@ import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { NCard, NGi, NGrid, NSpace, NSpin, NTag, NText } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import StatGrid from "../components/StatGrid.vue";
 import { useAsync } from "../composables/useAsync";
 import { useNow } from "../composables/useNow";
@@ -49,7 +49,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('overview.title')" :subtitle="t('overview.subtitle')" :loading="loading" :error="!!error" />
+  <page-title :title="t('overview.title')" :subtitle="t('overview.subtitle')" />
 
   <n-spin :show="loading">
     <stat-grid :items="cards" />

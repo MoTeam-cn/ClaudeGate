@@ -56,6 +56,8 @@ export function useAppLocale(): {
   naive: ComputedRef<LocaleOption["naive"]>;
   naiveDate: ComputedRef<LocaleOption["naiveDate"]>;
   setLocale: (code: LocaleCode) => void;
+  /** 非组件环境（composable / 普通 .ts）也能用的 t */
+  t: (key: string, params?: Record<string, unknown>) => string;
 } {
   const naive = computed(() => (LOCALES.find((l) => l.code === current.value) ?? LOCALES[0]).naive);
   const naiveDate = computed(() => (LOCALES.find((l) => l.code === current.value) ?? LOCALES[0]).naiveDate);
@@ -68,6 +70,16 @@ export function useAppLocale(): {
     document.documentElement.lang = code;
   }
 
+  /*
+   * 给非组件环境用的 t。
+   * vue-i18n 的 global.t 读的是 locale 这个 ref，在组件渲染/computed 里调用
+   * 依然会跟着语言切换重算，不会拿到陈旧的值。
+   */
+  function t(key: string, params?: Record<string, unknown>): string {
+    const fn = i18n.global.t as unknown as (k: string, p?: Record<string, unknown>) => string;
+    return fn(key, params);
+  }
+
   document.documentElement.lang = current.value;
-  return { locale: current, naive, naiveDate, setLocale };
+  return { locale: current, naive, naiveDate, setLocale, t };
 }

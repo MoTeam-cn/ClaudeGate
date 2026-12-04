@@ -1,7 +1,8 @@
 # 控制台
 
-控制台是 `apps/web` 的 Vue 3 + naive-ui 应用。它不是一个写死的页面，而是**模板系统**里的一个模板：
-构建产物挂在 `/panel/t/default/`，而 `/panel` 只是跳到当前激活的那个模板。
+控制台是 `apps/web` 的 Vue 3 + naive-ui 应用，同时它自己就是**模板系统**里的一个模板：
+构建产物挂在 `<PANEL_PATH>/`（默认 `/panel/`）。**所有模板共用这一个地址**，
+用哪一个由后端设置决定，URL 里不出现模板 id。
 
 ## 为什么从手写面板换掉
 
@@ -34,9 +35,9 @@
 =========================================================================
 ```
 
-密钥在登录时 POST 一次（`POST /api/session`），服务端回一个 **HttpOnly Cookie 票据**；
-之后浏览器只带 Cookie —— JS 从头到尾碰不到票据，localStorage 里也没有任何密钥可偷。
-（**不放 URL** —— URL 会进浏览器历史、Referer 和服务端日志）。
+密钥在登录时 POST 一次（`POST /api/session`），服务端回一张 **12 小时的派生票据**；
+之后每个请求带 `Authorization: Bearer <票据>`。票据不是密钥本身，登出会让它在服务端
+立刻失效。（**不放 URL** —— URL 会进浏览器历史、Referer 和服务端日志）。
 
 忘了密钥：在「设置」里重置，或删掉 `data/admin-key.json` 重启重新派发。
 
@@ -121,9 +122,9 @@ Fastify 只在下发时读那个目录。
 
 | 资源 | 缓存 |
 |---|---|
-| `/panel`（302 跳转） | `no-store` |
-| `/panel/t/<id>/`（外壳 HTML） | `no-store` |
-| `/panel/t/<id>/assets/*`（文件名带内容指纹） | `immutable, max-age=31536000` |
+| `<PANEL_PATH>`（302 补尾斜杠） | `no-store` |
+| `<PANEL_PATH>/index.html`（外壳） | `no-store` |
+| `<PANEL_PATH>/assets/*`（文件名带内容指纹） | `immutable, max-age=31536000` |
 
 ## 模板系统
 
@@ -131,13 +132,18 @@ Fastify 只在下发时读那个目录。
 
 | | |
 |---|---|
-| 挂载点 | `/panel/t/<id>/` |
+| 挂载点 | `<PANEL_PATH>/`（所有模板共用，URL 里没有 id） |
 | 必需文件 | `index.html` |
 | 可选 | `manifest.json`（name / version / description / author） |
 | 内置 | `default`，来自镜像里的 `apps/web/dist`，删不掉 |
 | 用户 | `DATA_DIR/templates/<id>/`，丢进去就生效，不用重启 |
+| 启用 | 后端设置项 `templateDisabled`；停用的模板不出现在可切换范围 |
 
-能这么挂的前提是产物用**相对资源路径 + hash 路由**：Vite 里 `base: "./"`，资源就相对当前文档解析，路由不碰 pathname。于是同一份产物放在哪个目录都能跑。
+能这么挂的前提是产物用**相对资源路径 + hash 路由**：Vite 里 `base: "./"`，资源就相对
+当前文档解析，路由不碰 pathname。于是同一份产物放在哪个目录都能跑 —— 这是能「同一个地址
+换模板」的根本原因。
+
+换模板 = 后端改一个设置项。因为地址不变，切换后需要**整页重载**才会换成另一套产物。
 
 接口：
 
@@ -193,8 +199,34 @@ npm run demo
 默认 `http://127.0.0.1:8088/panel`，密钥 `demo-panel-key`。
 **不连上游**，别挂公网。数据在 `.demo-data/`，删掉就是重来。
 
-## URL 里没有 #
+## 地址形态
 
-路由用 history 模式，地址是真正的路径（`/panel/t/default/accounts`）。
-深链刷新时服务端会把外壳回下去，并注入 `<base href="<挂载点>/">`，
-所以相对资源路径在任何深度的 URL 下都解析到挂载点 —— 这也是模板能挂到任意目录的前提。
+路由用 hash：`/panel/#/accounts`。
+
+- 服务端只看到 `/panel/`，永远只回一个 index.html —— 不需要为每个深链配回退规则，
+  反代加不加、挂载点改不改都不影响
+- `/panel`（少了尾斜杠）会 302 到 `/panel/`，浏览器跟着跳时**保留 `#` 后面那段**，
+  所以手敲 `/panel#/accounts` 也会落到 `/panel/#/accounts`
+- 前端启动时还会再兜一次（见 `main.ts` 的 `normalizeAddress`）：`#index` 补成 `#/index`
+
+## 响应格式
+
+所有 `/api/*` 接口返回同一个信封：
+
+```json
+{ "code": "OK", "data": {}, "msg": "成功", "time": 1796382866123, "rid": "3f2a…" }
+```
+
+| 字段 | 用途 |
+|---|---|
+| `code` | 稳定的机器标识（`OK` / `UNAUTHORIZED` / `INVALID_INPUT`…）。**前端拿它查自己的 i18n 词条** |
+| `data` | 业务数据；出错时是 `null` |
+| `msg` | 给人看的白话，按 `Accept-Language` 出（curl / 日志 / 非浏览器客户端靠它） |
+| `time` | 服务端毫秒时间戳 |
+| `rid` | 本次请求 id，与响应头 `x-request-id` 一致 |
+
+**前端不直接显示 `msg`**：后端只按请求头出一种语言，而用户可能在页面上切了语言，
+直接显示会出现「界面英文、报错中文」。所以界面认 `code`，认不出的才退回 `msg`。
+`msg` 仍然要本地化 —— 只看到 `msg` 的客户端也得读得懂。
+
+HTTP 状态码照常给（401/403/404/500），反向代理和监控认的是它。

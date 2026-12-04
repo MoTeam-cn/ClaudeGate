@@ -1,66 +1,14 @@
-:root {
-  --cg-bg: #101014;
-  --cg-panel: #18181c;
-}
-
-* { box-sizing: border-box; }
-
-html, body, #app {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-  background: var(--cg-bg);
-}
-
-.cg-layout { height: 100%; }
-.cg-content { padding: 20px 24px; overflow: auto; }
-
-.cg-header {
-  padding: 10px 20px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.cg-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 18px 18px 12px;
-  font-weight: 600;
-  font-size: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.cg-page-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.cg-page-head__title { font-size: 20px; font-weight: 600; }
-.cg-page-head__sub { font-size: 13px; opacity: 0.6; }
-
-.cg-inflight {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 34px;
-  justify-content: flex-end;
-}
-
-.cg-mono {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 12px;
-}
-
-.cg-login {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+/*
+ * 样式入口：按职责拆分，方便单文件维护。
+ * 字体全部自托管（不联网、不依赖 Google Fonts）：
+ *   Inter          —— 界面拉丁文/数字（47KB 可变字重）
+ *   JetBrains Mono —— 版本号、token 数、ID 这类等宽内容（39KB）
+ *   Noto Sans SC   —— 中文正文，按 unicode-range 切成 101 个子集，浏览器只取用得上的那几个
+ */
+@import "./assets/fonts/noto-sc.css";
+@import "./styles/fonts.css";
+@import "./styles/base.css";
+@import "./styles/scrollbar.css";
+@import "./styles/transitions.css";
+@import "./styles/tip.css";
+@import "./styles/markdown.css";

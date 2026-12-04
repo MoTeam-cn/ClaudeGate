@@ -2,11 +2,11 @@
 import { computed, h, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NAlert, NButton, NCard, NDataTable, NPopconfirm, NSpace, NTag, NText
+  NAlert, NButton, NCard, NDataTable, NPopconfirm, NSpace, NSwitch, NTag, NText
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import CopyField from "../components/CopyField.vue";
 import { useAction, useAsync } from "../composables/useAsync";
 import { get, post, del } from "../api/client";
@@ -19,7 +19,8 @@ interface TemplateRow {
   author: string;
   builtin: boolean;
   active: boolean;
-  mount: string;
+  /** 允许被激活吗；停用的模板只能看不能切 */
+  enabled: boolean;
 }
 
 interface TemplatesPayload {
@@ -36,15 +37,19 @@ const { isBusy, exec } = useAction();
 const rows = computed(() => data.value?.templates ?? []);
 
 async function activate(row: TemplateRow): Promise<void> {
-  const r = await exec("act:" + row.id, async () => {
-    await post("/templates/" + row.id + "/activate");
-    return row.mount;
-  }, { success: "templates.activated" });
-  if (r.ok && r.value) {
-    await load();
-    /* 直接跳到新模板 —— 后端只改了一个设置，界面得自己换 */
-    location.href = r.value;
-  }
+  const r = await exec("act:" + row.id, () => post("/templates/" + row.id + "/activate"), { success: "templates.activated" });
+  /*
+   * 所有模板共用同一个地址，切换只是后端改了个设置 ——
+   * 地址不变，必须整页重载才会换成另一套产物。
+   */
+  if (r.ok) location.reload();
+}
+
+async function toggle(row: TemplateRow): Promise<void> {
+  const r = await exec("en:" + row.id, () =>
+    post("/templates/" + row.id + "/enabled", { enabled: !row.enabled }),
+    { success: row.enabled ? "templates.disabledHint" : "templates.enabledHint" });
+  if (r.ok) await load();
 }
 
 async function unregister(row: TemplateRow): Promise<void> {
@@ -73,10 +78,18 @@ const columns = computed<DataTableColumns<TemplateRow>>(() => [
   },
   { title: t("templates.version"), key: "version", width: 96 },
   {
-    title: t("templates.mount"),
-    key: "mount",
-    minWidth: 200,
-    render: (r) => h("a", { href: r.mount, class: "cg-mono" }, r.mount)
+    /* 地址对所有模板都一样，这里显示的是「能不能被切过去」 */
+    title: t("templates.available"),
+    key: "enabled",
+    width: 110,
+    render: (r) => h(NSwitch, {
+      value: r.enabled,
+      size: "small",
+      loading: isBusy("en:" + r.id),
+      /* 正在用的那个停不掉（后端也会拒），不如直接禁掉减少一次报错 */
+      disabled: r.active,
+      onUpdateValue: () => void toggle(r)
+    })
   },
   { title: t("templates.author"), key: "author", width: 120 },
   {
@@ -89,7 +102,7 @@ const columns = computed<DataTableColumns<TemplateRow>>(() => [
         h(NButton, {
           size: "tiny",
           type: r.active ? "primary" : "default",
-          disabled: r.active,
+          disabled: r.active || !r.enabled,
           loading: isBusy("act:" + r.id),
           onClick: () => void activate(r)
         }, { default: () => (r.active ? t("templates.active") : t("templates.activate")) }),
@@ -108,7 +121,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('templates.title')" :subtitle="t('templates.subtitle')" :loading="loading" :error="!!error" />
+  <page-title :title="t('templates.title')" :subtitle="t('templates.subtitle')" />
 
   <n-card size="small" :title="t('templates.activeHint', { id: data?.active ?? '-' })">
     <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small"

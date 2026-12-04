@@ -5,64 +5,81 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { TemplateRegistry } from "../templates/registry.ts";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
+import { readJsonBody } from "../http.ts";
+import { fail, ok } from "../reply.ts";
 
 /**
  * 模板管理接口。
  *
- * 读：有哪些模板、各自来源与版本、当前用哪个
- * 写：切换、注销
+ * 读：有哪些模板、各自来源与版本、当前用哪个、哪些被停用
+ * 写：切换、启用/停用、注销
  *
- * 「注册」不需要上传接口 —— 模板就是一个目录。把一个打好包的产物丢进
- * DATA_DIR/templates/<id>/ 就算注册了，列表下次请求就看得见（热扫描）。
- * 这样用户既能用镜像自带的，也能自己换一套完全不同的前端（不必是 Vue）。
+ * 所有模板都挂在同一个地址 <PANEL_PATH>/ 上 —— URL 里没有模板 id。
+ * 「现在用哪个」纯粹是后端的一个设置项，换模板只要刷新页面。
+ *
+ * 「注册」不需要上传接口：把一个打好包的产物丢进 DATA_DIR/templates/<id>/ 就算注册了，
+ * 列表下次请求就看得见（热扫描）。
  */
 export function registerTemplateRoutes(
   app: FastifyInstance,
   runtime: GatewayRuntime,
   registry: TemplateRegistry
 ): void {
-  app.get("/api/templates", async () => ({
-    ok: true,
-    data: {
+  app.get("/api/templates", async (req: FastifyRequest) => {
+    return ok(req, {
       active: registry.activeId(),
       userDir: registry.userDir(),
       templates: registry.views()
-    }
-  }));
+    });
+  });
 
   app.post("/api/templates/:id/activate", async (req: FastifyRequest, reply: FastifyReply) => {
     const id = String((req.params as Record<string, string>).id ?? "");
     if (!registry.activate(id)) {
-      return reply.code(404).send({ error: { message: "模板不存在或产物缺失", code: "not_found" } });
+      /* 停用的模板不能激活，所以这里 400 比 404 更贴近事实 */
+      const entry = registry.get(id);
+      if (entry) return fail(req, reply, "CONFLICT", 409, "模板已被停用，先启用再切换");
+      return fail(req, reply, "TEMPLATE_NOT_FOUND", 404);
     }
     runtime.log.info("template activated: " + id);
-    return {
-      ok: true,
-      data: { active: registry.activeId(), reload: "/panel/t/" + registry.activeId() + "/" }
-    };
+    return ok(req, { active: registry.activeId() });
+  });
+
+  /* 启用 / 停用。停用 = 从可切换范围里拿掉，不影响磁盘上的产物 */
+  app.post("/api/templates/:id/enabled", async (req: FastifyRequest, reply: FastifyReply) => {
+    const id = String((req.params as Record<string, string>).id ?? "");
+    /* body 是原始流（框架不解析），必须自己读 */
+    const body = await readJsonBody(req);
+    const enabled = body.enabled !== false;
+    const r = registry.setEnabled(id, enabled);
+    if (!r.ok) return fail(req, reply, "CONFLICT", 409, r.reason);
+    runtime.log.info("template " + id + (enabled ? " enabled" : " disabled"));
+    return ok(req, { active: registry.activeId(), templates: registry.views() });
   });
 
   app.delete("/api/templates/:id", async (req: FastifyRequest, reply: FastifyReply) => {
     const id = String((req.params as Record<string, string>).id ?? "");
     const r = registry.remove(id);
     if (!r.ok) {
-      return reply.code(400).send({ error: { message: r.reason ?? "删除失败", code: "cannot_remove" } });
+      const entry = registry.get(id);
+      if (!entry) return fail(req, reply, "TEMPLATE_NOT_FOUND", 404);
+      return fail(req, reply, entry.builtin ? "TEMPLATE_BUILTIN" : "TEMPLATE_IN_USE", 409, r.reason);
     }
     runtime.log.warn("template removed: " + id);
-    return { ok: true, data: { active: registry.activeId() } };
+    return ok(req, { active: registry.activeId() });
   });
 
   /** 模板自述文件，给「这个模板是谁做的」提供出处 */
   app.get("/api/templates/:id/manifest", async (req: FastifyRequest, reply: FastifyReply) => {
     const id = String((req.params as Record<string, string>).id ?? "");
     const entry = registry.get(id);
-    if (!entry) return reply.code(404).send({ error: { message: "模板不存在", code: "not_found" } });
+    if (!entry) return fail(req, reply, "TEMPLATE_NOT_FOUND", 404);
     const file = path.join(entry.dir, "manifest.json");
-    if (!fs.existsSync(file)) return { ok: true, data: {} };
+    if (!fs.existsSync(file)) return ok(req, {});
     try {
-      return { ok: true, data: JSON.parse(fs.readFileSync(file, "utf8")) as unknown };
+      return ok(req, JSON.parse(fs.readFileSync(file, "utf8")) as unknown);
     } catch {
-      return reply.code(500).send({ error: { message: "manifest.json 不是合法 JSON", code: "bad_manifest" } });
+      return fail(req, reply, "BAD_JSON", 500, "manifest.json 不是合法 JSON");
     }
   });
 }

@@ -1,41 +1,42 @@
+import crypto from "node:crypto";
+
+import type { FastifyRequest } from "fastify";
+
 /**
  * 控制台登录态。
  *
- * ===== 为什么不再用请求头回传管理员密钥 =====
+ * ===== 为什么是独立请求头，而不是 Cookie =====
  *
- * 以前每个 /api/* 请求都带 x-admin-token: <面板登录密钥>，前端把它存在
- * localStorage 里。两个问题：
- *   1. localStorage 能被任何一段 XSS 读走 —— 拿到的是**长期主密钥**，
- *      而主密钥还能重置别人的密钥、导出整个号池
- *   2. 主密钥在每个请求里反复出现，被抓包、被扩展读取的机会成倍增加
+ * Cookie 那条路在一个本地网关上是真的别扭：
+ *   · 面板常常挂在 http 上（127.0.0.1 或内网 IP），带 Secure 的 Cookie 根本发不出去；
+ *     不带 Secure 又等于把「明文环境也能用」写成默认
+ *   · 反代如果改写了 Host / Path，Cookie 的 Path 作用域很容易配错，
+ *     表现出来就是「登录成功但一刷新又回登录页」
+ *   · SameSite=Strict 在跨端口 / 跨子域场景下会拦掉自己，调试时非常费解
  *
- * 现在的做法：
- *   · 登录时把密钥 POST 一次，服务端校验后发一个**短期会话票据**（HttpOnly Cookie）
- *   · 浏览器 JS 从头到尾碰不到票据，XSS 也偷不走
- *   · 票据 12 小时过期，剩不到 2 小时自动续期（滑动窗口）
- *   · Cookie 是 SameSite=Strict，跨站请求根本带不上它
- *   · 改状态的方法还要带 x-cg-csrf 头 —— 跨站表单设不了自定义头，多一道闸
+ * 所以改成：登录换一张**短期票据**，之后每个请求带 `Authorization: Bearer <票据>`。
+ * 同时兼容 `x-cg-token` 头（有些老客户端/反代不爱动 Authorization）。
  *
- * 票据形如 p1.<b64url(payload)>.<b64url(hmac)>，HMAC 用网关的 data/secret，
- * 所以删掉 data/secret 重启等于让全部会话失效。
+ * 仍然保留的关键性质：
+ *   · 票据不是密钥本身 —— 它是 HMAC 签出来的派生值，改不了、也推不出密钥
+ *   · 12 小时过期，剩不到 2 小时自动续期（滑动窗口）
+ *   · 票据里带会话「代次」，登出/换密钥就把代次 +1，**所有**旧票据立刻作废；
+ *     不然只清客户端手里的那一份，被拷走的副本在过期前照样能用
+ *   · 签名密钥是网关的 data/secret，删掉它重启等于全清
  *
- * ===== 登出要真的作废 =====
- * 票据是无状态的，光删浏览器上的 Cookie 的话，被人拷走的那一份在过期前照样能用。
- * 所以票据里带一个「代次」gen，服务端记在 settings 里；登出就把 gen +1，
- * 所有旧票据立刻作废。一个整数就够，不用维护会话表。
+ * 代价说清楚：票据存在浏览器 localStorage 里，理论上 XSS 能读走。
+ * 但它只有 12 小时、只代表「这个浏览器登录过」，不是能重置别人密钥的主密钥；
+ * 真出事，在面板点一次退出登录就能让它在服务端失效。
  */
 
-import crypto from "node:crypto";
-
-import type { FastifyReply, FastifyRequest } from "fastify";
-
-const COOKIE_NAME = "cg_session";
 const PREFIX = "p1";
 const TTL_SEC = 12 * 3600;
 /** 剩不到这么久就续期，避免用户用着用着被踢 */
 const RENEW_BEFORE_SEC = 2 * 3600;
 
-export const CSRF_HEADER = "x-cg-csrf";
+/** 票据走这两个头，Authorization 优先 */
+const HEADER_AUTH = "authorization";
+const HEADER_TOKEN = "x-cg-token";
 
 interface Payload {
   v: number;
@@ -44,6 +45,12 @@ interface Payload {
   exp: number;
   /** 会话代次；服务端 +1 就让所有旧票据作废 */
   gen: number;
+}
+
+export interface Issued {
+  token: string;
+  /** 过期时刻（秒） */
+  expiresAt: number;
 }
 
 /** 代次存在 settings 里，删掉 data/ 目录等于全清 */
@@ -72,16 +79,15 @@ export function createSettingsSessionStore(settings: {
 }
 
 export interface Sessions {
-  cookieName: string;
-  /** 发一张新票据并写进响应 Cookie，返回过期时刻（秒） */
-  issue(req: FastifyRequest, reply: FastifyReply): number;
-  /** 请求里有有效票据吗 */
+  /** 发一张新票据 */
+  issue(): Issued;
+  /** 这个请求带的有效票据（没有就 null），顺便拿到过期时刻 */
+  read(req: FastifyRequest): Payload | null;
+  /** 票据还有效吗 */
   verify(req: FastifyRequest): boolean;
   /** 票据快到期了吗（该续期） */
   shouldRenew(req: FastifyRequest): boolean;
-  /** 只清浏览器上的 Cookie */
-  clear(reply: FastifyReply): void;
-  /** 让**所有**已发出的票据立刻作废（登出、换密钥时用） */
+  /** 让**所有**已发出的票据立刻作废 */
   revokeAll(): void;
 }
 
@@ -101,6 +107,18 @@ function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+/** 从请求里把票据抠出来：Authorization: Bearer xxx 优先，其次 x-cg-token */
+export function tokenFrom(req: FastifyRequest): string {
+  const auth = req.headers[HEADER_AUTH];
+  if (typeof auth === "string") {
+    const m = /^Bearer\s+(\S+)$/i.exec(auth.trim());
+    if (m && m[1]) return m[1];
+  }
+  const direct = req.headers[HEADER_TOKEN];
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  return "";
+}
+
 export function createSessions(secret: string, store: SessionStore): Sessions {
   if (!secret) {
     /* createStore 一定会填这个值；空着跑到这里说明启动顺序被改坏了，宁可不发票据 */
@@ -109,34 +127,24 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
 
   const key = "cg-session" + String.fromCharCode(0) + secret;
 
-  function issue(req: FastifyRequest, reply: FastifyReply): number {
+  function issue(): Issued {
     const iat = nowSec();
     const exp = iat + TTL_SEC;
     const payload: Payload = { v: 1, sub: "admin", iat, exp, gen: store.gen() };
     const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
-    const token = PREFIX + "." + body + "." + sign(key, body);
-
-    reply.setCookie(COOKIE_NAME, token, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "strict",
-      /* 反向代理后面把 https 透传出来才加 Secure —— 本地 http 调试加了就再也发不出去 */
-      secure: isHttps(req),
-      maxAge: TTL_SEC
-    });
-    return exp;
+    return { token: PREFIX + "." + body + "." + sign(key, body), expiresAt: exp };
   }
 
-  function parse(req: FastifyRequest): Payload | null {
-    const raw = (req.cookies as Record<string, string | undefined> | undefined)?.[COOKIE_NAME];
+  function read(req: FastifyRequest): Payload | null {
+    const raw = tokenFrom(req);
     if (!raw) return null;
     const parts = raw.split(".");
     if (parts.length !== 3 || parts[0] !== PREFIX) return null;
 
-    const body = parts[1];
+    const body = parts[1] ?? "";
     const want = sign(key, body);
-    const got = parts[2];
-    /* 定长比较，避免用 === 比较签名 */
+    const got = parts[2] ?? "";
+    /* 定长比较，避免用 === 比签名 */
     if (got.length !== want.length) return null;
     if (!crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return null;
 
@@ -153,34 +161,21 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
   }
 
   function verify(req: FastifyRequest): boolean {
-    return parse(req) !== null;
+    return read(req) !== null;
   }
 
   function shouldRenew(req: FastifyRequest): boolean {
-    const p = parse(req);
+    const p = read(req);
     if (!p) return false;
     return p.exp - nowSec() < RENEW_BEFORE_SEC;
-  }
-
-  function clear(reply: FastifyReply): void {
-    reply.clearCookie(COOKIE_NAME, { path: "/" });
   }
 
   function revokeAll(): void {
     store.bump();
   }
 
-  return { cookieName: COOKIE_NAME, issue, verify, shouldRenew, clear, revokeAll };
+  return { issue, read, verify, shouldRenew, revokeAll };
 }
 
-function isHttps(req: FastifyRequest): boolean {
-  if (req.protocol === "https") return true;
-  const proto = String(req.headers["x-forwarded-proto"] ?? "").toLowerCase();
-  return proto.split(",")[0]?.trim() === "https";
-}
-
-/** 安全的动词不需要 CSRF 头 */
-export function isSafeMethod(method: string): boolean {
-  const m = method.toUpperCase();
-  return m === "GET" || m === "HEAD" || m === "OPTIONS";
-}
+/** 供前端显示的 TTL（秒） */
+export const SESSION_TTL_SEC = TTL_SEC;

@@ -7,7 +7,7 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
 import { get, post, patch, del } from "../api/client";
@@ -207,7 +207,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('keys.title')" :subtitle="t('keys.subtitle')" :loading="loading" :error="!!error" />
+  <page-title :title="t('keys.title')" :subtitle="t('keys.subtitle')" />
 
   <n-card size="small">
     <template #header>

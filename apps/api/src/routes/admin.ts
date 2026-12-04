@@ -7,6 +7,8 @@ import { handlePost } from "@claudegate/core/src/admin/post.ts";
 import { createRefreshUsage } from "@claudegate/core/src/admin/usage.ts";
 import type { AdminDeps } from "@claudegate/core/src/admin/types.ts";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
+import { toCode } from "../i18n.ts";
+import { body as envelope, fail } from "../reply.ts";
 
 /**
  * 控制台的 REST 接口。
@@ -134,7 +136,8 @@ export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntim
 
   /*
    * 鉴权不在这里 —— apps/api/src/app.ts 有一条覆盖整个 /api/* 的 onRequest 钩子，
-   * 走的是 Cookie 会话票据（见 session.ts）。这里只负责把 REST 路径翻成 action。
+   * 校验 Authorization 里的会话票据（见 session.ts）。这里只负责把 REST 路径翻成 action，
+   * 并把 core 的 {ok,data} / {ok,error} 翻译成统一的 {code,data,msg,time,rid} 信封。
    */
 
   function urlOf(req: FastifyRequest): URL {
@@ -156,18 +159,54 @@ export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntim
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           runtime.log.error("admin api error (" + m.method + " " + m.url + "): " + msg);
-          return reply.code(500).send({ error: { message: msg, code: "internal_error" } });
+          return fail(req, reply, "INTERNAL_ERROR", 500, msg);
         }
         const out = await done;
-        reply.code(out.status);
-        for (const k of Object.keys(out.headers)) {
-          if (k === "content-length") continue;
-          reply.header(k, out.headers[k]);
+        /* 处理器只写 JSON，别的形态说明接错线了 */
+        const parsed = parseJson(out.body);
+        if (parsed === null) {
+          return fail(req, reply, "INTERNAL_ERROR", 500, "处理器返回的不是 JSON");
         }
-        return reply.send(out.body);
+
+        const status = out.status >= 400 ? out.status : 200;
+        if (parsed.ok === true) {
+          /*
+           * 大部分处理器回 { ok, data }，但 logs.requests / logs.runtime 几个
+           * 把结果摊在顶层（{ ok, rows, total }）。两种都得能出去：
+           * 有 data 字段就用它，没有就把除 ok 之外的全当数据。
+           * 前端因此只需要认一种结果，不用为某几个接口写特例。
+           */
+          const data = "data" in parsed ? parsed.data : omitOk(parsed);
+          return reply.code(status).send(envelope(req, "OK", data as unknown));
+        }
+
+        const err = (parsed.error ?? {}) as { code?: unknown; message?: unknown };
+        const coreMsg = typeof err.message === "string" ? err.message : undefined;
+        return reply
+          .code(status)
+          .send(envelope(req, toCode(err.code), null, coreMsg));
       }
     });
   }
+}
+
+/** 把处理器写出来的字符串解析成对象；不是 JSON 就返回 null */
+function parseJson(text: string): Record<string, unknown> | null {
+  if (!text.trim()) return { ok: true };
+  try {
+    const v = JSON.parse(text) as unknown;
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 把 { ok, rows, total } 变成 { rows, total } */
+function omitOk(src: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(src)) if (k !== "ok") out[k] = src[k];
+  return out;
 }
 
 /**

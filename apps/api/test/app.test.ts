@@ -117,13 +117,13 @@ function sseRequest(body: unknown): Promise<{
   });
 }
 
-/** 登录之后拿到的会话 Cookie，plain() 会自动带上 */
+/** 登录之后拿到的会话票据，plain() 会自动带上 Authorization */
 let SESSION = "";
 
 function plain(
   pathname: string,
-  opts: { method?: string; body?: unknown; headers?: Record<string, string>; withCsrf?: boolean } = {}
-): Promise<{ status: number; text: string; location: string; setCookie: string }> {
+  opts: { method?: string; body?: unknown; headers?: Record<string, string>; withAuth?: boolean } = {}
+): Promise<{ status: number; text: string; location: string }> {
   return new Promise((resolve, reject) => {
     const payload = opts.body === undefined ? null : Buffer.from(JSON.stringify(opts.body));
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
@@ -131,9 +131,12 @@ function plain(
       headers["content-type"] = "application/json";
       headers["content-length"] = String(payload.length);
     }
-    if (SESSION && headers.cookie === undefined) headers.cookie = SESSION;
-    /* 改状态的方法要带这个头，和浏览器里 axios 的做法一致 */
-    if (opts.withCsrf !== false) headers["x-cg-csrf"] = "1";
+    /* 和浏览器里 axios 的做法一致：Authorization: Bearer <票据> */
+    /* 只给控制台接口加票据 —— 数据面用的是 x-api-key 里的网关令牌，
+       多塞一个 Authorization 会让 core 挑错凭证 */
+    if (SESSION && pathname.startsWith("/api/") && headers.authorization === undefined) {
+      headers.authorization = "Bearer " + SESSION;
+    }
     const req = http.request(
       { hostname: "127.0.0.1", port, path: pathname, method: opts.method ?? "GET", headers, agent: false },
       (res) => {
@@ -142,8 +145,7 @@ function plain(
         res.on("end", () => resolve({
           status: res.statusCode ?? 0,
           text: Buffer.concat(c).toString("utf8"),
-          location: String(res.headers.location ?? ""),
-          setCookie: String(res.headers["set-cookie"] ?? "")
+          location: String(res.headers.location ?? "")
         }));
       }
     );
@@ -156,9 +158,9 @@ function plain(
 console.log("\n=== A0. 控制台登录态（Cookie 票据） ===");
 
 /* 没登录：接口一律 401 */
-eq("没有 Cookie /api/overview 401", (await plain("/api/overview")).status, 401);
+eq("没有票据 /api/overview 401", (await plain("/api/overview")).status, 401);
 
-/* 旧做法（请求头里塞密钥）必须失效 —— 这正是这次要换掉的东西 */
+/* 旧做法（请求头里塞管理员密钥）必须失效 —— 这正是这次要换掉的东西 */
 const oldHeader = await plain("/api/overview", { headers: { "x-admin-token": ADMIN_KEY } });
 eq("旧式 x-admin-token 已不作数", oldHeader.status, 401);
 
@@ -171,20 +173,39 @@ eq("空密钥登录 400",
 /* 密钥对 */
 const logged = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
 eq("正确密钥登录 200", logged.status, 200);
-const cookie = logged.setCookie.split(";")[0] ?? "";
-ok("发了 cg_session Cookie", cookie.startsWith("cg_session="), cookie.slice(0, 40));
-ok("Cookie 是 HttpOnly", /httponly/i.test(logged.setCookie), logged.setCookie);
-ok("Cookie 是 SameSite=Strict", /samesite=strict/i.test(logged.setCookie), logged.setCookie);
-ok("票据是签名串而不是密钥明文", !logged.setCookie.includes(ADMIN_KEY));
+const loginBody = JSON.parse(logged.text) as {
+  code: string; data: { token: string; expiresAt: number; ttl: number }; msg: string; time: number; rid: string;
+};
+eq("响应 code=OK", loginBody.code, "OK");
+ok("响应带 data/msg/time/rid 五件套",
+  typeof loginBody.data?.token === "string" && typeof loginBody.msg === "string" &&
+  typeof loginBody.time === "number" && typeof loginBody.rid === "string");
+ok("票据是签名串而不是密钥明文", !logged.text.includes(ADMIN_KEY), logged.text.slice(0, 60));
+ok("票据形如 p1.<payload>.<sig>", /^p1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(loginBody.data.token));
+ok("有效期 12 小时", loginBody.data.ttl === 12 * 3600, String(loginBody.data.ttl));
+ok("没有发 Cookie（改用独立请求头）", !/set-cookie/i.test(logged.text));
 
-SESSION = cookie;
-eq("带上 Cookie 就能读", (await plain("/api/overview")).status, 200);
+SESSION = loginBody.data.token;
+eq("带上票据就能读", (await plain("/api/overview")).status, 200);
 
-/* CSRF：改状态的方法必须要那个头 */
-eq("POST 不带 x-cg-csrf 403",
-  (await plain("/api/settings", { method: "POST", body: { guardMode: "strict" }, withCsrf: false })).status, 403);
-eq("POST 带 x-cg-csrf 200",
-  (await plain("/api/settings", { method: "POST", body: { guardMode: "strict" } })).status, 200);
+/* x-cg-token 作为 Authorization 的兼容写法 */
+eq("x-cg-token 头也认",
+  (await plain("/api/overview", { headers: { "x-cg-token": SESSION } })).status, 200);
+
+/* 响应信封：成功时 data 在 data 字段里，code 是 OK */
+const ov = JSON.parse((await plain("/api/overview")).text) as { code: string; data: { pool: { total: number } } };
+eq("overview 也是 OK 信封", ov.code, "OK");
+ok("数据在 data 字段里", typeof ov.data?.pool?.total === "number");
+
+/* 401 时也是同一个信封形状，code 是机器标识 */
+const anon = JSON.parse((await plain("/api/overview", { headers: { authorization: "Bearer bad" } })).text) as { code: string; msg: string; data: unknown };
+eq("未授权 code=UNAUTHORIZED", anon.code, "UNAUTHORIZED");
+eq("未授权时 data 为 null", anon.data, null);
+
+/* 后端按 Accept-Language 出 msg，前端另有中文/英文字典 */
+const zhMsg = JSON.parse((await plain("/api/overview", { headers: { authorization: "Bearer bad", "accept-language": "zh-CN" } })).text) as { msg: string };
+const enMsg = JSON.parse((await plain("/api/overview", { headers: { authorization: "Bearer bad", "accept-language": "en-US" } })).text) as { msg: string };
+ok("msg 会跟着 Accept-Language 变", zhMsg.msg !== enMsg.msg, zhMsg.msg + " / " + enMsg.msg);
 
 /* ================= A. Fastify 真的在路由 ================= */
 console.log("\n=== A. 路由归 Fastify ===");
@@ -216,33 +237,44 @@ eq("HEAD /api/hello 200（没被 exposeHeadRoutes 撞掉）", headHello, 200);
  */
 const webIndex = path.join(REPO_ROOT, "apps", "web", "dist", "index.html");
 if (fs.existsSync(webIndex)) {
-  /* /panel 现在只是跳到当前激活模板 —— 模板系统见 /api/templates */
+  /* 所有模板共用 <前缀>/ 一个地址；不带尾斜杠就 302 补上（浏览器会保留 #） */
   const panelRedirect = await plain("/panel");
-  eq("/panel 302 到激活模板", panelRedirect.status, 302);
+  eq("/panel 302 到 /panel/", panelRedirect.status, 302);
+  eq("落点带尾斜杠（hash 路由的 base）", new URL(panelRedirect.location, "http://x").pathname, "/panel/");
 
-  const mount = panelRedirect.location;
-  ok("落点是 /panel/t/<id>/ 形态", /\/panel\/t\/[a-z0-9._-]+\/$/.test(mount), mount);
-
-  const shell = await plain(mount.startsWith("/") ? mount : "/panel/t/default/");
-  eq("模板外壳 200", shell.status, 200);
+  const shell = await plain("/panel/");
+  eq("外壳 200", shell.status, 200);
   ok("是 Vue 控制台", shell.text.includes("ClaudeGate"), shell.text.slice(0, 120));
+  ok("URL 里没有模板 id", !shell.text.includes("/t/default/"), "外壳不应包含 /t/<id>/");
 
   /* 相对资源路径 —— 模板能挂到任意目录靠的就是这个 */
   const rel = (shell.text.match(/src="(\.\/assets\/[A-Za-z0-9_.-]+\.js)"/) ?? [])[1];
   ok("资源是相对路径", !!rel, shell.text.slice(0, 300));
   if (rel) {
-    const base = mount.startsWith("/") ? mount : "/panel/t/default/";
-    eq("那个资源按相对路径取得到", (await plain(base + rel.replace("./", ""))).status, 200);
+    eq("那个资源按相对路径取得到", (await plain("/panel/" + rel.replace("./", ""))).status, 200);
   }
 
-  /* 旧面板的东西必须彻底没了 */
+  /* 自托管字体必须真的打进了产物，否则中文会掉回系统字体 */
+  const css = (shell.text.match(/href="(\.\/assets\/[A-Za-z0-9_.-]+\.css)"/) ?? [])[1];
+  ok("样式也走相对路径", !!css, shell.text.slice(0, 300));
+  if (css) {
+    const cssBody = await plain("/panel/" + css.replace("./", ""));
+    eq("样式取得到", cssBody.status, 200);
+    ok("字体以 @font-face 内联进样式", cssBody.text.includes("@font-face"), cssBody.text.slice(0, 80));
+    ok("有 Noto Sans SC 子集", cssBody.text.includes(".woff2"));
+  }
+
+  /* 穿越与旧面板的残留都必须没了 */
   eq("旧面板资源已删除", (await plain("/panel/assets/core.js")).status, 404);
   eq("旧面板 API 已删除", (await plain("/panel/api?action=overview")).status, 404);
+  eq("/panel/t/default/ 不再是入口", (await plain("/panel/t/default/")).status, 404);
 
   /* 模板管理接口 */
   const tpl = await plain("/api/templates");
   eq("模板列表 200", tpl.status, 200);
   ok("列表里有 default", tpl.text.includes('"id":"default"'), tpl.text.slice(0, 200));
+  ok("模板带 enabled 标记", tpl.text.includes('"enabled":true'), tpl.text.slice(0, 300));
+  ok("模板不再暴露 mount 路径", !tpl.text.includes('"mount"'), tpl.text.slice(0, 300));
 } else {
   console.log("  SKIP  控制台产物不存在（先 npm -w @claudegate/web run build），跳过 /panel 断言");
 }
@@ -297,15 +329,15 @@ ok("分段到达而不是一次性", sse.chunks >= 2, "chunks=" + sse.chunks);
 console.log("\n=== F. 登出 ===");
 /* 票据是无状态的，所以「登出」不能只清浏览器 Cookie —— 必须让服务端也认不出来。
    会话代次 +1 就是干这个的。这里直接拿同一个 Cookie 再打一次验证。 */
-const cookieBefore = SESSION;
+const tokenBefore = SESSION;
 eq("登出 200", (await plain("/api/session", { method: "DELETE" })).status, 200);
-SESSION = cookieBefore;
-eq("登出后旧 Cookie 立刻失效", (await plain("/api/overview")).status, 401);
+SESSION = tokenBefore;
+eq("登出后旧票据立刻失效", (await plain("/api/overview")).status, 401);
 
 /* 重新登录还能用（代次变了，新票据对得上） */
 const relogin = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
 eq("重新登录 200", relogin.status, 200);
-SESSION = relogin.setCookie.split(";")[0] ?? "";
+SESSION = (JSON.parse(relogin.text) as { data: { token: string } }).data.token;
 eq("新票据可用", (await plain("/api/overview")).status, 200);
 
 /* ================= G. 关停 ================= */

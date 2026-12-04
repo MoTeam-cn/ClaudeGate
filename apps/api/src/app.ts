@@ -5,15 +5,16 @@ import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fastifyStatic from "@fastify/static";
-import fastifyCookie from "@fastify/cookie";
 
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
+import { VERSION } from "./version.ts";
 
 import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerSessionRoutes } from "./routes/session.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
-import { createSessions, createSettingsSessionStore, isSafeMethod, CSRF_HEADER } from "./session.ts";
+import { createSessions, createSettingsSessionStore } from "./session.ts";
+import { fail, installErrorHandler, installRequestId, ok } from "./reply.ts";
 
 /**
  * 把 core 的运行时挂到 Fastify 上。
@@ -27,8 +28,8 @@ import { createSessions, createSettingsSessionStore, isSafeMethod, CSRF_HEADER }
  *     还要拿原始 socket。走 Fastify 的 reply 序列化会把这些全破坏掉。
  *
  * HTTP 面分三块：
- *   · /api/*        控制台接口，Cookie 会话鉴权
- *   · <PANEL_PATH>  控制台静态产物（模板系统）
+ *   · /api/*        控制台接口，Authorization 里的会话票据鉴权
+ *   · <PANEL_PATH>/ 控制台静态产物，**所有模板共用这一个地址**
  *   · 其余          core 的数据面与契约端点
  */
 export interface AppOptions {
@@ -36,12 +37,12 @@ export interface AppOptions {
   bodyLimit?: number;
 }
 
-const NL = String.fromCharCode(10);
-
 export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): FastifyInstance {
   const cfg = runtime.cfg;
   /** 控制台挂载路径，默认 /panel，可由 PANEL_PATH 改 */
   const panel = cfg.panelPath;
+  /** 带尾斜杠的形式；hash 路由的 base 就是它 */
+  const panelBase = panel + "/";
 
   const app = Fastify({
     logger: false,
@@ -59,22 +60,24 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
    * Fastify 在进处理器之前就跑内容类型解析。只注册 "*" 解析器不够 ——
    * 内置的 application/json 比 "*" 更具体、优先级更高，会先把 body 读走，
    * 而且顺手做 JSON 校验，非 JSON 的 body 直接回 400 FST_ERR_CTP_INVALID_JSON_BODY。
-   * 必须先把内置的全摘掉。实测见 apps/api/spike.ts。
+   * 必须先把内置的全部摘掉。实测见 apps/api/spike.ts。
    */
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", (_req, payload, done) => {
     done(null, payload);
   });
 
-  /* Cookie 解析交给框架，别自己 split(";") */
-  void app.register(fastifyCookie);
+  /* 每个请求一个 rid，响应头 x-request-id 与响应体里的 rid 一致 */
+  installRequestId(app);
+  installErrorHandler(app);
 
   const sessions = createSessions(cfg.secret, createSettingsSessionStore(runtime.ctx.settings));
 
   /*
    * ===== 控制台鉴权 =====
-   * 一条钩子覆盖整个 /api/*：验 Cookie 票据，不验请求头里的密钥。
-   * 密钥只在 POST /api/session 那一次出现。
+   * 一条钩子覆盖整个 /api/*。票据从 Authorization: Bearer 读（兼容 x-cg-token），
+   * **不碰 Cookie** —— 面板大多跑在 http 上，Secure Cookie 发不出去，
+   * 反代改写 Host/Path 也容易把作用域配错。
    */
   app.addHook("onRequest", async (req: FastifyRequest, reply: FastifyReply) => {
     const url = (req.raw.url ?? "").split("?")[0] ?? "";
@@ -86,19 +89,19 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     if (url === "/api/session" || url === "/api/hello") return;
 
     if (!sessions.verify(req)) {
-      await reply.code(401).send({ error: { message: "未登录或会话已过期", code: "unauthorized" } });
+      await fail(req, reply, "UNAUTHORIZED", 401);
       return;
     }
 
-    /* CSRF 第二道闸：跨站表单设不了自定义头。SameSite=Strict 已经挡住大部分，
-       这一条挡住那些浏览器策略宽松的边角情况。 */
-    if (!isSafeMethod(req.method) && req.headers[CSRF_HEADER] === undefined) {
-      await reply.code(403).send({ error: { message: "缺少 " + CSRF_HEADER + " 头", code: "csrf_required" } });
-      return;
+    /*
+     * 快到期就顺手换一张（滑动续期），新票据放在响应头里。
+     * 前端拦截器看到 x-cg-renew-token 就替换本地那份，用户感觉不到。
+     */
+    if (sessions.shouldRenew(req)) {
+      const issued = sessions.issue();
+      reply.header("x-cg-renew-token", issued.token);
+      reply.header("x-cg-renew-expires", String(issued.expiresAt));
     }
-
-    /* 快到期就顺手换一张（滑动续期） */
-    if (sessions.shouldRenew(req)) sessions.issue(req, reply);
   });
 
   /**
@@ -129,7 +132,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   }
 
   /* ===== 控制台接口 ===== */
-  registerSessionRoutes(app, runtime, sessions);
+  registerSessionRoutes(app, runtime, sessions, VERSION);
   registerAdminRoutes(app, runtime);
 
   /* ===== 模板系统 ===== */
@@ -141,140 +144,78 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   const registry = createTemplateRegistry({
     builtinDir,
     userDir: userTemplatesDir,
-    mountPrefix: panel,
     settings: runtime.ctx.settings
   });
   registry.userDir();
 
   registerTemplateRoutes(app, runtime, registry);
 
-  const mountOf = (id: string): string => panel + "/t/" + id + "/";
-
-  /**
-   * 读模板的外壳 HTML，并注入 <base href="<挂载点>/">。
-   *
-   * 注入这条是为了 history 路由：产物用相对资源路径（Vite base "./"），
-   * 深链 /panel/t/default/accounts 的相对目录是 /panel/t/default/，还算对；
-   * 但 /panel/t/default/a/b 就会算成 .../a/assets/x.js 而 404。
-   * 有了 <base>，不管 URL 多深，./assets/x.js 都解析到挂载点下。
-   * 于是「产物挂哪都能跑」和「URL 里没有 #」这两件事可以同时成立。
-   */
-  function shellHtml(id: string): string | null {
-    const entry = registry.get(id);
-    if (!entry) return null;
-    let html: string;
-    try {
-      html = fs.readFileSync(path.join(entry.dir, "index.html"), "utf8");
-    } catch {
-      return null;
-    }
-    const tag = '<base href="' + mountOf(entry.id) + '">';
-    if (/<base\s/i.test(html)) return html.replace(/<base[^>]*>/i, tag);
-    return html.replace(/<head([^>]*)>/i, "<head$1>" + NL + "  " + tag);
-  }
-
-  /* 404 的文案保持 Fastify 那种「哪个方法哪个路径」的格式 —— 排查时有用 */
-  const jsonNotFound = (reply: FastifyReply, method = "", urlPath = ""): unknown =>
-    reply.code(404).send({
-      error: { message: "Route " + method + ":" + urlPath + " not found", code: "not_found" }
-    });
-
-  /**
-   * 深链回退：路径看着不像文件就当作前端路由，回外壳。
-   *
-   * 手工判断扩展名而不是一律回外壳 —— 否则一个拼错的 .js 会拿到 index.html，
-   * 浏览器把 HTML 当 JS 解析，报一堆无关的语法错，排查起来很费劲。
-   */
-  const looksLikeFile = (urlPath: string): boolean => /\.[a-z0-9]{1,8}$/i.test(urlPath);
-
-  const cacheHeaders = (res: { header(k: string, v: string): unknown }, filePath: string): void => {
-    if (filePath.endsWith("index.html")) res.header("cache-control", "no-store");
-    else res.header("cache-control", "public, max-age=31536000, immutable");
-  };
-
-  const serveShell = (id: string, reply: FastifyReply): unknown => {
-    const html = shellHtml(id);
-    if (html === null) return jsonNotFound(reply);
-    return reply.header("cache-control", "no-store").type("text/html; charset=utf-8").send(html);
-  };
-
   /*
-   * 注意 index 是开着的：/panel/t/default/ 这个「入口」由 static 直接出 index.html，
-   * **不带** <base href>。这是对的 —— 入口 URL 本身就在挂载点下，相对路径
-   * ./assets/x.js 本来就解析到 /panel/t/default/assets/x.js。
-   * 只有深链（/panel/t/default/accounts）才需要 <base>，而深链一定经过
-   * setNotFoundHandler → serveShell，那里会注入。
+   * 只为了拿到 reply.sendFile（它处理 content-type / etag / Range）。
+   * 真正的路由由下面那条 /<前缀>/* 自己接管 —— 挂载目录随当前启用模板变化，
+   * 而 @fastify/static 的 root 是注册时固定的，所以不能让它来选目录。
    */
-  if (fs.existsSync(builtinDir)) {
-    void app.register(fastifyStatic, {
-      root: builtinDir,
-      prefix: panel + "/t/default/",
-      index: ["index.html"],
-      setHeaders(res, filePath) {
-        cacheHeaders(res, filePath);
-      }
-    });
-  } else {
+  void app.register(fastifyStatic, {
+    root: builtinDir,
+    prefix: "/__sendfile__/",
+    wildcard: false,
+    index: false
+  });
+
+  if (!fs.existsSync(path.join(builtinDir, "index.html"))) {
     runtime.log.warn("内置控制台产物不存在（" + builtinDir + "）：先跑 npm run build");
   }
 
-  /* 用户模板：热扫描，丢个目录进去就能用。
-     index: ["index.html"] 让 <前缀>/t/<id>/ 直接出外壳。
-     静态段 /t/default/* 比通配 /t/* 更具体，不会互相遮住。 */
-  void app.register(fastifyStatic, {
-    root: userTemplatesDir,
-    prefix: panel + "/t/",
-    index: ["index.html"],
-    decorateReply: false,
-    setHeaders(res, filePath) {
-      cacheHeaders(res, filePath);
-    }
-  });
-
-  /*
-   * 深链回退只有这一处 —— @fastify/static 找不到文件时会 callNotFound()，
-   * 落到这里来。不能在两个 child scope 里各设一个：Fastify 的 not-found 处理器
-   * 按前缀登记，两个都没写 prefix 的 scope 都算 '/'，第二次就报
-   * "Not found handler already set for Fastify instance with prefix: '/'"。
+  /**
+   * 控制台静态资源。
+   *
+   * 所有模板共用 <前缀>/ 这一个地址：当前用哪个由后端设置决定，
+   * URL 里没有模板 id —— 换模板不用改书签，也不把目录结构露出去。
+   * 产物用相对资源路径 + hash 路由，所以同一份包放哪都跑得起来。
    */
-  app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
-    const urlPath = (req.raw.url ?? "").split("?")[0] ?? "";
+  app.get(panel + "/*", async (req: FastifyRequest, reply: FastifyReply) => {
+    const entry = registry.activeEntry();
+    const raw = String((req.params as Record<string, string | undefined>)["*"] ?? "");
+    const rel = safeRelative(raw);
+    if (rel === null) return fail(req, reply, "NOT_FOUND", 404);
 
-    /* 像是请求一个具体文件（带扩展名）就是真 404，别拿 HTML 糊弄过去 ——
-       否则拼错的 .js 会让浏览器把 HTML 当 JS 解析，报一堆无关语法错 */
-    if (looksLikeFile(urlPath)) return jsonNotFound(reply, req.method, urlPath);
-
-    const tplPrefix = panel + "/t/";
-    if (urlPath.startsWith(tplPrefix)) {
-      const id = (urlPath.slice(tplPrefix.length).split("/")[0] ?? "").trim();
-      if (id && id !== "default") return serveShell(id, reply);
-      if (id === "default") return serveShell("default", reply);
+    const target = rel === "" ? "index.html" : rel;
+    const root = path.resolve(entry.dir);
+    const abs = path.resolve(root, target);
+    /* 目录穿越：解析后必须还在模板目录里 */
+    if (abs !== root && !abs.startsWith(root + path.sep)) {
+      return fail(req, reply, "NOT_FOUND", 404);
+    }
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      return fail(req, reply, "NOT_FOUND", 404);
     }
 
-    return jsonNotFound(reply, req.method, urlPath);
+    /* index.html 绝不能被缓存，否则换了模板用户还看到旧的 */
+    reply.header("cache-control", target === "index.html" ? "no-store" : "public, max-age=31536000, immutable");
+    return reply.sendFile(target, root, { cacheControl: false });
   });
 
-  /* 挂载点本身：跳到当前激活的模板 */
-  const toActive = (_req: FastifyRequest, reply: FastifyReply): unknown =>
-    reply.header("cache-control", "no-store").redirect(mountOf(registry.activeId()), 302);
-  app.get(panel, toActive);
-  app.get(panel + "/", toActive);
-
-  /* 模板根不带斜杠时补一个 —— 相对资源路径要靠 <id>/ 结尾的 URL 才算得对 */
-  app.get(panel + "/t/:id", (req: FastifyRequest, reply: FastifyReply) => {
-    const id = String((req.params as Record<string, string>).id ?? "");
-    return reply.redirect(mountOf(id), 302);
-  });
-
+  /* 不带尾斜杠 → 补上。浏览器在 302 里会保留 # 后面的部分，
+     所以手敲 /panel#/index 也会落到 /panel/#/index */
+  app.get(panel, (req: FastifyRequest, reply: FastifyReply) => reply.redirect(panelBase, 302));
 
   /* 根路径：默认跳到控制台；把面板路径改隐蔽了就该关掉这个跳转 */
   if (cfg.panelRootRedirect) {
-    app.get("/", (_req: FastifyRequest, reply: FastifyReply) => reply.redirect(panel, 302));
+    app.get("/", (_req: FastifyRequest, reply: FastifyReply) => reply.redirect(panelBase, 302));
   } else {
-    app.get("/", (req: FastifyRequest, reply: FastifyReply) =>
-      jsonNotFound(reply, req.method, (req.raw.url ?? "/").split("?")[0] ?? "/"));
+    app.get("/", (req: FastifyRequest, reply: FastifyReply) => fail(req, reply, "NOT_FOUND", 404));
   }
   app.get("/favicon.ico", (_req: FastifyRequest, reply: FastifyReply) => reply.code(204).send());
+
+  /* 控制台模板自述：前端启动时问一句「我该长什么样」用的就是这个 */
+  app.get("/api/panel/info", async (req: FastifyRequest) => {
+    const entry = registry.activeEntry();
+    return ok(req, {
+      base: panelBase,
+      template: { id: entry.id, name: entry.name, version: entry.version, builtin: entry.builtin },
+      version: VERSION
+    });
+  });
 
   /*
    * 长连接 + 大 prompt，但避免 fd 被无限占用。
@@ -288,9 +229,29 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   runtime.log.info(
     "control panel: " + panel +
     (cfg.panelRootRedirect ? "（/ 会跳过去）" : "（/ 不跳转）") +
-    " · templates: " + registry.list().map((x) => x.id).join(", ") +
-    "（当前 " + registry.activeId() + "，用户模板 " + userTemplatesDir + "）"
+    " · 当前模板 " + registry.activeId() +
+    "（共 " + registry.list().length + " 个，用户模板 " + userTemplatesDir + "）"
   );
 
   return app;
+}
+
+/**
+ * URL 里 * 那一段归一化。
+ * 返回 null 表示这个路径不许访问（穿越、控制字符）。
+ */
+function safeRelative(raw: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  const clean = decoded.replace(/^\/+/, "");
+  if (clean.includes("\u0000")) return null;
+  const segs = clean.split("/");
+  for (const s of segs) {
+    if (s === "..") return null;
+  }
+  return clean;
 }

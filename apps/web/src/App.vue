@@ -1,86 +1,110 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useI18n } from "vue-i18n";
 import {
-  NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider, NLoadingBarProvider,
-  NLayout, NLayoutSider, NLayoutHeader, NLayoutContent, NMenu, NButton, NText,
-  NDropdown, darkTheme
+  NConfigProvider, NDialogProvider, NDrawer, NDrawerContent, NMenu, NMessageProvider,
+  NNotificationProvider, darkTheme, dateEnUS, dateZhCN, enUS, zhCN
 } from "naive-ui";
-import type { MenuOption } from "naive-ui";
 
-import TopProgress from "./components/TopProgress.vue";
-import RequestIndicator from "./components/RequestIndicator.vue";
+import AppHeader from "./components/layout/AppHeader.vue";
+import ProgressTop from "./components/layout/ProgressTop.vue";
 import { NAV } from "./navigation";
-import { LOCALES, useAppLocale } from "./i18n";
-import type { LocaleCode } from "./i18n";
-import { logout as apiLogout } from "./api/session";
+import { authed, backendVersion, logout as apiLogout } from "./api/session";
+import { netPulse } from "./composables/useNetActivity";
+import { useIsMobile } from "./composables/useMedia";
+import { useAppLocale } from "./i18n";
+import { useUi } from "./ui";
 
+/**
+ * 外壳：sticky 顶栏 + 横排导航 + 内容区。
+ *
+ * 状态机交给路由守卫（见 router/index.ts）—— 这里只负责「画成什么样」，
+ * 不再自己判断有没有登录，避免两处判断打架。
+ */
+const { t, naive, naiveDate } = useAppLocale();
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
-const { locale, naive, naiveDate, setLocale } = useAppLocale();
+const isMobile = useIsMobile();
+const { message } = useUi();
 
-/* 菜单与路由同源 —— 都从 NAV 派生 */
-const menu = computed<MenuOption[]>(() => NAV.map((n) => ({ label: t("nav." + n.name), key: n.name })));
+const drawerOpen = ref(false);
 
-const isPublic = computed<boolean>(() => route.meta.public === true);
-const active = computed<string>(() => String(route.name ?? "overview"));
-const localeOptions = LOCALES.map((l) => ({ label: l.label, key: l.code }));
+const VIEWS = computed(() =>
+  NAV.map((n) => ({ key: n.name, label: t("nav." + n.name), path: n.path }))
+);
+const menuOptions = computed(() => VIEWS.value.map((v) => ({ key: v.key, label: v.label })));
+const currentLabel = computed(() => VIEWS.value.find((v) => v.key === String(route.name))?.label ?? "");
+
+/** 登录页不显示顶栏与导航 */
+const showChrome = computed(() => route.name !== "login");
+
+const themeOverrides = {
+  common: {
+    primaryColor: "#4c8dff",
+    primaryColorHover: "#6ba1ff",
+    primaryColorPressed: "#3b78e0",
+    borderRadius: "8px",
+    fontFamily: "var(--font-sans)",
+    fontFamilyMono: "var(--font-mono)"
+  },
+  Card: { paddingSmall: isMobile.value ? "10px 12px" : "16px 18px" }
+};
 
 function go(key: string): void {
-  void router.push({ name: key });
+  const hit = VIEWS.value.find((v) => v.key === key);
+  if (!hit) return;
+  if (key !== String(route.name)) netPulse();
+  void router.push(hit.path);
+  drawerOpen.value = false;
 }
 
 async function logout(): Promise<void> {
   await apiLogout();
+  message.success(t("nav.loggedOut"));
   void router.replace({ name: "login" });
 }
+
+/* 切页时把滚动条拉回顶部，否则从长日志页切到概览会停在半空 */
+watch(() => route.fullPath, () => window.scrollTo({ top: 0 }));
 </script>
 
 <template>
-  <n-config-provider :theme="darkTheme" :locale="naive" :date-locale="naiveDate">
-    <n-message-provider>
+  <n-config-provider :theme="darkTheme" :locale="naive" :date-locale="naiveDate" :theme-overrides="themeOverrides">
+    <n-message-provider :max="3" placement="top">
       <n-dialog-provider>
-        <n-notification-provider>
-          <n-loading-bar-provider>
-            <!-- 顶部加载进度条：路由切换与在途请求共用这一条 -->
-            <top-progress />
+        <n-notification-provider :max="4" placement="bottom-right">
+          <progress-top />
 
-            <!-- 登录页不套外壳 -->
-            <router-view v-if="isPublic" />
+          <div class="app-shell">
+            <app-header
+              v-if="showChrome"
+              :version="backendVersion"
+              :authed="authed"
+              :is-mobile="isMobile"
+              :current="String(route.name ?? '')"
+              :current-label="currentLabel"
+              :menu-options="menuOptions"
+              @go="go"
+              @open-drawer="drawerOpen = true"
+              @logout="logout"
+            />
 
-            <n-layout v-else class="cg-layout" has-sider>
-              <n-layout-sider bordered :width="196" collapse-mode="width" :collapsed-width="0" show-trigger>
-                <div class="cg-brand">
-                  <span>{{ t('app.name') }}</span>
-                </div>
-                <n-menu :value="active" :options="menu" @update:value="go" />
-              </n-layout-sider>
+            <main class="app-main" :style="{ padding: isMobile ? '10px' : '16px 20px' }">
+              <div class="page">
+                <router-view v-slot="{ Component }">
+                  <transition name="fade" mode="out-in" appear>
+                    <component :is="Component" :key="String(route.name ?? '')" />
+                  </transition>
+                </router-view>
+              </div>
+            </main>
+          </div>
 
-              <n-layout>
-                <n-layout-header bordered class="cg-header">
-                  <n-text depth="3" style="font-size: 12px;">{{ t('app.tagline') }}</n-text>
-                  <div style="flex: 1" />
-                  <!-- 右上角 loading 图标：有请求在飞就转，悬停看是哪个请求 -->
-                  <request-indicator />
-                  <n-dropdown
-                    trigger="click"
-                    :options="localeOptions"
-                    :value="locale"
-                    @select="(k: LocaleCode) => setLocale(k)"
-                  >
-                    <n-button size="small" quaternary>{{ t('app.language') }}</n-button>
-                  </n-dropdown>
-                  <n-button size="small" quaternary @click="logout">{{ t('app.logout') }}</n-button>
-                </n-layout-header>
-
-                <n-layout-content class="cg-content">
-                  <router-view />
-                </n-layout-content>
-              </n-layout>
-            </n-layout>
-          </n-loading-bar-provider>
+          <n-drawer v-model:show="drawerOpen" :width="220" placement="left">
+            <n-drawer-content title="ClaudeGate" closable>
+              <n-menu :value="String(route.name ?? '')" :options="menuOptions" @update:value="go" />
+            </n-drawer-content>
+          </n-drawer>
         </n-notification-provider>
       </n-dialog-provider>
     </n-message-provider>

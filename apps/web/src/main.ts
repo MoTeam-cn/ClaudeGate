@@ -7,6 +7,30 @@ import { router } from "./router";
 import { i18n } from "./i18n";
 import "./styles.css";
 
+/**
+ * 把地址栏收敛成 <面板路径>/#/<页面>。
+ *
+ * 手敲 /panel#/index 或者从别处粘过来时，很可能少了那个斜杠或者少了 # 后面的 /。
+ * 浏览器在跟 302 时一般会保留 #，但一旦有任何一跳丢了它，用户看到的就是
+ * 一个空白面板。启动前统一补一次，比事后猜原因便宜。
+ */
+function normalizeAddress(): void {
+  const path = window.location.pathname || "/";
+  const hash = window.location.hash || "";
+
+  /* /panel → /panel/ ；没有 hash 时交给服务端 302，不在这里抢着改 */
+  if (!path.endsWith("/")) {
+    window.location.replace(path + "/" + hash);
+    return;
+  }
+  /* #index → #/index */
+  if (hash && !hash.startsWith("#/")) {
+    window.location.replace(path + "#/" + hash.replace(/^#+/, ""));
+  }
+}
+
+normalizeAddress();
+
 /*
  * 全量注册 naive-ui：内网面板，体积不是瓶颈（gzip 后 ~200KB），
  * 换来视图里直接用 <n-xxx> 不必每个文件写一堆 import。

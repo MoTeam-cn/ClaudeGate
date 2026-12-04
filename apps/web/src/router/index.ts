@@ -1,25 +1,24 @@
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHashHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
-import { NAV } from "../navigation";
+import { NAV, HOME } from "../navigation";
 import { ensureSession, markUnauthenticated } from "../api/session";
 import { setUnauthorizedHandler } from "../api/client";
 
 /**
- * 路由表从 NAV 派生 —— 加页面只改 navigation.ts。
+ * 路由：hash 模式，地址形如 <面板路径>/#/accounts。
  *
- * ===== 为什么是 history 而不是 hash =====
- * 地址栏里不该出现 <挂载点>#/accounts 这种东西：hash 既难看，又会被当成
- * 「同一个页面」而不触发某些工具的重载。用 history 之后 URL 就是真正的路径
- * （/panel/t/default/accounts），刷新由服务端回退到外壳。
+ * ===== 为什么不是 history =====
+ * 模板可以挂在任意路径下（/panel/、/x9k2m/…），后面还可能套一层反代。
+ * history 模式要求服务端把每个深链都回成外壳，多一处配置就多一处出错的机会；
+ * hash 天然不参与服务端路由，换挂载路径、加反代都不用跟着改。
  *
- * ===== 为什么 base 是算出来的 =====
- * 模板可以挂到任意目录（/panel/t/default/、/x9k2m/t/alt/…），而产物是一份、
- * 用相对资源路径。服务端下发外壳时会注入 <base href="<挂载点>/">，
- * 这里读 document.baseURI 就永远跟挂载点一致，不需要打包时知道它。
+ * ===== base 是算出来的 =====
+ * 面板固定挂在 <PANEL_PATH>/ 下，当前 document 的 pathname 就是那个前缀，
+ * 直接用它当 base，打包时不需要知道挂载点。
  */
 export function routerBase(): string {
-  const p = new URL(".", document.baseURI).pathname;
+  const p = window.location.pathname || "/";
   return p.endsWith("/") ? p : p + "/";
 }
 
@@ -35,18 +34,19 @@ const VIEWS: Record<string, () => Promise<unknown>> = {
 
 const routes: RouteRecordRaw[] = [
   { path: "/login", name: "login", component: () => import("../views/LoginView.vue"), meta: { public: true } },
-  /* NAV 已保证每个 name 都有视图，所以这里直接断言成路由记录数组 */
+  { path: "/", redirect: HOME },
   ...(NAV.map((n) => ({
     path: n.path,
     name: n.name,
     component: VIEWS[n.name],
     meta: { nav: n.name }
   })) as RouteRecordRaw[]),
-  { path: "/:pathMatch(.*)*", redirect: "/" }
+  /* 未知路由回首页 —— 比停在空白页好，且 hash 路由本来就没有 404 语义 */
+  { path: "/:pathMatch(.*)*", redirect: HOME }
 ];
 
 export const router = createRouter({
-  history: createWebHistory(routerBase()),
+  history: createWebHashHistory(routerBase()),
   routes
 });
 

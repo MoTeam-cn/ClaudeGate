@@ -6,7 +6,7 @@ import {
   NSelect, NSpace, NSpin, NSwitch, NTag, NText
 } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import SecretModal from "../components/SecretModal.vue";
 import { useAction, useAsync } from "../composables/useAsync";
 import { get, post } from "../api/client";
@@ -89,7 +89,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('settings.title')" :subtitle="t('settings.subtitle')" :loading="loading" :error="!!error" />
+  <page-title :title="t('settings.title')" :subtitle="t('settings.subtitle')" />
 
   <n-spin :show="loading">
     <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>

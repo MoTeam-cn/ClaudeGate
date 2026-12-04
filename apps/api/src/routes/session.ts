@@ -2,59 +2,59 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
 import type { Sessions } from "../session.ts";
+import { SESSION_TTL_SEC } from "../session.ts";
 import { readJsonBody } from "../http.ts";
+import { fail, ok } from "../reply.ts";
 
 /**
  * 登录态的三个接口。
  *
  *   POST   /api/session   拿密钥换票据（唯一一次传密钥）
- *   GET    /api/session   当前有没有票据（前端启动时探一下）
- *   DELETE /api/session   退出
+ *   GET    /api/session   当前票据还有效吗（前端启动时探一下，顺带续期）
+ *   DELETE /api/session   退出，并让所有旧票据作废
  *
- * 票据是 HttpOnly Cookie，前端读不到也不需要读 —— 只要看 GET 是不是 200。
+ * 票据走 Authorization: Bearer <token>，不用 Cookie。
  */
 export function registerSessionRoutes(
   app: FastifyInstance,
   runtime: GatewayRuntime,
-  sessions: Sessions
+  sessions: Sessions,
+  version: string
 ): void {
   app.post("/api/session", async (req: FastifyRequest, reply: FastifyReply) => {
     const body = await readJsonBody(req);
     const key = typeof body.key === "string" ? body.key.trim() : "";
-    if (!key) {
-      return reply.code(400).send({ error: { message: "缺少登录密钥", code: "invalid_input" } });
-    }
+    if (!key) return fail(req, reply, "INVALID_INPUT", 400);
 
     /* 校验走的还是 adminKey —— 密钥本身没变，只是不再逐请求外传 */
     if (!runtime.ctx.adminKey.verify(key)) {
       runtime.log.warn("control panel login failed from " + String(req.ip ?? "?"));
       /* 不区分「密钥错」和「格式错」，少给爆破一点信息 */
-      return reply.code(401).send({ error: { message: "登录密钥无效", code: "unauthorized" } });
+      return fail(req, reply, "BAD_KEY", 401);
     }
 
-    const exp = sessions.issue(req, reply);
+    const issued = sessions.issue();
     runtime.log.info("control panel login ok from " + String(req.ip ?? "?"));
-    return { ok: true, data: { expiresAt: exp } };
+    return ok(req, { token: issued.token, expiresAt: issued.expiresAt, ttl: SESSION_TTL_SEC, version });
   });
 
   app.get("/api/session", async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!sessions.verify(req)) {
-      return reply.code(401).send({ error: { message: "未登录", code: "unauthorized" } });
-    }
+    const p = sessions.read(req);
+    if (!p) return fail(req, reply, "UNAUTHORIZED", 401);
+
     /* 快到期就顺手换一张，用户感觉不到 */
     if (sessions.shouldRenew(req)) {
-      const exp = sessions.issue(req, reply);
-      return { ok: true, data: { renewed: true, expiresAt: exp } };
+      const issued = sessions.issue();
+      return ok(req, { authed: true, renewed: true, token: issued.token, expiresAt: issued.expiresAt, version });
     }
-    return { ok: true, data: { renewed: false } };
+    return ok(req, { authed: true, renewed: false, expiresAt: p.exp, version });
   });
 
-  app.delete("/api/session", async (_req: FastifyRequest, reply: FastifyReply) => {
-    /* 光清 Cookie 不够：票据是无状态的，被拷走的那份在过期前还能用。
+  app.delete("/api/session", async (req: FastifyRequest, reply: FastifyReply) => {
+    /* 光让客户端丢掉票据不够：票据是无状态的，被拷走的那份在过期前还能用。
        代次 +1 让这一波票据全部作废。 */
-    sessions.clear(reply);
     sessions.revokeAll();
     runtime.log.info("control panel logged out, all sessions revoked");
-    return { ok: true, data: { loggedOut: true } };
+    return ok(req, { loggedOut: true });
   });
 }

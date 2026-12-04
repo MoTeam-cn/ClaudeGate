@@ -4,10 +4,10 @@ import { useI18n } from "vue-i18n";
 import { NButton, NCard, NDataTable, NInput, NPagination, NSelect, NSpace, NTag, NText } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import PageHeader from "../components/PageHeader.vue";
+import PageTitle from "../components/layout/PageTitle.vue";
 import { useAsync } from "../composables/useAsync";
 import { fmtTime } from "../utils/format";
-import { getRaw } from "../api/client";
+import { get } from "../api/client";
 
 interface Row {
   id: string; ts: number; apiKeyName: string | null; model: string | null;
@@ -28,7 +28,7 @@ const { data, loading, error, run } = useAsync(() => {
   const q: Record<string, unknown> = { limit: pageSize, offset: (page.value - 1) * pageSize };
   if (outcome.value) q.outcome = outcome.value;
   if (search.value.trim()) q.search = search.value.trim();
-  return getRaw<Paged>("/logs/requests", q);
+  return get<Paged>("/logs/requests", q);
 });
 const load = (): Promise<unknown> => run();
 
@@ -94,7 +94,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <page-header :title="t('requestLogs.title')" :subtitle="t('requestLogs.subtitle', { n: total })" :loading="loading" :error="!!error" />
+  <page-title :title="t('requestLogs.title')" :subtitle="t('requestLogs.subtitle', { n: total })" />
 
   <n-card size="small">
     <template #header>

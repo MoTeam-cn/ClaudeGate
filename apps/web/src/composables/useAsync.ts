@@ -2,7 +2,7 @@ import { ref } from "vue";
 import type { Ref } from "vue";
 import { useMessage } from "naive-ui";
 import { useI18n } from "vue-i18n";
-import { errText } from "../api/client";
+import { errorText } from "../i18n/api";
 
 /**
  * 一次异步取数的三件套：loading / data / error。
@@ -33,7 +33,7 @@ export function useAsync<T>(loader: () => Promise<T>, errorKey = "common.loadFai
       error.value = "";
       return v;
     } catch (e) {
-      const msg = errText(e);
+      const msg = errorText(e);
       error.value = msg;
       message.error(t(errorKey) + ": " + msg);
       return null;
@@ -81,7 +81,7 @@ export function useAction() {
       if (opts.success) message.success(t(opts.success));
       return { ok: true, value };
     } catch (e) {
-      message.error(t(opts.errorKey ?? "common.opFailed") + ": " + errText(e));
+      message.error(t(opts.errorKey ?? "common.opFailed") + ": " + errorText(e));
       return { ok: false, value: null };
     } finally {
       busy.value = "";
