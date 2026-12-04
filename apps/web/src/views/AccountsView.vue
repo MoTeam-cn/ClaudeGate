@@ -3,7 +3,7 @@ import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NDataTable, NDropdown, NForm,
-  NFormItem, NInput, NModal, NSpace, NSpin, NTabPane, NTabs, NTag, NTooltip
+  NFormItem, NInput, NModal, NSpace, NSpin, NTabPane, NTabs, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
@@ -274,16 +274,17 @@ const columns = computed<DataTableColumns<Account>>(() => [
     title: t("accounts.colStatus"),
     key: "status",
     width: 130,
-    render: (a) => h("div", { class: "stack", style: "gap:3px" }, [
-      h(StatusTag, { status: displayStatus(a), countdown: countdownOf(a) }),
-      a.lastError
-        ? h(NTooltip, { trigger: "hover" }, {
-            trigger: () => h("div", { class: "cell-sub", style: "max-width:118px;overflow:hidden;text-overflow:ellipsis" },
-              a.lastError ?? ""),
-            default: () => a.lastError ?? ""
-          })
-        : null
-    ])
+    render: (a) => {
+      const tag = h(StatusTag, { status: displayStatus(a), countdown: countdownOf(a) });
+      /* 错误原文可能有几十行（还带 JSON），摊在单元格里会把行高顶穿 —— 一律进 tooltip */
+      const detail = (a.lastError ?? "").trim();
+      if (!detail) return tag;
+      return tip(() => tag, () => lines(
+        t("accounts.status" + displayStatus(a).charAt(0).toUpperCase() + displayStatus(a).slice(1)) +
+          (countdownOf(a) ? " · " + t("accounts.resetsAt") + " " + countdownOf(a) : ""),
+        t("requestLogs.tipError") + "：" + detail
+      ), 460);
+    }
   },
   {
     title: t("accounts.colUsage"),

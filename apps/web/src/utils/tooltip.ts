@@ -17,8 +17,10 @@ export function tip(trigger: () => VNodeChild, content: () => VNodeChild | strin
 
 /** 多行文本：传进来的每一行都会单独显示，空值自动跳过 */
 export function lines(...rows: Array<string | null | undefined | false>): VNodeChild {
-  return h("div", { style: "white-space: pre-line; line-height: 1.65; font-size: 12px" },
-    rows.filter(Boolean).join("\n"));
+  return h("div", {
+    /* pre-line 保留换行；break-word 让 JSON 那种没有空格的长串也能折行，不然会撑出屏幕 */
+    style: "white-space: pre-line; word-break: break-word; line-height: 1.65; font-size: 12px"
+  }, rows.filter(Boolean).join("\n"));
 }
 
 /** 单行容器：超长省略，配 tooltip 展示全文 */

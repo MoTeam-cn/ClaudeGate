@@ -186,7 +186,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
     minWidth: 180,
     render: (r) => {
       const text = r.blockReason || r.errorMessage || r.blockDetail || "—";
-      return tip(() => h("span", { class: "dim mono" }, text.slice(0, 60)), () =>
+      return tip(() => h("span", { class: "dim mono", style: "white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;" }, text.slice(0, 60)), () =>
         lines(
           r.blockReason ? t("requestLogs.tipBlock") + "：" + r.blockReason : null,
           r.errorMessage ? t("requestLogs.tipError") + "：" + r.errorMessage : null,
