@@ -134,7 +134,10 @@ jobs:
 
       - name: 模板注册表
         run: |
-          curl -fsS -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/templates | tee /tmp/tpl.json
+          # 登录换成 Cookie 票据（管理员密钥不再逐请求回传），后面几条都带 -b /tmp/cg.jar
+          curl -fsS -c /tmp/cg.jar -X POST -H 'content-type: application/json' \
+            -d '{"key":"ci-admin-token"}' http://127.0.0.1:8800/api/session > /dev/null
+          curl -fsS -b /tmp/cg.jar http://127.0.0.1:8800/api/templates | tee /tmp/tpl.json
           grep -q '"id":"default"' /tmp/tpl.json
           grep -q '"active":"default"' /tmp/tpl.json
           echo "模板注册表 OK"
@@ -142,7 +145,11 @@ jobs:
       - name: 控制台 REST 接口
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8800/api/overview)" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/overview)" = "200"
-          BODY=$(curl -fsS -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/accounts)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/cg.jar http://127.0.0.1:8800/api/overview)" = "200"
+          BODY=$(curl -fsS -b /tmp/cg.jar http://127.0.0.1:8800/api/accounts)
           echo "账号列表：$BODY"
-          echo "REST 接口 OK"
+          # 旧做法必须打不进去 —— 这是这次换鉴权的核心保证
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-admin-token: ci-admin-token' http://127.0.0.1:8800/api/overview)" = "401"
+          # 改状态的方法缺 CSRF 头要被拒
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/cg.jar -X POST -H 'content-type: application/json' -d '{"guardMode":"strict"}' http://127.0.0.1:8800/api/settings)" = "403"
+          echo "REST 接口 OK（Cookie 会话 + CSRF + 旧请求头已失效）"

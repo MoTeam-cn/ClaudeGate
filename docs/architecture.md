@@ -118,7 +118,8 @@ packages/core/src/
                                     core/src/admin/**   ← 唯一实现
 ```
 
-两层鉴权一样：同一个管理员令牌（x-admin-token 头或 ?key=）。
+控制台（`/api/*`）走 Cookie 会话票据：登录时密钥 POST 一次，之后只带 HttpOnly Cookie。
+core 的 `/admin/api` 动作门面仍认 `x-admin-token` 头或 `?key=`，那是 CLI 与测试的入口。
 REST 那层是给浏览器用的门面，action 那层让内部与测试能精确点到某个处理器。
 处理器本身**只写一份** —— 改行为不用改两处。
 
