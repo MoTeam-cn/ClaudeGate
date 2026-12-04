@@ -173,26 +173,30 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
    * URL 里没有模板 id —— 换模板不用改书签，也不把目录结构露出去。
    * 产物用相对资源路径 + hash 路由，所以同一份包放哪都跑得起来。
    */
-  app.get(panel + "/*", async (req: FastifyRequest, reply: FastifyReply) => {
-    const entry = registry.activeEntry();
-    const raw = String((req.params as Record<string, string | undefined>)["*"] ?? "");
-    const rel = safeRelative(raw);
-    if (rel === null) return fail(req, reply, "NOT_FOUND", 404);
+  app.route({
+    method: ["GET", "HEAD"],
+    url: panel + "/*",
+    handler: async (req: FastifyRequest, reply: FastifyReply) => {
+      const entry = registry.activeEntry();
+      const raw = String((req.params as Record<string, string | undefined>)["*"] ?? "");
+      const rel = safeRelative(raw);
+      if (rel === null) return fail(req, reply, "NOT_FOUND", 404);
 
-    const target = rel === "" ? "index.html" : rel;
-    const root = path.resolve(entry.dir);
-    const abs = path.resolve(root, target);
-    /* 目录穿越：解析后必须还在模板目录里 */
-    if (abs !== root && !abs.startsWith(root + path.sep)) {
-      return fail(req, reply, "NOT_FOUND", 404);
-    }
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-      return fail(req, reply, "NOT_FOUND", 404);
-    }
+      const target = rel === "" ? "index.html" : rel;
+      const root = path.resolve(entry.dir);
+      const abs = path.resolve(root, target);
+      /* 目录穿越：解析后必须还在模板目录里 */
+      if (abs !== root && !abs.startsWith(root + path.sep)) {
+        return fail(req, reply, "NOT_FOUND", 404);
+      }
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        return fail(req, reply, "NOT_FOUND", 404);
+      }
 
-    /* index.html 绝不能被缓存，否则换了模板用户还看到旧的 */
-    reply.header("cache-control", target === "index.html" ? "no-store" : "public, max-age=31536000, immutable");
-    return reply.sendFile(target, root, { cacheControl: false });
+      /* index.html 绝不能被缓存，否则换了模板用户还看到旧的 */
+      reply.header("cache-control", target === "index.html" ? "no-store" : "public, max-age=31536000, immutable");
+      return reply.sendFile(target, root, { cacheControl: false });
+    }
   });
 
   /* 不带尾斜杠 → 补上。浏览器在 302 里会保留 # 后面的部分，
