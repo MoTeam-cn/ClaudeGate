@@ -14,7 +14,10 @@
  *
  * 运行：node --experimental-strip-types apps/web/test/tracker.test.ts
  */
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const { http: api, requestState, setUnauthorizedHandler } = await import("../src/api/client.ts");
 
@@ -100,6 +103,43 @@ ok("/session 的 401 不触发回调", notified === 1, "notified=" + notified);
 
 server.close();
 s401.close();
+
+/* ================= F. 提示组件只能在 UiBridge 里调 =================
+ *
+ * naive-ui 的 useMessage / useDialog / useNotification 要求调用方**位于**对应
+ * provider 内部。App.vue 自己就是 provider 的宿主，它的 setup 跑在 provider 外面，
+ * 在那里调必然抛 "No outer <n-message-provider /> founded" —— 真实踩过一次。
+ *
+ * 现在这些 API 统一由 components/UiBridge.vue 在 provider 内提到模块级，
+ * 别处一律用 ui.ts 的 toast / dialogBox。这条断言把这件事钉死。
+ */
+console.log("\n=== F. 提示组件调用点 ===");
+
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+const COMPOSABLE_RE = /\b(useMessage|useDialog|useNotification)\s*\(\s*\)/;
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (/\.(vue|ts)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+const offenders: string[] = [];
+for (const file of walk(SRC)) {
+  const rel = path.relative(SRC, file).replace(/\\/g, "/");
+  /* UiBridge 就是那个「允许」的地方；ui.ts 只做类型导入，不调用 */
+  if (rel === "components/UiBridge.vue" || rel === "ui.ts") continue;
+  const text = fs.readFileSync(file, "utf8");
+  /* 注释里提到名字不算 */
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  if (COMPOSABLE_RE.test(code)) offenders.push(rel);
+}
+ok("没有别处直调 naive 的提示 composable", offenders.length === 0, offenders.join(", "));
+ok("UiBridge 确实在 provider 内绑定",
+  fs.readFileSync(path.join(SRC, "components/UiBridge.vue"), "utf8").includes("bindUi("));
 
 console.log("");
 console.log("PASS " + pass + "   FAIL " + fail);
