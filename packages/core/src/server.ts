@@ -51,8 +51,14 @@ import type { TokenRefreshLoop } from "./pool/refresh-loop.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export interface Gateway {
-  readonly server: http.Server;
+/**
+ * 运行时：所有业务对象 + 一个 (req,res) 处理器，但**不持有 http.Server**。
+ *
+ * 为什么要在这一层切开：出站 TLS 必须是 BoringSSL（即跑在 Bun 上），而数据面
+ * 需要 SSE 真流式 + 原样响应头，所以路由交给 Fastify、流式仍走原始 res。
+ * 那就必须让 Fastify 拥有 server，core 不能再自己 http.createServer。
+ */
+export interface GatewayRuntime {
   readonly cfg: Config;
   readonly store: Store;
   readonly log: Logger;
@@ -70,11 +76,19 @@ export interface Gateway {
   readonly adminKey: AdminKeyHandle;
   readonly warnings: string[];
   readonly routes: { public: PublicRoute[]; api: ApiRoute[] };
-  listen(port?: number, host?: string): Promise<AddressInfo>;
+  /** 全部路由的总入口。Fastify 把它挂在每条路由的 hijack 后面 */
+  readonly handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+  /** 停定时器、关库。**不碰 server** —— server 归调用方管 */
   close(): Promise<void>;
 }
 
-export function createGateway(env: Record<string, string | undefined> = process.env): Gateway {
+/** 自己起 http.Server 的旧形状。测试与 packages/core/src/index.ts 用它 */
+export interface Gateway extends GatewayRuntime {
+  readonly server: http.Server;
+  listen(port?: number, host?: string): Promise<AddressInfo>;
+}
+
+function buildRuntime(env: Record<string, string | undefined> = process.env): GatewayRuntime {
   /* 先读工作目录的 .env（真实环境变量优先，.env 只补空缺），再读配置。
      面板登录密钥的首次派发要写回这里，所以必须真的读它 —— 之前只有 .env.example，没有加载器 */
   const envFile = resolveEnvFilePath(env);
@@ -220,18 +234,9 @@ export function createGateway(env: Record<string, string | undefined> = process.
 
   const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex });
 
-  const server = http.createServer((req, res) => {
-    void dispatch(req, res);
-  });
-
-  /* 长连接 + 大 prompt，但避免 fd 被无限占用 */
-  server.headersTimeout = 0;
-  server.requestTimeout = 0;
-  server.keepAliveTimeout = 120000;
-  server.maxRequestsPerSocket = 0;
+  const handler = (req: IncomingMessage, res: ServerResponse): Promise<void> => dispatch(req, res);
 
   return {
-    server,
     cfg,
     store,
     log,
@@ -248,12 +253,49 @@ export function createGateway(env: Record<string, string | undefined> = process.
     adminKey,
     warnings: configWarnings(cfg),
     routes: { public: publicRoutes, api: apiRoutes },
+    handler,
+    async close(): Promise<void> {
+      scheduler.stop();
+      tokenRefresh.stop();
+      quota.stop();
+      logs.close();
+      db.close();
+    }
+  };
+}
+
+/** 不持有 http.Server 的运行时。Fastify（apps/api）用它 */
+export function createRuntime(env: Record<string, string | undefined> = process.env): GatewayRuntime {
+  return buildRuntime(env);
+}
+
+/**
+ * 自己起 http.Server 的旧形状。
+ * 保留它是为了让 163 个测试和 packages/core/src/index.ts 一行都不用改 ——
+ * 但新代码应该用 createRuntime，把 server 的所有权交给框架。
+ */
+export function createGateway(env: Record<string, string | undefined> = process.env): Gateway {
+  const rt = buildRuntime(env);
+
+  const server = http.createServer((req, res) => {
+    void rt.handler(req, res);
+  });
+
+  /* 长连接 + 大 prompt，但避免 fd 被无限占用 */
+  server.headersTimeout = 0;
+  server.requestTimeout = 0;
+  server.keepAliveTimeout = 120000;
+  server.maxRequestsPerSocket = 0;
+
+  return {
+    ...rt,
+    server,
 
     listen(port?: number, host?: string): Promise<AddressInfo> {
       return new Promise((resolve) => {
         server.listen(
-          port === undefined ? cfg.port : port,
-          host === undefined ? cfg.host : host,
+          port === undefined ? rt.cfg.port : port,
+          host === undefined ? rt.cfg.host : host,
           () => resolve(server.address() as AddressInfo)
         );
       });
@@ -261,12 +303,12 @@ export function createGateway(env: Record<string, string | undefined> = process.
 
     close(): Promise<void> {
       return new Promise((resolve) => {
-        scheduler.stop();
-        tokenRefresh.stop();
-        quota.stop();
-        logs.close();
+        rt.scheduler.stop();
+        rt.tokenRefresh.stop();
+        rt.quota.stop();
+        rt.logs.close();
         server.close(() => {
-          db.close();
+          rt.db.close();
           resolve();
         });
         const timer = setTimeout(() => {
@@ -277,7 +319,7 @@ export function createGateway(env: Record<string, string | undefined> = process.
               /* 已关闭 */
             }
           }
-        }, cfg.shutdownGraceMs);
+        }, rt.cfg.shutdownGraceMs);
         timer.unref();
         if (typeof server.closeIdleConnections === "function") {
           try {

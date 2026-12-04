@@ -19,6 +19,8 @@
     "test:bun": "npm -w @claudegate/core run test:bun",
     "build": "npm -w @claudegate/core run build",
     "start:dist": "node packages/core/dist/src/index.js",
+    "typecheck:api": "cd apps/api && tsc --noEmit",
+    "test:api": "node --experimental-strip-types apps/api/test/app.test.ts",
     "spike": "node --experimental-strip-types apps/api/spike.ts",
     "spike:bun": "bun apps/api/spike.ts"
   },

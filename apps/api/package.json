@@ -5,13 +5,18 @@
   "type": "module",
   "description": "ClaudeGate API（Fastify）",
   "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node --watch src/server.ts",
+    "typecheck": "tsc --noEmit",
     "spike": "node --experimental-strip-types spike.ts",
     "spike:bun": "bun spike.ts"
   },
   "dependencies": {
+    "@claudegate/core": "*",
     "fastify": "^5.12.8"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0"
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0"
   }
 }
