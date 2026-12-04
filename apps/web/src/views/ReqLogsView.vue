@@ -197,31 +197,29 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <n-card size="small">
-      <template #header>
-        <div class="row" style="gap:8px">
-          <n-select
-            v-model:value="outcome"
-            style="width: 140px"
-            clearable
-            size="small"
-            :placeholder="t('requestLogs.allOutcomes')"
-            :options="outcomeOptions"
-            @update:value="requery"
-          />
-          <n-input
-            v-model:value="search"
-            style="width: 240px"
-            size="small"
-            clearable
-            :placeholder="t('requestLogs.searchPlaceholder')"
-            @keyup.enter="requery"
-            @clear="requery"
-          />
-          <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
-        </div>
-      </template>
+    <div class="toolbar">
+      <n-select
+        v-model:value="outcome"
+        style="width: 140px"
+        clearable
+        size="small"
+        :placeholder="t('requestLogs.allOutcomes')"
+        :options="outcomeOptions"
+        @update:value="requery"
+      />
+      <n-input
+        v-model:value="search"
+        style="width: 240px"
+        size="small"
+        clearable
+        :placeholder="t('requestLogs.searchPlaceholder')"
+        @keyup.enter="requery"
+        @clear="requery"
+      />
+      <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
+    </div>
 
+    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

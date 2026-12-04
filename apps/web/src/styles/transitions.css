@@ -1,22 +1,72 @@
-/* 视图与区块过渡：轻、短、可被系统"减少动态效果"关掉 */
-.fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(6px); }
+/* 视图与区块过渡：轻、短，可被系统「减少动态效果」关掉 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
 
-.slide-up-enter-active, .slide-up-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
-.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(-8px); }
+.slide-up-enter-active,
+.slide-up-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.slide-up-enter-from,
+.slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
 
-.list-enter-active { transition: opacity 0.25s ease, transform 0.25s ease; }
-.list-enter-from { opacity: 0; transform: translateX(-8px); }
-.list-move { transition: transform 0.25s ease; }
+.list-enter-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.list-enter-from {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.list-move {
+  transition: transform 0.25s ease;
+}
 
-@keyframes cg-pulse { 0% { opacity: 0.55; } 50% { opacity: 1; } 100% { opacity: 0.55; } }
-.pulsing { animation: cg-pulse 1.6s ease-in-out infinite; }
+@keyframes cg-pulse {
+  0% { opacity: 0.55; }
+  50% { opacity: 1; }
+  100% { opacity: 0.55; }
+}
+.pulsing {
+  animation: cg-pulse 1.6s ease-in-out infinite;
+}
 
-/* 卡片 hover 只做极小位移，避免面板看起来"浮" */
-.n-card { transition: box-shadow 0.2s ease, transform 0.2s ease; }
-.n-card:hover { transform: translateY(-1px); }
+/* 卡片 hover 只做极小位移；只对声明了 hoverable 的生效，普通卡片不该跟着动 */
+.n-card.n-card--hoverable {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+.n-card.n-card--hoverable:hover {
+  transform: translateY(-1px);
+}
 
+/*
+ * 尊重系统的「减少动态效果」—— 但只关自己写的这几条。
+ *
+ * 早先这里用的是通配选择器 + !important 全灭动画，结果把 naive-ui 内部的过渡
+ * 也一起杀掉了：折叠面板的高度动画来自组件库自己的 FadeInExpandTransition，
+ * 被那条通配全灭之后，表现就是「展开没有任何动画」。组件库的动画该由它自己决定。
+ */
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
-  .n-card:hover { transform: none; }
+  .fade-enter-active,
+  .fade-leave-active,
+  .slide-up-enter-active,
+  .slide-up-leave-active,
+  .list-enter-active,
+  .list-move {
+    transition: none;
+  }
+  .pulsing {
+    animation: none;
+  }
+  .n-card.n-card--hoverable:hover {
+    transform: none;
+  }
 }

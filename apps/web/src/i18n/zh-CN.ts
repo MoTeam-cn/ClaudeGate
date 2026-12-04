@@ -334,6 +334,9 @@ export default {
     "pruneNow": "立即清理日志",
     "pruned": "日志已清理",
     "resetKeyHint": "重置后会重新派发一个登录密钥，当前会话不受影响",
-    "modelsSource": "来源"
+    "modelsSource": "来源",
+    "aboutTitle": "关于",
+    "version": "版本",
+    "panelPath": "面板路径"
   }
 };

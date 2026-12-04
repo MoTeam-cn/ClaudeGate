@@ -296,26 +296,23 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <n-card size="small">
-      <template #header>
-        <div class="row" style="gap:8px">
-          <n-button size="small" type="primary" @click="openAdd">
-            {{ t("accounts.add") }}
-          </n-button>
-          <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
-            {{ t("accounts.usageAll") }}
-          </n-button>
-          <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
-            {{ t("accounts.tokenAll") }}
-          </n-button>
-          <div class="spacer" />
-          <n-button size="small" quaternary :loading="loading" @click="load()">
-            <template #icon><n-icon :component="ArrowDownOutline" /></template>
-            {{ t("accounts.refreshList") }}
-          </n-button>
-        </div>
-      </template>
+    <div class="toolbar">
+      <n-button size="small" type="primary" @click="openAdd">{{ t("accounts.add") }}</n-button>
+      <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
+        {{ t("accounts.usageAll") }}
+      </n-button>
+      <n-button size="small" :loading="isBusy('bulk-token')" :disabled="isBusy('bulk-usage')" @click="bulk('token')">
+        {{ t("accounts.tokenAll") }}
+      </n-button>
+      <div class="spacer" />
+      <span class="label">{{ t("accounts.subtitle", { n: rows.length }) }}</span>
+      <n-button size="small" quaternary :loading="loading" @click="load()">
+        <template #icon><n-icon :component="ArrowDownOutline" /></template>
+        {{ t("accounts.refreshList") }}
+      </n-button>
+    </div>
 
+    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

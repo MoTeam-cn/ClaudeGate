@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { NButton, NInput, NTag } from "naive-ui";
 
-import logoUrl from "../assets/logo.svg";
+import claudeIcon from "../assets/claude.svg";
 import { errorText } from "../i18n/api";
 import { backendVersion, ensureSession, login } from "../api/session";
 import { toast } from "../ui";
@@ -57,7 +57,7 @@ onMounted(async () => {
   <div class="login">
     <div class="login-card">
       <div class="login-brand">
-        <img :src="logoUrl" alt="ClaudeGate" />
+        <img :src="claudeIcon" alt="Claude" />
         <div>
           <div class="login-name">ClaudeGate</div>
           <div class="faint" style="font-size: 11.5px;">{{ t("app.tagline") }}</div>

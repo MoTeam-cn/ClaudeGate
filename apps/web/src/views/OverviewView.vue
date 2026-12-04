@@ -71,7 +71,7 @@ const stuck = computed(() => {
 
 <template>
   <div class="page">
-    <div class="row">
+    <div class="toolbar">
       <div class="spacer" />
       <n-button size="small" quaternary :loading="loading" @click="refresh(true)">
         <template #icon><n-icon :component="RefreshOutline" /></template>

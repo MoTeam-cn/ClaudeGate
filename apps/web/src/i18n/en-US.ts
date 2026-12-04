@@ -334,6 +334,9 @@ export default {
     "pruneNow": "Prune logs now",
     "pruned": "Logs pruned",
     "resetKeyHint": "Resetting issues a new sign-in key; the current session keeps working",
-    "modelsSource": "Source"
+    "modelsSource": "Source",
+    "aboutTitle": "About",
+    "version": "Version",
+    "panelPath": "Panel path"
   }
 };

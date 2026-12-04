@@ -129,41 +129,39 @@ onMounted(() => void load());
 
 <template>
   <div class="page">
-    <n-card size="small">
-      <template #header>
-        <div class="row" style="gap:8px">
-          <n-select
-            v-model:value="level"
-            style="width: 130px"
-            size="small"
-            clearable
-            :placeholder="t('runtimeLogs.allLevels')"
-            :options="levelOptions"
-            @update:value="requery"
-          />
-          <n-input
-            v-model:value="search"
-            style="width: 240px"
-            size="small"
-            clearable
-            :placeholder="t('runtimeLogs.searchPlaceholder')"
-            @keyup.enter="requery"
-            @clear="requery"
-          />
-          <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
-          <div class="spacer" />
-          <n-tooltip>
-            <template #trigger>
-              <div class="row" style="gap:6px">
-                <n-switch v-model:value="auto" size="small" />
-                <span class="dim" style="font-size: 12px;">{{ t("runtimeLogs.auto") }}</span>
-              </div>
-            </template>
-            {{ t("runtimeLogs.autoHint") }}
-          </n-tooltip>
-        </div>
-      </template>
+    <div class="toolbar">
+      <n-select
+        v-model:value="level"
+        style="width: 130px"
+        size="small"
+        clearable
+        :placeholder="t('runtimeLogs.allLevels')"
+        :options="levelOptions"
+        @update:value="requery"
+      />
+      <n-input
+        v-model:value="search"
+        style="width: 240px"
+        size="small"
+        clearable
+        :placeholder="t('runtimeLogs.searchPlaceholder')"
+        @keyup.enter="requery"
+        @clear="requery"
+      />
+      <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
+      <div class="spacer" />
+      <n-tooltip>
+        <template #trigger>
+          <div class="row" style="gap: 6px;">
+            <n-switch v-model:value="auto" size="small" />
+            <span class="label">{{ t("runtimeLogs.auto") }}</span>
+          </div>
+        </template>
+        {{ t("runtimeLogs.autoHint") }}
+      </n-tooltip>
+    </div>
 
+    <n-card size="small">
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
       <n-data-table

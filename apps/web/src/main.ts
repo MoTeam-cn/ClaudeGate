@@ -5,6 +5,7 @@ import naive from "naive-ui";
 import App from "./App.vue";
 import { router } from "./router";
 import { i18n } from "./i18n";
+import claudeIcon from "./assets/claude.svg";
 import "./styles.css";
 
 /**
@@ -30,6 +31,25 @@ function normalizeAddress(): void {
 }
 
 normalizeAddress();
+
+/**
+ * 站点图标。
+ *
+ * 走打包器而不是 public/：面板可以挂在任意前缀下，写死 /favicon.ico 会 404。
+ * 图标直接 import 进来的 SVG（会被内联成 data URI），所以路径问题根本不存在。
+ */
+function setFavicon(href: string): void {
+  for (const el of Array.from(document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]'))) {
+    el.remove();
+  }
+  const link = document.createElement("link");
+  link.rel = "icon";
+  link.type = "image/svg+xml";
+  link.href = href;
+  document.head.appendChild(link);
+}
+
+setFavicon(claudeIcon);
 
 /*
  * 全量注册 naive-ui：内网面板，体积不是瓶颈（gzip 后 ~200KB），

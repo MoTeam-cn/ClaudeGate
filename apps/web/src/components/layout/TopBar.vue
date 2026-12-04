@@ -3,7 +3,8 @@ import { computed } from "vue";
 import { NButton, NDropdown, NIcon, NMenu, NSpin, NTag, NTooltip } from "naive-ui";
 import { LanguageOutline, LogOutOutline, MenuOutline } from "@vicons/ionicons5";
 
-import logoUrl from "../../assets/logo.svg";
+/* 官方 Claude 图形（来自 simple-icons 的品牌矢量），不是自己画的 */
+import claudeIcon from "../../assets/claude.svg";
 import { NAV } from "../../navigation";
 import { useNetActivity } from "../../composables/useNetActivity";
 import { useAppLocale } from "../../i18n";
@@ -46,7 +47,7 @@ const langOptions = [
         <template #icon><n-icon :component="MenuOutline" /></template>
       </n-button>
 
-      <img :src="logoUrl" alt="ClaudeGate" class="brand-logo" />
+      <img :src="claudeIcon" alt="Claude" class="brand-logo" />
       <strong class="brand-name">ClaudeGate</strong>
       <n-tag v-if="version" size="tiny" :bordered="false" class="mono" style="opacity: 0.7;">v{{ version }}</n-tag>
 
