@@ -5,6 +5,34 @@ export default {
     "logout": "Sign out",
     "language": "Language"
   },
+
+  "db": {
+    "tables": "Tables & views",
+    "editor": "SQL",
+    "run": "Run",
+    "runHint": "One statement at a time; Ctrl / ⌘ + Enter also runs it",
+    "result": "Result",
+    "empty": "Pick a table on the left, or write some SQL",
+    "meta": "{n} rows · {ms} ms",
+    "truncated": "truncated",
+    "affected": "{n} rows affected",
+    "masked": "masked",
+    "readonly": "read-only",
+    "writable": "writable",
+    "confirmTitle": "Confirm write",
+    "confirmHint": "This statement changes data and cannot be undone. Check it before continuing.",
+    "confirmRun": "Run anyway"
+  },
+  "files": {
+    "title": "Files",
+    "preview": "Preview",
+    "pick": "Pick a file on the left",
+    "binary": "Binary file — contents not shown",
+    "truncated": "truncated",
+    "colName": "Name",
+    "colSize": "Size",
+    "colTime": "Modified"
+  },
   "nav": {
     "overview": "Overview",
     "accounts": "Accounts",
@@ -12,6 +40,8 @@ export default {
     "requestLogs": "Request logs",
     "runtimeLogs": "Runtime logs",
     "templates": "Templates",
+    "db": "Database",
+    "files": "Files",
     "settings": "Settings",
     "language": "Language",
     "logout": "Sign out",

@@ -29,6 +29,8 @@ const VIEWS: Record<string, () => Promise<unknown>> = {
   requestLogs: () => import("../views/ReqLogsView.vue"),
   runtimeLogs: () => import("../views/RtLogsView.vue"),
   templates: () => import("../views/TemplatesView.vue"),
+  db: () => import("../views/DbView.vue"),
+  files: () => import("../views/FilesView.vue"),
   settings: () => import("../views/SettingsView.vue")
 };
 

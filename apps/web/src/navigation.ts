@@ -1,9 +1,11 @@
 import {
   ColorPaletteOutline,
+  FolderOpenOutline,
   KeyOutline,
   LayersOutline,
   PeopleOutline,
   PulseOutline,
+  ServerOutline,
   SettingsOutline,
   SpeedometerOutline,
   TerminalOutline
@@ -35,6 +37,9 @@ export const NAV: NavItem[] = [
   { name: "runtimeLogs", path: "/runtime-logs", icon: TerminalOutline, group: "nav.groupMonitor" },
   { name: "keys", path: "/keys", icon: KeyOutline, group: "nav.groupConfig" },
   { name: "templates", path: "/templates", icon: ColorPaletteOutline, group: "nav.groupSystem" },
+  /* 自助排查用：直接看库和文件，省得为了查一个字段去登服务器 */
+  { name: "db", path: "/db", icon: ServerOutline, group: "nav.groupSystem" },
+  { name: "files", path: "/files", icon: FolderOpenOutline, group: "nav.groupSystem" },
   { name: "settings", path: "/settings", icon: SettingsOutline, group: "nav.groupSystem" }
 ];
 
