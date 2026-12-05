@@ -375,6 +375,12 @@ export default {
     "activeHint": "Active: {id}"
   },
   "update": {
+    "modalTitle": "Version & release notes",
+    "currentVersion": "current v{v}",
+    "latestVersion": "latest v{v}",
+    "openGithub": "Open on GitHub",
+    "noNotes": "This release has no notes",
+    "tipOkClick": "Up to date — click for release notes",
     "available": "update",
     "tipNew": "v{v} is available — click to open the release page",
     "tipOk": "Up to date",

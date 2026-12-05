@@ -245,7 +245,11 @@ git tag v1.2.3
 git push origin main --tags
 ```
 
-`release` 工作流会校验 tag 与 `package.json` 一致，然后 `gh release create --generate-notes`。
+两个工作流都会校验 tag 与 `package.json` 一致：
+
+- `release`：建 GitHub Release（`gh release create`）
+- `docker`：构建并推送镜像，标签是 `1.2.3`、`1.2`、`sha-…` 和 **`latest`**
+  （tag 推送也会挪动 `latest`，所以 `docker pull …:latest` 拿到的一定是刚发的这个版本）
 已有同名 Release 就直接跳过，重复跑不会炸。
 
 国内直连 `api.github.com` 不稳时，给容器加一个反代前缀：

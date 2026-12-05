@@ -4,6 +4,8 @@ import { useI18n } from "vue-i18n";
 import { NAlert, NButton, NCard, NDataTable, NEmpty, NSpin, NTag } from "naive-ui";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import VueJsonPretty from "vue-json-pretty";
+import "vue-json-pretty/lib/styles.css";
 
 import { ApiError, get } from "../api/client";
 import { useTableHeight } from "../composables/useTableHeight";
@@ -74,6 +76,19 @@ const crumbs = computed(() => {
 });
 
 const isMarkdown = computed(() => /\.(md|markdown)$/i.test(preview.value?.name ?? ""));
+
+/** JSON 文件：解析成对象交给 vue-json-pretty 渲染（可折叠、带行号），
+    解析失败就退回纯文本 —— 不能因为格式不对就什么都不给看 */
+const jsonData = computed(() => {
+  const p = preview.value;
+  if (!p || p.kind !== "text" || !p.text) return null;
+  if (!/\.json$/i.test(p.name)) return null;
+  try {
+    return JSON.parse(p.text) as unknown;
+  } catch {
+    return null;
+  }
+});
 
 /** markdown 渲染结果：过 DOMPurify，别让文档里的 html 直接进 DOM */
 const mdHtml = computed(() => {
@@ -226,6 +241,16 @@ const columns = computed(() => [
 
           <div v-else-if="preview.kind === 'text' && isMarkdown" class="files-md" v-html="mdHtml"></div>
 
+          <div v-else-if="jsonData !== null" class="files-json">
+            <vue-json-pretty
+              :data="(jsonData as never)"
+              :deep="3"
+              :show-length="true"
+              :show-line="true"
+              theme="dark"
+            />
+          </div>
+
           <pre v-else-if="preview.kind === 'text'" class="mono files-text">{{ preview.text }}</pre>
 
           <n-empty v-else :description="t('files.binary')" />
@@ -271,6 +296,14 @@ const columns = computed(() => [
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.files-json {
+  max-height: 62vh;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
+  font-size: 12px;
 }
 .files-img {
   max-width: 100%;

@@ -375,6 +375,12 @@ export default {
     "activeHint": "当前激活：{id}"
   },
   "update": {
+    "modalTitle": "版本与更新说明",
+    "currentVersion": "当前 v{v}",
+    "latestVersion": "最新 v{v}",
+    "openGithub": "在 GitHub 打开",
+    "noNotes": "这一版没有发布说明",
+    "tipOkClick": "已是最新版本，点击看发布说明",
     "available": "有新版",
     "tipNew": "可更新到 v{v}，点击打开发布页",
     "tipOk": "已是最新",

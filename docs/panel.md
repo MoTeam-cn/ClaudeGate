@@ -138,6 +138,9 @@ GET    /api/panel/info                   面板挂载路径、当前模板、版
 ## 更新检查
 
 顶栏的版本徽标兼更新提示：查 GitHub Releases 的 latest，比当前版本新就变成可点的暖色标签。
+**点它是面板内弹窗**（不是跳浏览器）：弹窗里显示当前/最新版本，以及用 Markdown 渲染过的发布说明
+（`marked` + `DOMPurify`，动态 import，不进首屏包）；底部另有一个「在 GitHub 打开」的次要按钮。
+点开时会强制重查一次，避免读到 6 小时的本地缓存。
 
 - 服务端 `GET /api/update` 走网关自己的出口（会沿 `UPSTREAM_PROXY` 出去），
   国内比浏览器直连成功率高；`/releases/latest` 404 时退一步问 `/tags`

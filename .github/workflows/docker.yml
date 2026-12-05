@@ -35,6 +35,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # tag 推送时校验 package.json 与 tag 一致：镜像里的版本号是运行时读 package.json 的，
+      # 不校验就会出现「tag 是 v1.1.0、容器里报 v1.0.0」这种自相矛盾
+      - name: 校验 tag 与 package.json 版本一致
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          echo "tag=$tag package.json=$pkg"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag ($tag) 与 package.json 的版本 ($pkg) 不一致"
+            exit 1
+          fi
+
       - name: 计算镜像标签
         id: meta
         uses: docker/metadata-action@v5
@@ -46,7 +59,10 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=long
-            type=raw,value=latest,enable={{is_default_branch}}
+            # main 与 tag 都要更新 latest：
+            # 只用 is_default_branch 的话，推 tag 构建出的 1.1.0 不会挪动 latest，
+            # 用户 docker pull :latest 拿到的还是上一次 main 的构建
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
 
       - name: 构建并推送
         uses: docker/build-push-action@v6
