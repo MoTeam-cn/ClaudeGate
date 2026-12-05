@@ -1,6 +1,7 @@
 import http from "node:http";
 
 import { loadConfig, configWarnings, applyRuntimeSettings } from "./config.ts";
+import { setLogLocale } from "#core/i18n/log";
 import { createLogger } from "./logger.ts";
 import { createStore } from "./store.ts";
 import { openDatabase } from "./store/db.ts";
@@ -108,6 +109,9 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
 
   /* 面板里保存过的策略在启动时优先于 .env */
   applyRuntimeSettings(cfg, settings.all());
+
+  /* 日志语言：先设好，后面所有 log.* 才会用对语言 */
+  setLogLocale(cfg.logLocale);
 
   const baseLog = createLogger(cfg.logLevel);
   const log: Logger = {

@@ -1,4 +1,5 @@
 import type { Account, GatewayContext } from "#core/types";
+import { L } from "#core/i18n/log";
 import { fetchOauthUsage } from "#core/pool/usage";
 import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
 import type { UsageRefresh } from "./types.ts";
@@ -37,7 +38,7 @@ export function createRefreshUsage(ctx: GatewayContext) {
         const patch: Record<string, unknown> = { label: name };
         if (prof && prof.email && !acc.email) patch.email = prof.email;
         accounts.update(acc.id, patch as never);
-        ctx.log.info("panel: 账号 " + acc.id + " 名称补全为 " + name);
+        ctx.log.info(L("panel.accountRenamed", { id: acc.id, name }));
       }
     }
 

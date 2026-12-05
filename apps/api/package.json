@@ -11,6 +11,7 @@
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types test/app.test.ts && node --experimental-strip-types test/templates.test.ts",
     "spike": "node --experimental-strip-types spike.ts",
     "spike:bun": "bun spike.ts"
   },

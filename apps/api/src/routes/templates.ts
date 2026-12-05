@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { L } from "@claudegate/core/src/i18n/log.ts";
 import path from "node:path";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -38,10 +39,11 @@ export function registerTemplateRoutes(
     if (!registry.activate(id)) {
       /* 停用的模板不能激活，所以这里 400 比 404 更贴近事实 */
       const entry = registry.get(id);
+      if (entry && !entry.valid) return fail(req, reply, "CONFLICT", 409, entry.invalidReason);
       if (entry) return fail(req, reply, "CONFLICT", 409, "模板已被停用，先启用再切换");
       return fail(req, reply, "TEMPLATE_NOT_FOUND", 404);
     }
-    runtime.log.info("template activated: " + id);
+    runtime.log.info(L("panel.templateActivated", { id }));
     return ok(req, { active: registry.activeId() });
   });
 
@@ -53,7 +55,7 @@ export function registerTemplateRoutes(
     const enabled = body.enabled !== false;
     const r = registry.setEnabled(id, enabled);
     if (!r.ok) return fail(req, reply, "CONFLICT", 409, r.reason);
-    runtime.log.info("template " + id + (enabled ? " enabled" : " disabled"));
+    runtime.log.info(L("panel.templateToggled", { id, state: enabled ? L("panel.templateStateEnabled") : L("panel.templateStateDisabled") }));
     return ok(req, { active: registry.activeId(), templates: registry.views() });
   });
 
@@ -65,7 +67,7 @@ export function registerTemplateRoutes(
       if (!entry) return fail(req, reply, "TEMPLATE_NOT_FOUND", 404);
       return fail(req, reply, entry.builtin ? "TEMPLATE_BUILTIN" : "TEMPLATE_IN_USE", 409, r.reason);
     }
-    runtime.log.warn("template removed: " + id);
+    runtime.log.warn(L("panel.templateRemoved", { id }));
     return ok(req, { active: registry.activeId() });
   });
 

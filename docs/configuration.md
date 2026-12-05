@@ -70,6 +70,7 @@
 | `TLS_MIN` / `TLS_MAX` | `TLSv1.2` / `TLSv1.3` | 到上游的 TLS 版本范围，**不要随意改**，它是指纹的一部分 |
 | `REWRITE_USER_ID` | `device` | `metadata.user_id` 重写模式：`off` 不动 / `device` 只换 device_id / `full` 连 account_uuid 一起 |
 | `SESSION_ID_TTL_SEC` | `21600`（6 小时） | 客户端没给会话 id 时，派生会话的**静默窗口**：一直有请求就一直沿用，静默超过这个时长后下一笔才开新会话。`0` = 永不轮换。见[指纹 · 会话 id 怎么定](fingerprint.md#会话-id-怎么定) |
+| `LOG_LOCALE` | `zh-CN` | 后端日志语言（`zh-CN` / `en-US`）。日志文案在 `packages/core/src/i18n/log.ts` 里成对登记，未登记的键原样输出 |
 | `POOL_STRATEGY` | `sticky` | 号池调度（面板「设置 → 守卫与隐写」里也能改，**热生效**）。`sticky`：一个会话认准一个号，只要它还能用就一直用它——最贴近真机，代价是一个人的长会话只会烧一个号的额度，池里其它号一直闲着。`balanced`：会话仍有粘性，但**最多占用一个号 `POOL_STICKY_SEC` 秒**，到点换下一个（按 weight 轮询），几个号都会轮流用到 |
 | `POOL_STICKY_SEC` | `1800`（30 分钟） | `balanced` 模式下同一会话最多占一个号多久。范围 30 秒 ~ 24 小时。见[号池怎么挑号](architecture.md#号池怎么挑号) |
 | `DEVICE_ID_MODE` | `per-account` | device_id 怎么分配（面板「设置 → 守卫与隐写」里也能改，热生效）。`per-account` 每号一个 / `shared` 全池共用一个（**出口只有一个 IP、号也少时更自然**：一台设备登多个号，好过同一 IP 后面冒出几台设备）。切到 `shared` 时**沿用号池里已有最早的那个 device_id**，不新生成。非法值退回 `per-account` |

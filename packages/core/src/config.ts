@@ -2,7 +2,7 @@ import path from "node:path";
 import { PROD, DEFAULT_SCOPES, GUARD_MODES, OAUTH_MODES, BORINGSSL_CIPHERS, USER_ID_MODES, TRANSPORT_MODES, DEVICE_ID_MODES } from "./constants.ts";
 import { num, bool, stripSlash } from "./utils.ts";
 import { parseModelLimits } from "./model-limits.ts";
-import type { Config, GuardMode, OAuthMode, LogLevel, StegoMode, ReqIdMode, DeviceIdMode } from "./types.ts";
+import type { Config, GuardMode, OAuthMode, LogLevel, LogLocale, StegoMode, ReqIdMode, DeviceIdMode } from "./types.ts";
 
 const LOG_LEVELS: readonly LogLevel[] = ["debug", "info", "warn", "error"];
 const STEGO_MODES: readonly StegoMode[] = ["block", "strip", "log", "off"];
@@ -81,6 +81,13 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     : "per-account";
 
   const rawLog = String(env.LOG_LEVEL ?? "info").toLowerCase();
+  /* 日志语言：默认跟仓库语言一致（中文） */
+  const LOG_LOCALES = ["zh-CN", "en-US"] as const;
+  const rawLogLocale = String(env.LOG_LOCALE ?? "zh-CN").trim();
+  const logLocale: LogLocale = (LOG_LOCALES as readonly string[]).includes(rawLogLocale)
+    ? (rawLogLocale as LogLocale)
+    : rawLogLocale.toLowerCase().startsWith("en") ? "en-US" : "zh-CN";
+
   const logLevel: LogLevel = (LOG_LEVELS as readonly string[]).includes(rawLog)
     ? (rawLog as LogLevel)
     : "info";
@@ -212,6 +219,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
 
     defaultModel: env.DEFAULT_MODEL ?? "claude-sonnet-5",
     maxTokensDefault: num(env.MAX_TOKENS_DEFAULT, 8192),
+    logLocale,
     logLevel
   };
 

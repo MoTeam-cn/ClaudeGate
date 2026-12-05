@@ -1,4 +1,5 @@
 import { sendJson } from "#core/http/respond";
+import { L } from "#core/i18n/log";
 import { startOAuth, finishOAuth, reloginOAuth } from "#core/oauth-flow";
 import type { UsageSnapshot } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -27,7 +28,7 @@ export async function postOauth(
        因为面板可能在内网、浏览器与网关不在一台机器上，localhost 回调够不着。 */
     case "oauth.start": {
       const started = startOAuth(deps.ctx, { redirectUri: cfg.oauthManualRedirect, mode: "manual" });
-      deps.ctx.log.info("panel: oauth start state=" + started.state.slice(0, 8));
+      deps.ctx.log.info(L("panel.oauthStart", { state: started.state.slice(0, 8) }));
       sendJson(res, 200, { ok: true, data: { state: started.state, authorizeUrl: started.authorizeUrl, redirectUri: started.redirectUri, mode: started.mode } });
       return true;
     }
@@ -42,7 +43,7 @@ export async function postOauth(
       }
       try {
         const done = await finishOAuth(deps.ctx, state, code);
-        deps.ctx.log.info("panel: oauth finish account=" + done.account.id + " email=" + String(done.email ?? "-"));
+        deps.ctx.log.info(L("panel.oauthFinish", { account: done.account.id, email: String(done.email ?? "-") }));
 
         /* 建完号顺手查一次额度，省得再手点「查用量」。
            订阅号才有这个接口；超时压到 8 秒，别把面板拖住。
@@ -51,7 +52,13 @@ export async function postOauth(
         if (done.account.kind === "oauth") {
           const r = await deps.refreshUsage(done.account, 8000);
           usage = r.snap;
-          deps.ctx.log.info("panel: oauth usage for " + done.account.id + " ok=" + r.snap.ok + (r.snap.ok ? "" : " err=" + String(r.snap.error ?? "")));
+          deps.ctx.log.info(
+            L("panel.oauthUsage", {
+              account: done.account.id,
+              ok: String(r.snap.ok),
+              err: r.snap.ok ? "" : " err=" + String(r.snap.error ?? "")
+            })
+          );
         }
         /* 把档案一并带回去：面板可以顺手显示套餐档位，不用再单开一个接口 */
         sendJson(res, 200, {
@@ -60,7 +67,7 @@ export async function postOauth(
         });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        deps.ctx.log.warn("panel: oauth finish failed: " + msg);
+        deps.ctx.log.warn(L("panel.oauthFinishFailed", { msg }));
         sendJson(res, 400, { error: { message: msg, code: "oauth_failed" } });
       }
       return true;
@@ -92,7 +99,7 @@ export async function postOauth(
         mode: "manual",
         accountId: id
       });
-      deps.ctx.log.info("panel: oauth relogin start account=" + id + " state=" + started.state.slice(0, 8));
+      deps.ctx.log.info(L("panel.oauthReloginStart", { account: id, state: started.state.slice(0, 8) }));
       sendJson(res, 200, {
         ok: true,
         data: {
@@ -138,7 +145,7 @@ export async function postOauth(
         });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        deps.ctx.log.warn("panel: oauth relogin failed: " + msg);
+        deps.ctx.log.warn(L("panel.oauthReloginFailed", { msg }));
         sendJson(res, 400, { error: { message: msg, code: "relogin_failed" } });
       }
       return true;

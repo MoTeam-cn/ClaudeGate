@@ -73,6 +73,7 @@ docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/doc
 | [用量与额度](docs/usage-quota.md) | token 统计、上游用量查询、额度耗尽封印与恢复 |
 | [出站代理](docs/proxy.md) | 四种代理协议、覆盖范围、排查 |
 | [控制台](docs/panel.md) | Vue 3 + naive-ui 的页面、REST 接口与缓存策略 |
+| [模板](docs/templates.md) | 换整套控制台前端：目录结构、双语 manifest、热扫描与接口 |
 | [架构](docs/architecture.md) | 请求生命周期、模块地图、存储与调度 |
 | [开发](docs/development.md) | 命令、测试构成、抓包脚本、踩过的坑 |
 | [已知风险](docs/risks.md) | 条款、版本、安全注意事项 |

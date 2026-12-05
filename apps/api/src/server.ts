@@ -10,6 +10,7 @@
  * 不如直接不起。
  */
 import { createRuntime } from "@claudegate/core/src/server.ts";
+import { L } from "@claudegate/core/src/i18n/log.ts";
 import { printLoginKey } from "@claudegate/core/src/boot-banner.ts";
 import { effectiveTransport } from "@claudegate/core/src/upstream.ts";
 import { isBun } from "@claudegate/core/src/net/fetch.ts";
@@ -69,7 +70,7 @@ async function boot(): Promise<void> {
   if (runtime.adminKey.announce) {
     printLoginKey(runtime.adminKey.announce, cfg.port, runtime.adminKey.info());
   }
-  runtime.log.info("panel: /panel（首次进入要求登录密钥，存在浏览器 localStorage；忘了可在面板设置里重置）");
+  runtime.log.info(L("panel.loginHint"));
   for (const w of runtime.warnings) runtime.log.warn(w);
   if (!runtime.accounts.list().length) {
     runtime.log.warn("号池为空：打开面板添加账号，或访问 /login 走 OAuth 授权");

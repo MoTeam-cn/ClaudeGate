@@ -1,4 +1,5 @@
 import { sendJson } from "#core/http/respond";
+import { L } from "#core/i18n/log";
 import { clampInt } from "#core/utils";
 import { applyRuntimeSettings } from "#core/config";
 import { checkEgress } from "#core/net/ipcheck";
@@ -27,7 +28,7 @@ export async function postMisc(
       const custom = str(body.key).trim();
       try {
         const key = deps.ctx.adminKey.reset(custom || undefined);
-        deps.ctx.log.warn("panel: 登录密钥已重置（" + (custom ? "自定义" : "随机生成") + "）");
+        deps.ctx.log.warn(L("panel.adminKeyReset", { mode: custom ? L("panel.adminKeyModeCustom") : L("panel.adminKeyModeRandom") }));
         sendJson(res, 200, { ok: true, data: { key, info: deps.ctx.adminKey.info() } });
       } catch (e) {
         sendJson(res, 400, { error: { message: e instanceof Error ? e.message : String(e), code: "reset_failed" } });
@@ -38,7 +39,7 @@ export async function postMisc(
     /* 手动重拉模型目录。平时不刷 —— /v1/models 只读内存 */
     case "models.refresh": {
       const st = await deps.ctx.modelCatalog.refresh();
-      deps.ctx.log.info("panel: 模型目录刷新 " + st.entries.length + " 个 source=" + st.source);
+      deps.ctx.log.info(L("panel.modelsRefreshed", { n: st.entries.length, source: st.source }));
       sendJson(res, 200, { ok: true, data: catalogStatus(deps.ctx) });
       return true;
     }
@@ -58,7 +59,7 @@ export async function postMisc(
       const incoming = parseLimitsSetting(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}));
       settings.set("modelLimits", JSON.stringify(incoming));
       applyModelLimits(deps.ctx);
-      deps.ctx.log.info("panel: 模型上下文限制更新为 " + Object.keys(incoming).length + " 项");
+      deps.ctx.log.info(L("panel.modelLimitsUpdated", { n: Object.keys(incoming).length }));
       sendJson(res, 200, { ok: true, data: limitsEditorState(deps.ctx) });
       return true;
     }
@@ -69,7 +70,7 @@ export async function postMisc(
       settings.set("modelDisabled", JSON.stringify(ids));
       applyModelDisabled(deps.ctx);
       const st = catalogStatus(deps.ctx);
-      deps.ctx.log.info("panel: 模型隐藏清单更新为 " + ids.length + " 项，对外 " + st.count + " 个模型");
+      deps.ctx.log.info(L("panel.hiddenModelsUpdated", { n: ids.length, total: String(st.count) }));
       sendJson(res, 200, { ok: true, data: st });
       return true;
     }
@@ -77,7 +78,7 @@ export async function postMisc(
     /* 出口自检。启动时跑过一次，这里是手动再跑 —— 换了代理不用重启就能验 */
     case "net.ipcheck": {
       const chk = await checkEgress(cfg, 8000);
-      deps.ctx.log.info("panel: 出口自检 " + chk.summary);
+      deps.ctx.log.info(L("panel.egressCheck", { summary: String(chk.summary) }));
       sendJson(res, 200, { ok: true, data: chk });
       return true;
     }
@@ -89,7 +90,7 @@ export async function postMisc(
       }
       settings.setMany(patch);
       applyRuntimeSettings(cfg, patch);
-      deps.ctx.log.info("panel: settings saved", patch);
+      deps.ctx.log.info(L("panel.settingsSaved"), patch);
       sendJson(res, 200, { ok: true, data: patch });
       return true;
     }

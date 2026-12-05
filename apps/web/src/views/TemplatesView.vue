@@ -2,7 +2,7 @@
 import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NButton, NCard, NEmpty, NGi, NGrid, NIcon, NTag, NSwitch, NTooltip
+  NAlert, NButton, NCard, NEmpty, NGi, NGrid, NIcon, NTag, NSwitch, NTooltip
 } from "naive-ui";
 import { LayersOutline, RefreshOutline } from "@vicons/ionicons5";
 
@@ -13,9 +13,16 @@ import { get, post, del } from "@/api/client";
 
 interface TemplateRow {
   id: string;
+  /** 后端按默认语言解析好的，只在拿不到 i18n 表时兜底 */
   name: string;
   version: string;
   description: string;
+  /** manifest 里的多语言表：{ "zh-CN": "…", "en-US": "…" } */
+  nameI18n: Record<string, string>;
+  descriptionI18n: Record<string, string>;
+  /** 注册是否合格（manifest 少写一种语言就不合格） */
+  valid: boolean;
+  invalidReason: string;
   author: string;
   builtin: boolean;
   active: boolean;
@@ -45,6 +52,19 @@ const dialog = dialogBox.api;
 
 const rows = computed(() => data.value?.templates ?? []);
 
+const { locale } = useI18n();
+
+/**
+ * 模板名字/描述按**当前界面语言**取。
+ * 后端强制 manifest 双语，所以这里基本不会落到兜底；内置模板或老模板才可能缺。
+ */
+function tplName(r: TemplateRow): string {
+  return r.nameI18n?.[locale.value] ?? r.nameI18n?.["zh-CN"] ?? r.name;
+}
+function tplDesc(r: TemplateRow): string {
+  return r.descriptionI18n?.[locale.value] ?? r.descriptionI18n?.["zh-CN"] ?? r.description;
+}
+
 async function activate(row: TemplateRow): Promise<void> {
   const r = await exec("act:" + row.id, () => post("/templates/" + row.id + "/activate"), { success: "templates.activated" });
   /* 地址不变，必须整页重载才会换成另一套产物 */
@@ -71,6 +91,19 @@ function unregister(row: TemplateRow): void {
   });
 }
 
+/** 给「怎么做一个模板」用的示例：字段名字必须跟后端要求一致，别写错 */
+const manifestExample = JSON.stringify(
+  {
+    id: "my-console",
+    version: "1.0.0",
+    author: "you",
+    name: { "zh-CN": "我的控制台", "en-US": "My console" },
+    description: { "zh-CN": "一句话说明", "en-US": "One-line description" }
+  },
+  null,
+  2
+);
+
 onMounted(() => void load());
 </script>
 
@@ -90,8 +123,14 @@ onMounted(() => void load());
         <n-card size="small" :class="{ 'tpl-active': r.active, 'tpl-off': !r.enabled }" hoverable>
           <div class="tpl-head">
             <n-icon :component="LayersOutline" :size="18" class="dim" />
-            <strong class="tpl-name">{{ r.name }}</strong>
+            <strong class="tpl-name">{{ tplName(r) }}</strong>
             <n-tag v-if="r.active" size="tiny" type="success" :bordered="false">{{ t("templates.active") }}</n-tag>
+            <n-tooltip v-if="!r.valid">
+              <template #trigger>
+                <n-tag size="tiny" type="error" :bordered="false">{{ t("templates.invalid") }}</n-tag>
+              </template>
+              {{ r.invalidReason }}
+            </n-tooltip>
             <div class="spacer" />
             <n-tooltip>
               <template #trigger>
@@ -117,7 +156,10 @@ onMounted(() => void load());
             </n-tag>
           </div>
 
-          <div class="tpl-desc dim">{{ r.description || "—" }}</div>
+          <div class="tpl-desc dim">{{ tplDesc(r) || "—" }}</div>
+          <n-alert v-if="!r.valid" type="error" :bordered="false" style="margin-top: 8px; font-size: 12px;">
+            {{ r.invalidReason }}
+          </n-alert>
 
           <div class="tpl-actions">
             <span class="faint" style="font-size: 11.5px;">{{ r.author }}</span>
@@ -151,16 +193,78 @@ onMounted(() => void load());
 
     <n-card size="small" :title="t('templates.howTitle')">
       <div class="stack">
-        <div class="dim" style="font-size: 12.5px;">1. {{ t("templates.how1") }}</div>
-        <copy-field :value="data?.userDir ?? ''" />
-        <div class="dim" style="font-size: 12.5px;">2. {{ t("templates.how2") }}</div>
-        <div class="dim" style="font-size: 12.5px;">3. {{ t("templates.how3") }}</div>
+        <div class="how-intro">{{ t("templates.howIntro") }}</div>
+
+        <div class="how-step">
+          <span class="how-num">1</span>
+          <div class="how-body">
+            <div>{{ t("templates.how1") }}</div>
+            <copy-field :value="data?.userDir ?? ''" />
+          </div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num">2</span>
+          <div class="how-body">{{ t("templates.how2") }}</div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num">3</span>
+          <div class="how-body">
+            <div>{{ t("templates.how3") }}</div>
+            <div class="field-label" style="margin-top: 8px;">{{ t("templates.manifestExample") }}</div>
+            <pre class="mono how-code">{{ manifestExample }}</pre>
+          </div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num">4</span>
+          <div class="how-body">{{ t("templates.how4") }}</div>
+        </div>
+
+        <div class="faint" style="font-size: 12px;">{{ t("templates.docsHint") }}</div>
       </div>
     </n-card>
   </div>
 </template>
 
 <style scoped>
+.how-intro {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--cg-dim, rgba(255, 255, 255, 0.72));
+}
+.how-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.how-num {
+  flex: 0 0 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  border-radius: 50%;
+  font-size: 11px;
+  background: rgba(127, 127, 127, 0.22);
+  margin-top: 2px;
+}
+.how-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.how-code {
+  margin: 6px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.12);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow: auto;
+  white-space: pre;
+}
 .tpl-head {
   display: flex;
   align-items: center;

@@ -1,4 +1,5 @@
 import { sendJson } from "#core/http/respond";
+import { L } from "#core/i18n/log";
 import { clampInt } from "#core/utils";
 import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
 import type { Account } from "#core/types";
@@ -31,7 +32,7 @@ export async function postAccount(
           ? { label, kind, apiKey: secret }
           : { label, kind, refreshToken: secret, clientId: cfg.oauthClientId }
       );
-      deps.ctx.log.info("panel: account created " + acc.id + " kind=" + kind);
+      deps.ctx.log.info(L("panel.accountCreated", { id: acc.id, kind }));
       sendJson(res, 200, { ok: true, data: publicAccount(acc) });
       return true;
     }
@@ -97,7 +98,7 @@ export async function postAccount(
           usageError
         });
       }
-      deps.ctx.log.info("panel: 刷新账号信息 " + out.length + " 个");
+      deps.ctx.log.info(L("panel.accountRefreshed", { n: out.length }));
       sendJson(res, 200, { ok: true, data: { refreshed: out.length, results: out } });
       return true;
     }
@@ -127,7 +128,7 @@ export async function postAccount(
           errors.push(secret.slice(0, 10) + "...: " + (e instanceof Error ? e.message : String(e)));
         }
       }
-      deps.ctx.log.info("panel: batch import created=" + created + " failed=" + errors.length);
+      deps.ctx.log.info(L("panel.batchImport", { created, failed: errors.length }));
       sendJson(res, 200, { ok: true, data: { created, failed: errors.length, errors: errors.slice(0, 20) } });
       return true;
     }
@@ -155,7 +156,7 @@ export async function postAccount(
     case "account.delete": {
       const id = str(body.id);
       const ok = accounts.remove(id);
-      deps.ctx.log.info("panel: account deleted " + id);
+      deps.ctx.log.info(L("panel.accountDeleted", { id }));
       sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: { message: "账号不存在", code: "not_found" } });
       return true;
     }
@@ -166,7 +167,7 @@ export async function postAccount(
       if (all) {
         const list = accounts.list().filter((a) => a.status === "exhausted");
         for (const a of list) accounts.clearExhausted(a.id);
-        deps.ctx.log.info("panel: revived " + list.length + " exhausted account(s)");
+        deps.ctx.log.info(L("panel.revivedAll", { n: list.length }));
         sendJson(res, 200, { ok: true, data: { revived: list.length } });
         return true;
       }
@@ -176,7 +177,7 @@ export async function postAccount(
         return true;
       }
       accounts.clearExhausted(id);
-      deps.ctx.log.info("panel: revived exhausted account " + id);
+      deps.ctx.log.info(L("panel.revivedOne", { id }));
       sendJson(res, 200, { ok: true, data: { revived: 1 } });
       return true;
     }
@@ -194,7 +195,7 @@ export async function postAccount(
         const { snap, sealedUntil } = await deps.refreshUsage(acc);
         results.push({ id: acc.id, label: acc.label, sealedUntil, ...snap });
       }
-      deps.ctx.log.info("panel: usage queried for " + results.length + " account(s)");
+      deps.ctx.log.info(L("panel.usageQueried", { n: results.length }));
       sendJson(res, 200, { ok: true, data: results });
       return true;
     }
@@ -213,7 +214,7 @@ export async function postAccount(
 
       if (all) {
         const out = await tr.sweep(true);
-        deps.ctx.log.info("panel: token refresh all — refreshed=" + out.refreshed + " failed=" + out.failed);
+        deps.ctx.log.info(L("panel.tokenRefreshAll", { ok: out.refreshed, failed: out.failed }));
         sendJson(res, 200, { ok: true, data: out });
         return true;
       }
@@ -228,7 +229,7 @@ export async function postAccount(
       }
       const out = await tr.refreshOne(id);
       const one = out.results[0] ?? null;
-      deps.ctx.log.info("panel: token refresh " + id + " ok=" + String(one?.ok ?? false));
+      deps.ctx.log.info(L("panel.tokenRefreshOne", { id, ok: String(one?.ok ?? false) }));
       sendJson(res, 200, { ok: true, data: one });
       return true;
     }

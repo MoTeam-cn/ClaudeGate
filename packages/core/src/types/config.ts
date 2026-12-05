@@ -31,6 +31,9 @@ export type DeviceIdMode = "per-account" | "shared";
  *   池子里几个号就会轮流用到，代价是长会话会换号。
  */
 export type PoolStrategy = "sticky" | "balanced";
+
+/** 后端日志语言 */
+export type LogLocale = "zh-CN" | "en-US";
 export type OAuthMode = "claude_ai" | "console" | "design";
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -93,6 +96,8 @@ export interface Config {
    * 彻底静默超过这个时长之后，下一笔才开新会话。0 表示永不轮换。
    */
   sessionIdTtlSec: number;
+  /** 后端日志语言：zh-CN（默认）/ en-US。面板的日志页也跟着它 */
+  logLocale: LogLocale;
   /** 号池调度：sticky（一个会话认准一个号）/ balanced（按窗口轮流） */
   poolStrategy: PoolStrategy;
   /** balanced 模式下，同一会话最多占用一个号的时长（秒） */

@@ -12,6 +12,7 @@
 | 看用量、查额度、处理账号被封 | [用量与额度](usage-quota.md) |
 | 配代理固定出口 IP | [出站代理](proxy.md) |
 | 用控制台管号池与日志 | [控制台](panel.md) |
+| 换一套自己的控制台前端 | [模板](templates.md) |
 | 改代码前先理解结构 | [架构](architecture.md) |
 | 跑测试、调试、抓包 | [开发](development.md) |
 | 知道有什么坑 | [已知风险](risks.md) |

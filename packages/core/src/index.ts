@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createGateway } from "./server.ts";
+import { L } from "#core/i18n/log";
 import { effectiveTransport } from "./upstream.ts";
 import { isBun } from "./net/fetch.ts";
 import { checkEgress } from "./net/ipcheck.ts";
@@ -54,7 +55,7 @@ async function boot(): Promise<void> {
     /* 登录密钥只在首次派发时打印这一次，之后每次启动都不再打。
        忘了就去面板「设置」里重置，或删 data/admin.json 重新派发 */
     if (gw.adminKey.announce) printLoginKey(gw.adminKey.announce, gw.cfg.port, gw.adminKey.info());
-    gw.log.info("panel: /panel（首次进入要求登录密钥，存在浏览器 localStorage；忘了可在面板设置里重置）");
+    gw.log.info(L("panel.loginHint"));
     for (const w of gw.warnings) gw.log.warn(w);
     if (!gw.accounts.list().length) {
       gw.log.warn("号池为空：打开面板添加账号，或访问 /login 走 OAuth 授权");

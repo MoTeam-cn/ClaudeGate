@@ -20,11 +20,23 @@ import path from "node:path";
  * 每个模板可以带一个 manifest.json：{ name, version, description, author }。
  * 没有也能用，名字就退回目录名。
  */
+/** 模板必须提供的语言。少一个就别注册 —— 面板切成英文时不该露出中文，反之亦然 */
+export const TEMPLATE_LOCALES = ["zh-CN", "en-US"] as const;
+export type TemplateLocale = (typeof TEMPLATE_LOCALES)[number];
+
 export interface TemplateEntry {
   id: string;
+  /** 按 DEFAULT_LOCALE 解析好的名字（给不需要多语言的场合，如 HTML 注入、日志） */
   name: string;
   version: string;
+  /** 按 DEFAULT_LOCALE 解析好的描述 */
   description: string;
+  /** 名字的多语言表；注册要求所有 TEMPLATE_LOCALES 都有 */
+  nameI18n: Record<string, string>;
+  descriptionI18n: Record<string, string>;
+  /** 注册是否合格。不合格的模板能看见（好让人知道为什么），但不能启用/切换 */
+  valid: boolean;
+  invalidReason: string;
   author: string;
   /** 内置模板不能删，也不占 DATA_DIR */
   builtin: boolean;
@@ -58,6 +70,8 @@ export interface TemplateRegistry {
 }
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** 解析默认用中文 —— 仓库自己的语言 */
+const DEFAULT_LOCALE: TemplateLocale = "zh-CN";
 const SETTING_KEY = "activeTemplate";
 /** 停用的模板 id，逗号分隔 */
 const DISABLED_KEY = "templateDisabled";
@@ -95,11 +109,56 @@ function readEntry(dir: string, id: string, builtin: boolean): TemplateEntry | n
   const pick = (k: string, fallback: string): string =>
     typeof meta[k] === "string" && (meta[k] as string).trim() ? (meta[k] as string).trim() : fallback;
 
+  /*
+   * name / description 支持两种写法：
+   *   "name": "默认控制台"                                  ← 老写法，只能算单语
+   *   "name": { "zh-CN": "默认控制台", "en-US": "Default console" }
+   * 用户模板**必须**第二种且每种语言都写全，否则不给注册（valid=false + 原因）。
+   */
+  const i18nOf = (k: string, fallback: string): Record<string, string> => {
+    const v = meta[k];
+    const out: Record<string, string> = {};
+    if (typeof v === "string" && v.trim()) {
+      out[DEFAULT_LOCALE] = v.trim();
+      return out;
+    }
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      for (const [loc, s] of Object.entries(v as Record<string, unknown>)) {
+        if (typeof s === "string" && s.trim()) out[loc] = s.trim();
+      }
+    }
+    if (!Object.keys(out).length && fallback) out[DEFAULT_LOCALE] = fallback;
+    return out;
+  };
+
+  const nameI18n = i18nOf("name", id);
+  const descriptionI18n = i18nOf("description", "");
+
+  /* 缺哪种语言就写清楚，别让用户对着一个「注册失败」猜 */
+  const missing: string[] = [];
+  if (builtin) {
+    /* 内置模板自己保证齐全，缺了算我们的 bug，不必阻断运行 */
+  } else {
+    for (const loc of TEMPLATE_LOCALES) {
+      if (!nameI18n[loc]) missing.push("name." + loc);
+      if (!descriptionI18n[loc]) missing.push("description." + loc);
+    }
+  }
+  const valid = missing.length === 0;
+  const invalidReason = valid
+    ? ""
+    : "manifest.json 缺少多语言字段：" + missing.join("、") +
+      "。要求形状：{\"name\":{\"zh-CN\":\"…\",\"en-US\":\"…\"},\"description\":{…}}";
+
   return {
     id,
-    name: pick("name", id),
+    name: nameI18n[DEFAULT_LOCALE] ?? id,
     version: pick("version", "0.0.0"),
-    description: pick("description", ""),
+    description: descriptionI18n[DEFAULT_LOCALE] ?? "",
+    nameI18n,
+    descriptionI18n,
+    valid,
+    invalidReason,
     author: pick("author", ""),
     builtin,
     dir
@@ -166,6 +225,10 @@ export function createTemplateRegistry(opts: RegistryOptions): TemplateRegistry 
       name: BUILTIN_ID,
       version: "0.0.0",
       description: "",
+      nameI18n: { [DEFAULT_LOCALE]: BUILTIN_ID },
+      descriptionI18n: {},
+      valid: true,
+      invalidReason: "",
       author: "",
       builtin: true,
       dir: opts.builtinDir
@@ -185,6 +248,9 @@ export function createTemplateRegistry(opts: RegistryOptions): TemplateRegistry 
   function activate(id: string): boolean {
     const entry = get(id);
     if (!entry) return false;
+    /* 注册不合格（比如 manifest 没写全多语言）的模板不给用，
+       否则面板切成另一种语言就会露出没翻译的名字 */
+    if (!entry.valid) return false;
     if (!isEnabled(entry.id)) return false;
     opts.settings.set(SETTING_KEY, entry.id);
     return true;
@@ -193,6 +259,7 @@ export function createTemplateRegistry(opts: RegistryOptions): TemplateRegistry 
   function setEnabled(id: string, enabled: boolean): { ok: boolean; reason?: string } {
     const entry = get(id);
     if (!entry) return { ok: false, reason: "模板不存在" };
+    if (!entry.valid) return { ok: false, reason: entry.invalidReason };
     /* 停掉正在用的那个 = 面板立刻换掉，多半不是本意，直接拒掉 */
     if (!enabled && entry.id === activeId()) {
       return { ok: false, reason: "正在使用的模板不能停用，先切到别的" };

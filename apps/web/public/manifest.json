@@ -1,7 +1,13 @@
 {
   "id": "default",
-  "name": "默认控制台",
   "version": "1.0.0",
-  "description": "Vue 3 + naive-ui。号池、API Key、请求日志、运行日志、设置、模板管理。",
-  "author": "MoTeam-cn"
+  "author": "MoTeam-cn",
+  "name": {
+    "zh-CN": "默认控制台",
+    "en-US": "Default console"
+  },
+  "description": {
+    "zh-CN": "Vue 3 + naive-ui。号池、API Key、请求日志、运行日志、设置、模板管理。",
+    "en-US": "Vue 3 + naive-ui. Account pool, API keys, request logs, runtime logs, settings, templates."
+  }
 }

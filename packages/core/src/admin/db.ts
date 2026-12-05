@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { L } from "#core/i18n/log";
 
 import type { AdminDeps } from "./types.ts";
 
@@ -207,7 +208,7 @@ export function dbQuery(deps: AdminDeps, input: QueryInput): QueryResult {
     if (!input.confirm) throw new Error("写操作需要二次确认（confirm: true）");
     const res = raw.prepare(guard.sql).run();
     const changes = Number((res as { changes?: number }).changes ?? 0);
-    deps.ctx.log.warn("panel db write: " + guard.sql.slice(0, 300) + " -> " + changes + " rows");
+    deps.ctx.log.warn(L("panel.dbWrite", { sql: guard.sql.slice(0, 300), rows: changes }));
     return {
       kind: "write",
       columns: [],

@@ -1,4 +1,5 @@
 import { sendJson } from "#core/http/respond";
+import { L } from "#core/i18n/log";
 import { clampInt } from "#core/utils";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { asBool, publicKey, str, strList } from "./views.ts";
@@ -29,7 +30,7 @@ export async function postKey(
         boundAccountId: str(body.boundAccountId) || null
       };
       const { record, plaintext } = keys.create(input);
-      deps.ctx.log.info("panel: api key created " + record.id + " name=" + record.name);
+      deps.ctx.log.info(L("panel.apiKeyCreated", { id: record.id, name: record.name }));
       sendJson(res, 200, { ok: true, data: { key: publicKey(record, deps.ctx), plaintext } });
       return true;
     }
@@ -42,7 +43,7 @@ export async function postKey(
         sendJson(res, 404, { error: { message: "Key 不存在", code: "not_found" } });
         return true;
       }
-      deps.ctx.log.warn("panel: api key secret reset " + id);
+      deps.ctx.log.warn(L("panel.apiKeySecretReset", { id }));
       sendJson(res, 200, { ok: true, data: { key: publicKey(done.record, deps.ctx), plaintext: done.plaintext } });
       return true;
     }
@@ -74,7 +75,7 @@ export async function postKey(
     case "key.delete": {
       const id = str(body.id);
       const ok = keys.remove(id);
-      deps.ctx.log.info("panel: api key deleted " + id);
+      deps.ctx.log.info(L("panel.apiKeyDeleted", { id }));
       sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: { message: "Key 不存在", code: "not_found" } });
       return true;
     }
