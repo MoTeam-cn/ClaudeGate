@@ -142,6 +142,11 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
       ? (String(env.TRANSPORT ?? "auto").toLowerCase() as Config["transport"])
       : "auto",
     deviceIdMode,
+    /* 面板数据库页默认只读：能写库等于能伪造 API Key */
+    panelDbWrite: bool(env.PANEL_DB_WRITE, false),
+    panelDbRowLimit: num(env.PANEL_DB_ROW_LIMIT, 1000),
+    /* 文件预览的文档根；容器里通常没有 docs，列根时会标成不可用 */
+    docsDir: env.DOCS_DIR ?? path.resolve(process.cwd(), "docs"),
     /* 会话静默 6 小时才换新：长对话中途不硬切，一个 ID 也不会用上半年 */
     sessionIdTtlSec: num(env.SESSION_ID_TTL_SEC, 21600),
     rewriteUserId: (USER_ID_MODES as readonly string[]).includes(String(env.REWRITE_USER_ID ?? "device").toLowerCase())

@@ -91,7 +91,7 @@
 | `GUARD_MODE` | `strict` | `strict` 缺头直接 403 / `lenient` 缺头放行并告警 / `off` 不校验。**只对指纹策略为 `claude_code` 的 Key 生效** |
 | `GUARD_REQUIRE` | `user-agent,x-app` | 要求客户端提供的头。只该放「表明自己是 Claude Code」的身份头；`anthropic-version` / `anthropic-beta` / `x-claude-code-session-id` 由网关注入 —— session-id 是从 Key 种子派生的，让客户端提供只会被塞随机值，反而破坏跨请求稳定性 |
 | `ATTRIBUTION_HEADER` | `on` | 把 Claude Code 的归因头作为 `system` 第一段注入请求体。**这是官方客户端的必需指纹**，关掉只用于对照排查 |
-| `UPSTREAM_RETRIES` | `3` | 上游 429/401/403/5xx 时最多换几个号重试（含第一次，所以 `1` = 不重试）。**只对「换个号可能就好了」的状态重试**，400 之类的请求本身有问题，换号也一样，重试只是白烧额度 |
+| `UPSTREAM_RETRIES` | `3` | 上游 403/429/5xx/529 时最多换几个号重试（含第一次，所以 `1` = 不重试）。**只对「换个号可能就好了」的状态重试**，400 之类的请求本身有问题，换号也一样，重试只是白烧额度。**401 不在其中**，见下方[401 怎么处理](#401-怎么处理) |
 | `INJECT_MISSING` | `false` | 为缺失的头注入规范值。指纹策略为 `passthrough` 的 Key 一律强制注入，与此开关无关 |
 
 细节见[指纹与隐写](fingerprint.md)。
@@ -118,6 +118,18 @@
 | `OAUTH_CLIENT_ID` / `OAUTH_SCOPES` / `OAUTH_AUTHORIZE_URL` / `OAUTH_TOKEN_URL` | 内置 | 一般不用改 |
 | `OAUTH_MANUAL_REDIRECT` | 官方回调页 | 手动粘贴授权码时的回调地址 |
 | `OAUTH_PROFILE_URL` | `https://api.anthropic.com/api/oauth/profile` | 订阅账号档案端点。用来把「账号 1」这种占位名换成真实用户名（`account.display_name` / `full_name`），拿不到就退回占位名，不影响建号 |
+
+## 401 怎么处理
+
+401 是**这个号的令牌失效**，不是「这个号不行」，所以不换号（换号只是绕过去，还会把一个刷一下就能救的号判罚掉）：
+
+1. 强制刷一次令牌（单飞；失败会在内部落成 `status=error`）
+2. 令牌确实变了 → 用**同一个号**再发一次
+3. 仍然 401 → 直接回一个说明白话的 401 给客户端，带
+   `x-cg-error: account_token_invalid` 与 `x-cg-retryable: 1`，
+   文案里点明是哪个号、网关已经试过自动刷新、需要的话去面板「重新授权」
+
+每个号每次请求只给一次刷新机会，不会出现 401 → 刷 → 401 的死循环。
 
 ## 令牌巡检
 
@@ -192,6 +204,14 @@ curl "$BASE/api/accounts/token-state" -H "authorization: Bearer $TICKET"
 
 发布流程：改 `package.json` 的 `version` → `git tag v1.2.3` → `git push --tags`，
 CI 里的 `release` 工作流会校验 tag 与版本一致并创建 GitHub Release。
+
+## 面板数据页
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PANEL_DB_WRITE` | `off` | 面板「数据库」页是否允许写操作。能写库等于能伪造 API Key，默认只读 |
+| `PANEL_DB_ROW_LIMIT` | `1000` | 单次查询最多回多少行（上限 5000） |
+| `DOCS_DIR` | `<cwd>/docs` | 「文件」页的第二个根目录。容器里通常没有 `docs`，会显示为不可用 |
 
 ## 数据目录
 

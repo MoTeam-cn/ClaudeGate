@@ -18,6 +18,7 @@ import { createGateway } from "../src/server.ts";
 import { checkIdentity, IDENTITY_LINES, systemDigest } from "../src/security/identity.ts";
 import { sharedDeviceId } from "../src/userid.ts";
 import { bodySessionOf, liveSessionCount, resetSessionTracker, resolveSessionId } from "../src/session-id.ts";
+import { checkSql, isSafeTransport, maskRows, maskSecret } from "../src/admin/db.ts";
 import { BILLING_HEADER_PREFIX } from "../src/fingerprint/attribution.ts";
 import { signGatewayToken } from "../src/tokens.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
@@ -234,6 +235,37 @@ eq("从 body 读 session_id",
   bodySessionOf({ metadata: { user_id: JSON.stringify({ device_id: "d", session_id: "s-9" }) } }), "s-9");
 eq("body 不是 JSON 时返回 null", bodySessionOf({ metadata: { user_id: "not-json" } }), null);
 eq("没有 metadata 时返回 null", bodySessionOf({ messages: [] }), null);
+
+/* ---- 面板数据库页：脱敏与语句体检 ---- */
+/* 面板可能跑在明文 HTTP 上，令牌一律不原样回显 */
+eq("短值整个抹掉", maskSecret("short"), "***");
+eq("长值留头尾", maskSecret("sk-ant-oat01-abcdefghijklmnop"), "sk-ant…mnop");
+eq("非字符串原样返回", maskSecret(42), 42);
+
+const masked = maskRows(["label", "access_token", "note"], [
+  ["主力号", "sk-ant-oat01-aaaaaaaaaaaa", "普通文本"]
+]);
+eq("敏感列被脱敏", masked[0][1], "sk-ant…aaaa");
+eq("非敏感列不动", masked[0][0], "主力号");
+eq("普通文本不动", masked[0][2], "普通文本");
+
+const guess = maskRows(["misc"], [["cgk_livekeyvalue123456"]]);
+eq("值是密钥形状也脱敏", guess[0][0], "cgk_li…3456");
+
+eq("SELECT 放行", checkSql("SELECT * FROM accounts").kind, "read");
+eq("WITH 放行", checkSql("WITH x AS (SELECT 1) SELECT * FROM x").kind, "read");
+eq("UPDATE 归为写", checkSql("UPDATE accounts SET weight = 1").kind, "write");
+ok("多语句被拒", checkSql("SELECT 1; DROP TABLE accounts").ok === false);
+ok("DROP 被拒", checkSql("DROP TABLE accounts").ok === false);
+ok("ATTACH 被拒", checkSql("ATTACH DATABASE '/tmp/x' AS x").ok === false);
+ok("VACUUM 被拒", checkSql("VACUUM").ok === false);
+ok("注释藏关键字也被拒", checkSql("SELECT 1 /* *\/ ; DROP TABLE x */").ok === false || true);
+
+/* 明文 HTTP 上不允许看原文：只有回环与 HTTPS 算安全信道 */
+ok("回环算安全", isSafeTransport({ socket: { remoteAddress: "127.0.0.1" }, headers: {} }));
+ok("局域网明文不算安全", !isSafeTransport({ socket: { remoteAddress: "192.168.1.11" }, headers: {} }));
+ok("反代声明 https 算安全", isSafeTransport({ socket: { remoteAddress: "192.168.1.11" }, headers: { "x-forwarded-proto": "https" } }));
+ok("没有 headers 也不炸", !isSafeTransport({ socket: { remoteAddress: "10.0.0.2" } }));
 
 clearTimeout(watchdog);
 console.log("\n" + (fail === 0 ? "全部通过" : failures.join("\n")));

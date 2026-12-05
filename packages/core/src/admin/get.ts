@@ -6,6 +6,8 @@ import type { RequestLogQuery, RuntimeLogQuery } from "../types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, publicKey } from "./views.ts";
 import { sharedDeviceId } from "../userid.ts";
+import { dbSchema, isSafeTransport } from "./db.ts";
+import { filesList, filesRead, fileRoots } from "./files.ts";
 import type { AdminDeps } from "./types.ts";
 
 function overview(deps: AdminDeps): Record<string, unknown> {
@@ -88,6 +90,43 @@ export async function handleGet(
       });
       return;
     }
+
+    /* ---- 面板「数据库」/「文件」页（只读部分） ---- */
+    case "db.schema":
+      sendJson(res, 200, { ok: true, data: { ...dbSchema(deps), safeTransport: isSafeTransport(req) } });
+      return;
+
+    case "files.roots":
+      sendJson(res, 200, { ok: true, data: fileRoots(cfg) });
+      return;
+
+    case "files.list":
+      try {
+        sendJson(res, 200, {
+          ok: true,
+          data: filesList(cfg, url.searchParams.get("root") ?? "data", url.searchParams.get("path") ?? "")
+        });
+      } catch (e) {
+        sendJson(res, 403, {
+          ok: false,
+          error: { code: "FORBIDDEN", message: e instanceof Error ? e.message : String(e) }
+        });
+      }
+      return;
+
+    case "files.read":
+      try {
+        sendJson(res, 200, {
+          ok: true,
+          data: filesRead(cfg, url.searchParams.get("root") ?? "data", url.searchParams.get("path") ?? "")
+        });
+      } catch (e) {
+        sendJson(res, 403, {
+          ok: false,
+          error: { code: "FORBIDDEN", message: e instanceof Error ? e.message : String(e) }
+        });
+      }
+      return;
 
     /* 令牌后台巡检的状态：上次巡检时间、刷了几个、有没有错，
        以及「请求路径上兜底刷了几次」—— 这个数长期非零说明巡检没覆盖住 */

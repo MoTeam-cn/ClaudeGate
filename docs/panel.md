@@ -95,12 +95,41 @@ GET    /api/accounts/token-state         令牌巡检状态
 GET    /api/accounts/export              导出号池（不含任何凭据原文）
 POST   /api/accounts/batch               批量导入（body: kind / lines，一行「备注|凭据」）
 POST   /api/net/ipcheck                  出口自检
+GET    /api/db/schema                    数据库页：表/视图、列、行数
+POST   /api/db/query                     数据库页：执行 SQL（读默认脱敏）
+GET    /api/files/roots                  文件页：可用根目录
+GET    /api/files                        文件页：列目录（?root=&path=）
+GET    /api/files/read                   文件页：预览（?root=&path=，只读）
 GET    /api/update                       更新检查（?force=1 强制重查）
 GET    /api/panel/info                   面板挂载路径、当前模板、版本
 ```
 
 所有接口返回同一个信封 `{ code, data, msg, time, rid }`，
 分页数据包在 `data` 里（`{ rows, total }`）—— 详见下面的[响应格式](#响应格式)。
+
+## 数据库页与文件页
+
+面板内置两个自助排查页（都不需要登服务器）。
+
+**数据库**（`/panel/db` 之后的实现）：
+
+- 左树列出表 / 视图与行数，点表自动 `SELECT * LIMIT 100`
+- SQL 单条执行：只放行 `SELECT / WITH / EXPLAIN / PRAGMA` 读语句，
+  写操作（`INSERT / UPDATE / DELETE / REPLACE`）要 `PANEL_DB_WRITE=on` 且二次确认
+- 硬拒：多语句、`ATTACH / DETACH / VACUUM / REINDEX / load_extension / writefile`
+- 有界：单次最多 `PANEL_DB_ROW_LIMIT`（默认 1000）行、4 秒软超时 —— 靠 `iterate()`
+  边读边判，读到上限就停，不留一个能把事件循环卡住的裸 SELECT
+- **脱敏**：`access_token` / `refresh_token` / `api_key` 这类列一律显示成
+  `sk-ant…mnop`，值是密钥形状的也脱敏。只有**回环地址或 HTTPS**
+  （含反代声明 `x-forwarded-proto: https`）才允许看原文，其余一律脱敏 ——
+  面板走明文 HTTP 时，令牌不会出现在网络上
+
+**文件**（纯只读，没有任何写接口）：
+
+- 两个根：`data/`（数据集目录）与 `docs/`（`DOCS_DIR`）
+- `admin.json`、`.env`、`*.pem / *.key / *.p12`、`~/.ssh` 类凭据文件**按名字直接拒绝**
+- `..` 与符号链接都逃不出根目录（解析后还要再校验一次真实路径）
+- 文本上限 512KB（超出截断并提示）、图片 4MB 直出、二进制只给元信息与前 32 字节
 
 ## 更新检查
 

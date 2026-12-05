@@ -6,6 +6,7 @@ import { postAccount } from "./post-account.ts";
 import { postOauth } from "./post-oauth.ts";
 import { postKey } from "./post-key.ts";
 import { postMisc } from "./post-misc.ts";
+import { postData } from "./post-data.ts";
 
 /**
  * POST 的总入口。
@@ -27,6 +28,7 @@ export async function handlePost(
   if (await postAccount(deps, req, res, url, action, body)) return;
   if (await postKey(deps, req, res, url, action, body)) return;
   if (await postMisc(deps, req, res, url, action, body)) return;
+  if (await postData(deps, req, res, url, action, body)) return;
 
   sendJson(res, 400, { error: { message: "unknown action: " + action, code: "unknown_action" } });
 }

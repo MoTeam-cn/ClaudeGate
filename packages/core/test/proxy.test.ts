@@ -311,6 +311,49 @@ console.log("\n=== G. 代理不可达时绝不回退直连 ===");
   await alive.close();
 }
 
+console.log("\n=== H. 上游 401：刷新一次，仍失败就直说，不换号 ===");
+{
+  /* 目标站恒 401；令牌端点用本地 mock 回 400 invalid_grant（刷新必然失败，
+     也避免测试真去连上游）。池子里故意放两个号：如果代码还在换号，命中数会 >= 2 */
+  let hit401 = 0;
+  const always401 = http.createServer((_req, res) => {
+    hit401++;
+    res.writeHead(401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid token" } }));
+  });
+  const port401 = await new Promise<number>((r) => always401.listen(0, "127.0.0.1", () => r((always401.address() as AddressInfo).port)));
+
+  const tokenMock = http.createServer((_req, res) => {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "invalid_grant", error_description: "refresh token revoked" }));
+  });
+  const tokenPort = await new Promise<number>((r) => tokenMock.listen(0, "127.0.0.1", () => r((tokenMock.address() as AddressInfo).port)));
+
+  const dir401 = fs.mkdtempSync(path.join(os.tmpdir(), "cg-401-"));
+  dataDirs.push(dir401);
+  const gw401 = createGateway({
+    PORT: "0", HOST: "127.0.0.1", DATA_DIR: dir401, SECRET: "s401",
+    UPSTREAM_BASE: "http://127.0.0.1:" + port401,
+    OAUTH_TOKEN_URL: "http://127.0.0.1:" + tokenPort + "/token",
+    GUARD_MODE: "off", STEGO_MODE: "off", TRANSPORT: "https",
+    ADMIN_TOKEN: "a401", LOG_LEVEL: "error"
+  });
+  const soon = Math.floor(Date.now() / 1000) + 7200;
+  gw401.accounts.create({ label: "a1", kind: "oauth", accessToken: "t1", refreshToken: "r1", expiresAt: soon, scope: "user:inference" });
+  gw401.accounts.create({ label: "a2", kind: "oauth", accessToken: "t2", refreshToken: "r2", expiresAt: soon, scope: "user:inference" });
+  const p401 = await new Promise<number>((r) => gw401.server.listen(0, "127.0.0.1", () => r((gw401.server.address() as AddressInfo).port)));
+
+  const res401 = await request(p401, "/v1/messages", { headers: CC(signGatewayToken(gw401.cfg, "default")), body: BODY });
+  eq("401 原样交回客户端", res401.status, 401);
+  ok("文案说明是账号凭证问题", res401.text.includes("网关：账号"), res401.text.slice(0, 200));
+  eq("带可重试标记", String(res401.headers["x-cg-error"] ?? ""), "account_token_invalid");
+  eq("没有换号重试（目标站只被打一次）", hit401, 1);
+
+  await gw401.close();
+  always401.close();
+  tokenMock.close();
+}
+
 clearTimeout(watchdog);
 upstream.close();
 httpProxy.close();

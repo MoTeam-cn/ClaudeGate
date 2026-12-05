@@ -85,6 +85,12 @@ const ROUTES: Mapping[] = [
   /* 账号 */
   { method: "GET", url: "/api/accounts", action: "accounts" },
   { method: "GET", url: "/api/accounts/export", action: "account.export" },
+  /* ---- 面板「数据库」/「文件」页 ---- */
+  { method: "GET", url: "/api/db/schema", action: "db.schema" },
+  { method: "POST", url: "/api/db/query", action: "db.query" },
+  { method: "GET", url: "/api/files/roots", action: "files.roots" },
+  { method: "GET", url: "/api/files", action: "files.list" },
+  { method: "GET", url: "/api/files/read", action: "files.read" },
   { method: "GET", url: "/api/accounts/token-state", action: "account.tokenState" },
   { method: "POST", url: "/api/accounts", action: "account.create" },
   { method: "POST", url: "/api/accounts/batch", action: "account.batch" },
@@ -234,6 +240,14 @@ async function bodyRequest(req: FastifyRequest, fromParams?: string[]): Promise<
   if (fromParams) for (const k of fromParams) parsed[k] = params[k] ?? "";
 
   const fake = Readable.from([Buffer.from(JSON.stringify(parsed))]) as unknown as IncomingMessage;
+  /* 把真实连接的 headers / socket 挂上去：处理器可能要看协议、来源地址、x-request-id
+     （面板「数据库」页就靠这个判断要不要脱敏）。之前只给了流，一读 headers 就炸。 */
+  Object.assign(fake, {
+    headers: req.raw.headers,
+    socket: req.raw.socket,
+    method: req.raw.method,
+    url: req.raw.url
+  });
   return fake;
 }
 

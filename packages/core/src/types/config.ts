@@ -81,6 +81,12 @@ export interface Config {
    * 彻底静默超过这个时长之后，下一笔才开新会话。0 表示永不轮换。
    */
   sessionIdTtlSec: number;
+  /** 面板「数据库」页是否允许写操作（默认只读） */
+  panelDbWrite: boolean;
+  /** 面板查询单次最多回多少行 */
+  panelDbRowLimit: number;
+  /** 面板「文件」页的文档根目录 */
+  docsDir: string;
   tlsMin: string;
   /** 出站 TLS 密码套件；空串表示用 Node 默认 */
   tlsCiphers: string;
