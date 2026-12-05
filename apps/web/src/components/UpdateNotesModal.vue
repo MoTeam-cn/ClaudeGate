@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { NButton, NEmpty, NModal, NSpace, NSpin, NTag } from "naive-ui";
+
+import { useUpdateCheck } from "../composables/useUpdateCheck";
+import { fmtTime } from "../utils/format";
+
+/**
+ * 「版本与更新说明」弹窗。
+ *
+ * 顶栏的版本徽标、设置页「关于」里的按钮都用它 —— 之前这段逻辑只在顶栏里，
+ * 设置页只能看到一堆原始字段，两边体验不一致。
+ *
+ * 打开时强制重查一次：用户点它就是想看「这版改了什么」，
+ * 不该读到最多 6 小时前的 localStorage 缓存。
+ */
+const props = defineProps<{ version: string }>();
+
+const { t } = useI18n();
+const { info, hasUpdate, checkForUpdate } = useUpdateCheck();
+
+const show = ref(false);
+const html = ref("");
+const rendering = ref(false);
+
+function publishedText(): string {
+  const iso = info.value?.publishedAt;
+  if (!iso) return "—";
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? fmtTime(ts) : iso;
+}
+
+async function open(): Promise<void> {
+  show.value = true;
+  await checkForUpdate(props.version, true);
+  const md = info.value?.notes ?? "";
+  if (!md) {
+    html.value = "";
+    return;
+  }
+  rendering.value = true;
+  try {
+    /* 动态 import：marked / dompurify 不进首屏包 */
+    const [markedMod, purifyMod] = await Promise.all([import("marked"), import("dompurify")]);
+    html.value = purifyMod.default.sanitize(markedMod.marked.parse(md) as string);
+  } catch {
+    html.value = "";
+  } finally {
+    rendering.value = false;
+  }
+}
+
+defineExpose({ open });
+</script>
+
+<template>
+  <n-modal v-model:show="show" preset="card" :title="t('update.modalTitle')" style="max-width: 680px">
+    <div class="update-head">
+      <n-tag size="small" :bordered="false">{{ t("update.currentVersion", { v: version || "—" }) }}</n-tag>
+      <n-tag size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
+        {{ t("update.latestVersion", { v: info?.latest ? "v" + info.latest : "—" }) }}
+      </n-tag>
+      <span class="cell-sub" style="font-size: 12px">{{ t("update.publishedAt") }}：{{ publishedText() }}</span>
+    </div>
+
+    <n-spin v-if="rendering" size="small" />
+    <div v-else-if="html" class="update-notes" v-html="html"></div>
+    <n-empty v-else :description="info?.error || t('update.noNotes')" />
+
+    <template #footer>
+      <n-space justify="end">
+        <n-button size="small" @click="show = false">{{ t("common.close") }}</n-button>
+        <n-button
+          v-if="info?.url"
+          size="small"
+          type="primary"
+          tag="a"
+          :href="info.url"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {{ t("update.openGithub") }}
+        </n-button>
+      </n-space>
+    </template>
+  </n-modal>
+</template>
+
+<style scoped>
+.update-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.update-notes {
+  max-height: 52vh;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.update-notes :deep(h2) {
+  font-size: 15px;
+  margin: 14px 0 6px;
+}
+.update-notes :deep(h3) {
+  font-size: 13.5px;
+  margin: 12px 0 4px;
+}
+.update-notes :deep(ul) {
+  padding-left: 18px;
+  margin: 4px 0;
+}
+.update-notes :deep(code) {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.16);
+  font-size: 12px;
+}
+.update-notes :deep(pre) {
+  background: rgba(127, 127, 127, 0.12);
+  padding: 10px;
+  border-radius: 8px;
+  overflow: auto;
+}
+.update-notes :deep(a) {
+  color: #6ba1ff;
+  text-decoration: none;
+  word-break: break-all;
+}
+.update-notes :deep(a:hover) {
+  color: #8cbaff;
+  text-decoration: underline;
+}
+.update-notes :deep(blockquote) {
+  margin: 8px 0;
+  padding: 4px 10px;
+  border-left: 3px solid rgba(127, 127, 127, 0.35);
+  color: rgba(255, 255, 255, 0.72);
+}
+.update-notes :deep(hr) {
+  border: none;
+  border-top: 1px solid rgba(127, 127, 127, 0.24);
+  margin: 12px 0;
+}
+</style>

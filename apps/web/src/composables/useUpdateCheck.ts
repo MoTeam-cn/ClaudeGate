@@ -126,8 +126,17 @@ async function fromBrowser(): Promise<Partial<UpdateInfo>> {
  * current 由调用方传入（顶栏的 backendVersion）。
  */
 export async function checkForUpdate(current: string, force = false): Promise<UpdateInfo | null> {
-  if (!force && cacheFresh()) {
-    if (info.value) info.value = { ...info.value, current: current || info.value.current };
+  /*
+   * 缓存里有 latest，但当前版本比它更新 —— 说明缓存是旧的（刚发完版，
+   * 或者最长 6 小时的 TTL 还没到）。这种情况不能直接用缓存，
+   * 否则会出现「已是最新 / 最新版本 v1.1.1」这种自相矛盾的显示。
+   */
+  const cached = info.value;
+  const staleVsCurrent = !!cached?.latest && !!current && isNewer(current, cached.latest);
+
+  if (!force && cacheFresh() && !staleVsCurrent) {
+    /* current 可能是空串（后端版本还没取到）—— 这时别拿它覆盖 */
+    if (cached && current) info.value = { ...cached, current };
     return info.value;
   }
   checking.value = true;
@@ -135,7 +144,7 @@ export async function checkForUpdate(current: string, force = false): Promise<Up
   let error: string | null = null;
 
   try {
-    patch = await fromServer(force);
+    patch = await fromServer(force || staleVsCurrent);
   } catch (e) {
     /* 服务端不可用（没登录 / 后端也没网）→ 浏览器直连兜底 */
     try {
@@ -168,7 +177,9 @@ export function useUpdateCheck() {
     checking,
     hasUpdate: computed(() => {
       const v = info.value;
-      return !!v && !v.error && isNewer(v.latest, v.current);
+      /* 没有当前版本就没法比 —— 宁可不说「有新版」，也别报错版本 */
+      if (!v || v.error || !v.current) return false;
+      return isNewer(v.latest, v.current);
     }),
     checkForUpdate
   };

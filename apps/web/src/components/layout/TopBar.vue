@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { NButton, NDropdown, NEmpty, NIcon, NMenu, NModal, NSpace, NSpin, NTag, NTooltip } from "naive-ui";
+import { computed, onMounted, ref, watch } from "vue";
+import { NButton, NDropdown, NIcon, NMenu, NSpin, NTag, NTooltip } from "naive-ui";
 import { MenuOutline } from "@vicons/ionicons5";
 
 import claudeIcon from "../../assets/claude.svg";
+import UpdateNotesModal from "../UpdateNotesModal.vue";
 import { NAV } from "../../navigation";
 import { useNetActivity } from "../../composables/useNetActivity";
 import { useUpdateCheck } from "../../composables/useUpdateCheck";
@@ -37,37 +38,23 @@ const menuOptions = computed(() => NAV.map((n) => ({ label: t("nav." + n.name), 
 onMounted(() => {
   if (props.version) void checkForUpdate(props.version);
 });
+/* 版本号是异步取回来的：等到手了再校一次，否则会用空串/旧值去跟 latest 比 */
+watch(
+  () => props.version,
+  (v) => {
+    if (v) void checkForUpdate(v);
+  }
+);
 
 /**
  * 版本徽标点击 → 面板内弹窗看更新说明（照 codex 的做法）。
- *
- * 不再 window.open 跳到发布页：跳到 GitHub 在国内经常打不开，
- * 而且发布说明本来就已经随 /api/update 一起取回来了。
- * markdown 用动态 import 引，不把 marked / dompurify 塞进首屏包。
+ * 不再 window.open 跳到发布页：国内经常打不开，而且说明本来就随 /api/update 取回来了。
+ * 弹窗本身抽成了 UpdateNotesModal，设置页「关于」也复用它。
  */
-const showNotes = ref(false);
-const notesHtml = ref("");
-const rendering = ref(false);
+const notesModal = ref<InstanceType<typeof UpdateNotesModal> | null>(null);
 
-async function openNotes(): Promise<void> {
-  showNotes.value = true;
-  /* 点开就是「我想看这版改了什么」，所以强制重查一次 ——
-     否则会读到 localStorage 里那份最多 6 小时前的缓存，明明已经发新版还显示旧的说明 */
-  await checkForUpdate(props.version, true);
-  const md = updateInfo.value?.notes ?? "";
-  if (!md) {
-    notesHtml.value = "";
-    return;
-  }
-  rendering.value = true;
-  try {
-    const [markedMod, purifyMod] = await Promise.all([import("marked"), import("dompurify")]);
-    notesHtml.value = purifyMod.default.sanitize(markedMod.marked.parse(md) as string);
-  } catch {
-    notesHtml.value = "";
-  } finally {
-    rendering.value = false;
-  }
+function openNotes(): void {
+  notesModal.value?.open();
 }
 
 const langOptions = [
@@ -150,97 +137,5 @@ const langOptions = [
     </div>
   </header>
 
-  <!-- 版本说明弹窗：点顶栏版本徽标打开，内容就是发布说明本身 -->
-  <n-modal v-model:show="showNotes" preset="card" :title="t('update.modalTitle')" style="max-width: 680px">
-    <div class="update-head">
-      <n-tag size="small" :bordered="false">{{ t("update.currentVersion", { v: version }) }}</n-tag>
-      <n-tag size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
-        {{ t("update.latestVersion", { v: updateInfo?.latest ?? "—" }) }}
-      </n-tag>
-    </div>
-
-    <n-spin v-if="rendering" size="small" />
-    <div v-else-if="notesHtml" class="update-notes" v-html="notesHtml"></div>
-    <n-empty v-else :description="updateInfo?.error || t('update.noNotes')" />
-
-    <template #footer>
-      <n-space justify="end">
-        <n-button size="small" @click="showNotes = false">{{ t("common.close") }}</n-button>
-        <n-button
-          v-if="updateInfo?.url"
-          size="small"
-          type="primary"
-          tag="a"
-          :href="updateInfo.url"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {{ t("update.openGithub") }}
-        </n-button>
-      </n-space>
-    </template>
-  </n-modal>
+  <UpdateNotesModal ref="notesModal" :version="version" />
 </template>
-
-<style scoped>
-.update-head {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.update-notes {
-  max-height: 52vh;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.65;
-}
-.update-notes :deep(h2) {
-  font-size: 15px;
-  margin: 14px 0 6px;
-}
-.update-notes :deep(h3) {
-  font-size: 13.5px;
-  margin: 12px 0 4px;
-}
-.update-notes :deep(ul) {
-  padding-left: 18px;
-  margin: 4px 0;
-}
-.update-notes :deep(code) {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(127, 127, 127, 0.16);
-  font-size: 12px;
-}
-.update-notes :deep(pre) {
-  background: rgba(127, 127, 127, 0.12);
-  padding: 10px;
-  border-radius: 8px;
-  overflow: auto;
-}
-/* 链接必须自己上色：marked 出来的 <a> 会吃浏览器默认蓝，在深色底上又脏又跳 */
-.update-notes :deep(a) {
-  color: #6ba1ff;
-  text-decoration: none;
-  word-break: break-all;
-}
-.update-notes :deep(a:hover) {
-  color: #8cbaff;
-  text-decoration: underline;
-}
-.update-notes :deep(strong) {
-  color: inherit;
-  font-weight: 600;
-}
-.update-notes :deep(blockquote) {
-  margin: 8px 0;
-  padding: 4px 10px;
-  border-left: 3px solid rgba(127, 127, 127, 0.35);
-  color: rgba(255, 255, 255, 0.72);
-}
-.update-notes :deep(hr) {
-  border: none;
-  border-top: 1px solid rgba(127, 127, 127, 0.24);
-  margin: 12px 0;
-}
-</style>
