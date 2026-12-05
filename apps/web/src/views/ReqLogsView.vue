@@ -248,8 +248,9 @@ onMounted(() => void load());
         :scroll-x="scrollX"
       />
 
-      <!-- 窄屏：一行一张卡，别指望横着滑 -->
-      <n-space v-else vertical :size="8">
+      <!-- 窄屏：一行一张卡，别指望横着滑。列表必须限高自己滚 ——
+           一页 100 条卡片会把整个文档拉长十几屏 -->
+      <n-space v-else vertical :size="8" class="req-mobile-list" :style="{ maxHeight: tableMaxH + 'px' }">
         <n-card v-for="r in rows" :key="r.id" size="small" embedded>
           <div class="row" style="justify-content: space-between">
             <span class="mono dim" style="font-size: 11px">{{ fmtTime(r.ts, true) }}</span>

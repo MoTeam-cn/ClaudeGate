@@ -536,27 +536,21 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
 ]);
 
 /**
- * 窄屏只留「账号 / 状态 / 操作」三列。
+ * 窄屏保留**全部列**，靠表格自己的横向滚动去看后面的用量 / 凭证 / 指纹。
  *
- * 其余列（用量、请求数、凭证、指纹）在 390px 上要横着划半屏才看得见，
- * 而操作列在最右边 = 最常用的按钮最难够到。手机上操作列收成一个 ⋯ 下拉。
+ * 上一版把这几列藏了 —— 结果数据在手边却看不见，等于把功能删了。
+ * 这里只把最右边的操作列压窄（手机上它本来就是一个 ⋯ 下拉）。
  */
 const columns = computed<DataTableColumns<Account>>(() => {
   if (!isMobile.value) return allColumns.value;
-  /* 用下标挑：naive 的列类型里 key 不总在，靠下标最稳（0=账号 1=状态 6=操作） */
-  const keepIdx = new Set([0, 1, 6]);
-  return allColumns.value
-    .filter((_, i) => keepIdx.has(i))
-    .map((c, i) => {
-      if (i === 0) return { ...c, minWidth: 140 };
-      if (i === 1) return { ...c, width: 84 };
-      return { ...c, width: 48, align: "right" as const };
-    });
+  const last = allColumns.value.length - 1;
+  return allColumns.value.map((c, i) => (i === last ? { ...c, width: 56, align: "right" as const } : c));
 });
 
-/* scroll-x 按真实列宽算，写死数字到后面加列就滑不到最右 */
-/* 窄屏不套 720 的下限：只有三列时 720 会把表格撑出容器，后面两列得横着划才看得到 */
-const scrollX = computed(() => tableScrollX(columns.value as any, isMobile.value ? 0 : 720));
+/* scroll-x 按真实列宽算，写死数字到后面加列就滑不到最右。
+   必须保留 720 的下限：n-data-table 靠 scroll-x 建内部滚动容器，
+   设小了就变成「内容比容器宽但滚不动」，后面的列等于被吃掉。 */
+const scrollX = computed(() => tableScrollX(columns.value as any));
 
 onMounted(() => void load());
 </script>

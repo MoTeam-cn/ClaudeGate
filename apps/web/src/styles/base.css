@@ -140,15 +140,20 @@ body {
     min-width: 0;
     max-width: 100%;
   }
-  /* 宽表格 / 代码块只在自身内部滚，别把整页撑宽 */
-  .n-data-table,
-  .n-data-table-base-table,
-  .n-data-table-base-table-body {
-    max-width: 100% !important;
-  }
+  /*
+   * 注意：千万别给 .n-data-table-base-table-body 加 max-width —— 它同时是横向滚动的容器，
+   * 一加 max-width 内容就被裁掉、scrollWidth 也变成容器宽，表现是「表格滚不动、后面的列消失」。
+   * 宽度约束交给 .page > * 的 min-width: 0 和各自的 grid minmax(0, 1fr)。
+   */
   .page pre,
   .page .n-card {
     max-width: 100%;
+  }
+  /* 窄屏卡片式列表（请求日志）：限高自己滚，别把整页拉长 */
+  .req-mobile-list {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 2px;
   }
   .app-header-row .brand-logo {
     width: 20px;

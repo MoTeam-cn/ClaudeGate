@@ -6,6 +6,7 @@ import type { DataTableColumns } from "naive-ui";
 
 import { useAsync } from "@/composables/useAsync";
 import { useTableHeight } from "@/composables/useTableHeight";
+import { useIsMobile } from "@/composables/useMedia";
 import { fmtTime } from "@/utils/format";
 import { get } from "@/api/client";
 
@@ -127,14 +128,24 @@ const columns = computed<DataTableColumns<Row>>(() => [
 
 /* 表格自己滚：几百条日志不该把整个文档拉长，顶栏吸顶和分页都跟着被推走 */
 const tableMaxH = useTableHeight(360);
+const isMobile = useIsMobile();
 
+/**
+ * 分页器。
+ *
+ * 窄屏上默认那套（总数 + 每页条数下拉 + 9 个页码 + 跳页框）放不下，
+ * 会挤成两行或被卡片裁掉。手机上只留 5 个页码，条数与跳页收起来。
+ */
 const pagination = computed(() => ({
   page: page.value,
   pageSize: pageSize.value,
   itemCount: total.value,
-  showSizePicker: true,
+  pageSlot: isMobile.value ? 5 : 9,
+  size: isMobile.value ? ("small" as const) : ("medium" as const),
+  showSizePicker: !isMobile.value,
+  showQuickJumper: !isMobile.value,
   pageSizes: [50, 100, 200],
-  prefix: () => t("common.total", { n: total.value })
+  prefix: isMobile.value ? undefined : () => t("common.total", { n: total.value })
 }));
 
 onMounted(() => void load());
