@@ -322,6 +322,21 @@ const columns = computed(() => [
   border-radius: 8px;
   overflow: auto;
 }
+.files-md :deep(a) {
+  color: #6ba1ff;
+  text-decoration: none;
+  word-break: break-all;
+}
+.files-md :deep(a:hover) {
+  color: #8cbaff;
+  text-decoration: underline;
+}
+.files-md :deep(blockquote) {
+  margin: 8px 0;
+  padding: 4px 10px;
+  border-left: 3px solid rgba(127, 127, 127, 0.35);
+  color: rgba(255, 255, 255, 0.72);
+}
 .files-md :deep(table) {
   border-collapse: collapse;
 }

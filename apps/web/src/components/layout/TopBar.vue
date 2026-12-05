@@ -218,4 +218,29 @@ const langOptions = [
   border-radius: 8px;
   overflow: auto;
 }
+/* 链接必须自己上色：marked 出来的 <a> 会吃浏览器默认蓝，在深色底上又脏又跳 */
+.update-notes :deep(a) {
+  color: #6ba1ff;
+  text-decoration: none;
+  word-break: break-all;
+}
+.update-notes :deep(a:hover) {
+  color: #8cbaff;
+  text-decoration: underline;
+}
+.update-notes :deep(strong) {
+  color: inherit;
+  font-weight: 600;
+}
+.update-notes :deep(blockquote) {
+  margin: 8px 0;
+  padding: 4px 10px;
+  border-left: 3px solid rgba(127, 127, 127, 0.35);
+  color: rgba(255, 255, 255, 0.72);
+}
+.update-notes :deep(hr) {
+  border: none;
+  border-top: 1px solid rgba(127, 127, 127, 0.24);
+  margin: 12px 0;
+}
 </style>
