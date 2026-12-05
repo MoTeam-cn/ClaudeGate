@@ -99,6 +99,7 @@ export default {
     "updated": "已更新",
     "seconds": "秒",
     "minutes": "分钟",
+    "days": "天",
     "hours": "小时"
   },
   "login": {
@@ -208,6 +209,8 @@ export default {
     "errors": "错 {n}",
     "addTitle": "添加账号",
     "email": "邮箱",
+    "remaining": "还剩",
+    "resetUnknown": "上游没给重置时刻",
     "resetsAt": "重置",
     "colDevice": "设备指纹",
     "shareDevice": "共用此指纹",

@@ -15,7 +15,7 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
 import { dialogBox, toast } from "../ui";
-import { countdown, fmtTime, remainingText } from "../utils/format";
+import { countdown, fmtTime, leftText, remainingText } from "../utils/format";
 import { lines, tip } from "../utils/tooltip";
 import { usageLabel, usagePct } from "../utils/usage";
 import { get, post, patch, del } from "../api/client";
@@ -373,17 +373,23 @@ const columns = computed<DataTableColumns<Account>>(() => [
     key: "usage",
     minWidth: 190,
     render: (a) => {
-      const bars = h(UsageBars, { windows: a.usage?.windows ?? {}, max: 2 });
+      /* 不给 max：上游给了几个窗口就显示几个，藏起来的那几个恰恰最需要看 */
+      const bars = h(UsageBars, { windows: a.usage?.windows ?? {} });
       const wins = Object.entries(a.usage?.windows ?? {});
       if (!wins.length) return bars;
+      /* tooltip 里把每个窗口的重置时刻写全（年月日 + 时分秒）并带上「还剩多久」，
+         7 天窗口只看 23:49:59 这种时刻根本不知道是哪天 */
       return tip(() => bars, () =>
         lines(
           t("accounts.colUsage"),
-          ...wins.slice(0, 6).map(([k, w]: [string, any]) =>
+          ...wins.map(([k, w]: [string, any]) =>
             usageLabel(k, w) + "：" + usagePct(w) + "%" +
-            (w.resetsAt ? " · " + t("accounts.resetsAt") + " " + fmtTime(w.resetsAt * 1000) : "")
+            (w.resetsAt
+              ? " · " + t("accounts.resetsAt") + " " + fmtTime(w.resetsAt * 1000) +
+                "（" + leftText(t, w.resetsAt) + "）"
+              : " · " + t("accounts.resetUnknown"))
           )
-        ), 320);
+        ), 420);
     }
   },
   {

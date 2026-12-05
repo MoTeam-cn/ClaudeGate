@@ -99,6 +99,7 @@ export default {
     "updated": "Updated",
     "seconds": "s",
     "minutes": "min",
+    "days": "d",
     "hours": "h"
   },
   "login": {
@@ -208,6 +209,8 @@ export default {
     "errors": "{n} err",
     "addTitle": "Add account",
     "email": "Email",
+    "remaining": "left",
+    "resetUnknown": "no reset time from upstream",
     "resetsAt": "resets",
     "colDevice": "Device ID",
     "shareDevice": "Share this ID",

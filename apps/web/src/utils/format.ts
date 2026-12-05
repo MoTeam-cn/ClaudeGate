@@ -29,7 +29,18 @@ export function remainingText(t: T, tsSec: number | null, now = Date.now()): str
   if (!tsSec) return "—";
   const left = Math.round((tsSec * 1000 - now) / 60000);
   if (left <= 0) return t("accounts.expired");
-  return left < 60 ? left + " " + t("common.minutes") : Math.round(left / 60) + " " + t("common.hours");
+  if (left < 60) return left + " " + t("common.minutes");
+  if (left < 1440) return Math.round(left / 60) + " " + t("common.hours");
+  /* 超过一天就别再报「91 小时」了，人是按天看的 */
+  const days = Math.floor(left / 1440);
+  const hours = Math.round((left - days * 1440) / 60);
+  return days + " " + t("common.days") + (hours ? " " + hours + " " + t("common.hours") : "");
+}
+
+/** 「还剩 3 天 4 小时」/「已过期」——过期时不再硬拼「还剩」两个字 */
+export function leftText(t: T, tsSec: number | null, now = Date.now()): string {
+  const v = remainingText(t, tsSec, now);
+  return v === t("accounts.expired") ? v : t("accounts.remaining") + " " + v;
 }
 
 export function expiresIn(t: T, tsSec: number | null, now = Date.now()): string {
@@ -40,9 +51,22 @@ export function expiresIn(t: T, tsSec: number | null, now = Date.now()): string 
   return t("accounts.expiresIn", { v });
 }
 
-export function fmtTime(ts: number, withDate = false): string {
+/** 两位补零 */
+function pad2(n: number): string {
+  return n < 10 ? "0" + n : String(n);
+}
+
+/**
+ * 完整时间：`2026-12-05 23:49:59`。
+ *
+ * 之前有个 withDate 开关、默认只给 `23:49:59` —— 5 小时窗口勉强够用，
+ * 7 天窗口就完全没法看了（不知道是哪天）。额度窗口、重置时刻一律带上年月日。
+ * 自己拼而不是 toLocaleString：后者在不同 locale 下会冒出「上午/下午」或不同分隔符，
+ * 同一份数据在两台机器上长得不一样。
+ */
+export function fmtTime(ts: number, withSeconds = true): string {
   const d = new Date(ts);
-  return withDate
-    ? d.toLocaleString(undefined, { hour12: false })
-    : d.toLocaleTimeString(undefined, { hour12: false });
+  const date = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  const time = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  return withSeconds ? date + " " + time + ":" + pad2(d.getSeconds()) : date + " " + time;
 }
