@@ -2,7 +2,10 @@ import type { Account, ApiKeyRecord, GatewayContext } from "../types.ts";
 import { windowsFromRateLimit } from "../pool/usage.ts";
 
 /** 可以在面板「设置」里改的运行时键 */
-export const SETTING_KEYS = ["guardMode", "stegoMode", "reqIdInResponse", "injectMissing", "deviceIdMode", "logRetentionDays", "runtimeLogMax"];
+export const SETTING_KEYS = [
+  "guardMode", "stegoMode", "reqIdInResponse", "injectMissing",
+  "deviceIdMode", "poolStrategy", "logRetentionDays", "runtimeLogMax"
+];
 
 /** 面板可见的账号视图：绝不回传任何凭据原文 */
 export function publicAccount(a: Account): Record<string, unknown> {

@@ -4,6 +4,18 @@ const STICKY_TTL_MS = 30 * 60 * 1000;
 const STICKY_MAX = 4096;
 const RL_FLUSH_MS = 5000;
 
+/**
+ * 调度策略。由调用方注入一个 getter，这样面板里改完立即生效（不用重建调度器）。
+ */
+export interface PoolPolicy {
+  /** sticky：会话认准一个号；balanced：按窗口轮流 */
+  strategy: "sticky" | "balanced";
+  /** balanced 下同一会话最多占用一个号的时长 */
+  stickyTtlMs: number;
+}
+
+const DEFAULT_POLICY: PoolPolicy = { strategy: "sticky", stickyTtlMs: STICKY_TTL_MS };
+
 export interface PickOptions {
   /** 会话键：同一会话优先复用同一个号 */
   sessionKey: string;
@@ -30,10 +42,18 @@ export interface Scheduler {
 
 interface StickyEntry {
   accountId: string;
+  /** 最近一次用到它的时刻（用于清理与 sticky 模式的静默过期） */
   at: number;
+  /** 这段粘性是从什么时候开始的（balanced 模式下按它计算窗口） */
+  since: number;
 }
 
-export function createScheduler(accounts: AccountStore, log: Logger): Scheduler {
+export function createScheduler(
+  accounts: AccountStore,
+  log: Logger,
+  policy?: () => PoolPolicy
+): Scheduler {
+  const policyOf = policy ?? (() => DEFAULT_POLICY);
   const sticky = new Map<string, StickyEntry>();
   const rlPending = new Map<string, RateLimitObservation>();
   let rr = 0;
@@ -69,7 +89,8 @@ export function createScheduler(accounts: AccountStore, log: Logger): Scheduler 
 
   function pruneSticky(now: number): void {
     if (sticky.size <= STICKY_MAX) {
-      for (const [k, v] of sticky) if (now - v.at > STICKY_TTL_MS) sticky.delete(k);
+      const idle = Math.max(STICKY_TTL_MS, policyOf().stickyTtlMs);
+      for (const [k, v] of sticky) if (now - v.at > idle) sticky.delete(k);
       return;
     }
     const entries = [...sticky.entries()].sort((a, b) => a[1].at - b[1].at);
@@ -92,6 +113,7 @@ export function createScheduler(accounts: AccountStore, log: Logger): Scheduler 
 
   function pick(opts: PickOptions): Account | null {
     const now = Date.now();
+    const pol = policyOf();
     pruneSticky(now);
 
     let all = accounts.list();
@@ -105,20 +127,27 @@ export function createScheduler(accounts: AccountStore, log: Logger): Scheduler 
       if (bound) return bound;
     }
 
-    /* 2) 会话粘性 */
+    /*
+     * 2) 会话粘性
+     *
+     * sticky：只要这个号还健康就一直用它（静默 30 分钟才失效）。
+     * balanced：粘性只在 since 起算的窗口内有效，到点就让位给轮询 ——
+     *   否则一个长会话会把一个号的额度吃干，池子里其它号永远闲着。
+     */
     const st = sticky.get(opts.sessionKey);
     if (st) {
       const held = pool.find((a) => a.id === st.accountId);
-      if (held) {
+      const withinWindow = pol.strategy === "sticky" || now - st.since < pol.stickyTtlMs;
+      if (held && withinWindow) {
         st.at = now;
         return held;
       }
       sticky.delete(opts.sessionKey);
     }
 
-    /* 3) 轮询 */
+    /* 3) 轮询（按 weight 展开槽位） */
     const chosen = roundRobin(pool);
-    if (chosen) sticky.set(opts.sessionKey, { accountId: chosen.id, at: now });
+    if (chosen) sticky.set(opts.sessionKey, { accountId: chosen.id, at: now, since: now });
     return chosen;
   }
 

@@ -149,6 +149,9 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     docsDir: env.DOCS_DIR ?? path.resolve(process.cwd(), "docs"),
     /* 会话静默 6 小时才换新：长对话中途不硬切，一个 ID 也不会用上半年 */
     sessionIdTtlSec: num(env.SESSION_ID_TTL_SEC, 21600),
+    poolStrategy: ((env.POOL_STRATEGY ?? "sticky").trim() === "balanced" ? "balanced" : "sticky"),
+    /* 30 秒 ~ 24 小时；太短就是每笔换号，那不如直接用 balanced 反而不稳 */
+    poolStickySec: Math.min(86400, Math.max(30, num(env.POOL_STICKY_SEC, 1800))),
     rewriteUserId: (USER_ID_MODES as readonly string[]).includes(String(env.REWRITE_USER_ID ?? "device").toLowerCase())
       ? (String(env.REWRITE_USER_ID ?? "device").toLowerCase() as Config["rewriteUserId"])
       : "device",
@@ -283,4 +286,8 @@ export function applyRuntimeSettings(cfg: Config, patch: Record<string, string>)
   /* 设备指纹：每号一个还是一起共用一个 device_id。热生效，下一笔请求就按新值走 */
   const dev = patch.deviceIdMode;
   if (dev === "shared" || dev === "per-account") cfg.deviceIdMode = dev;
+
+  /* 调度策略：改了下一笔请求就按新策略挑号，不用重启 */
+  const pool = patch.poolStrategy;
+  if (pool === "sticky" || pool === "balanced") cfg.poolStrategy = pool;
 }

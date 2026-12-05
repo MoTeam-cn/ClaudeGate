@@ -25,6 +25,10 @@ interface Settings {
   deviceIdMode: string;
   /** 已固定的共用指纹；null 表示还没生成过 */
   sharedDeviceId?: string | null;
+  /** sticky：一个会话认准一个号 / balanced：按窗口轮流 */
+  poolStrategy: string;
+  /** balanced 下同一会话最多占一个号多久（秒） */
+  poolStickySec: number;
   logRetentionDays: number;
   runtimeLogMax: number;
 }
@@ -75,8 +79,14 @@ watch(
 const EMPTY: Settings = {
   guardMode: "strict", stegoMode: "block", reqIdInResponse: "error",
   injectMissing: false, deviceIdMode: "per-account", sharedDeviceId: null,
+  poolStrategy: "sticky", poolStickySec: 1800,
   logRetentionDays: 14, runtimeLogMax: 20000
 };
+
+const poolOptions = computed(() => [
+  { label: t("settings.poolSticky"), value: "sticky" },
+  { label: t("settings.poolBalanced"), value: "balanced" }
+]);
 
 const form = ref<Settings>({ ...EMPTY });
 const loaded = ref<Settings | null>(null);
@@ -326,12 +336,18 @@ onMounted(() => {
               <div class="field-label">{{ t("settings.deviceIdMode") }}</div>
               <n-select v-model:value="form.deviceIdMode" size="small" :options="deviceIdOptions" style="width: 100%" />
             </div>
+            <div style="width: 220px">
+              <div class="field-label">{{ t("settings.poolStrategy") }}</div>
+              <n-select v-model:value="form.poolStrategy" size="small" :options="poolOptions" style="width: 100%" />
+            </div>
             <div>
               <div class="field-label">{{ t("settings.injectMissing") }}</div>
               <n-switch v-model:value="form.injectMissing" size="small" />
             </div>
           </div>
           <div class="dim" style="font-size: 12px; margin-top: 8px">
+            {{ t("settings.poolHint", { n: Math.round((form.poolStickySec || 1800) / 60) }) }}
+            <br />
             {{ t("settings.deviceIdHint") }}
             <template v-if="form.deviceIdMode === 'shared'">
               <br />

@@ -180,6 +180,8 @@ export async function handleGet(
           reqIdInResponse: cfg.reqIdInResponse,
           injectMissing: cfg.injectMissing,
           deviceIdMode: cfg.deviceIdMode,
+          poolStrategy: cfg.poolStrategy,
+          poolStickySec: cfg.poolStickySec,
           /* 已固定的共用指纹；没有就是 null（第一次用到时才落库） */
           sharedDeviceId: settings.get("sharedDeviceId", "") || null,
           logRetentionDays: Number(settings.get("logRetentionDays", "14")),

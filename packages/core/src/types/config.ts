@@ -19,6 +19,18 @@ export type ReqIdMode = "error" | "always" | "off";
  * 比「一个 IP 后面冒出三台设备」自然；反过来号多、出口 IP 也多时，按号分配更能隔开风险。
  */
 export type DeviceIdMode = "per-account" | "shared";
+
+/**
+ * 号池调度策略。
+ *
+ * - sticky：一个会话认准一个号，只要这个号还能用就一直用它（默认）。
+ *   好处是同一个会话的指纹/会话 id 不会跳号，最贴近真实客户端。
+ *   代价是一个人的长会话只会烧一个号的额度，另一个号一直闲着。
+ * - balanced：会话仍然有粘性，但**最多占用一个号 poolStickySec 秒**，
+ *   到点之后下一笔请求换到下一个号（按 weight 轮询）。
+ *   池子里几个号就会轮流用到，代价是长会话会换号。
+ */
+export type PoolStrategy = "sticky" | "balanced";
 export type OAuthMode = "claude_ai" | "console" | "design";
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -81,6 +93,10 @@ export interface Config {
    * 彻底静默超过这个时长之后，下一笔才开新会话。0 表示永不轮换。
    */
   sessionIdTtlSec: number;
+  /** 号池调度：sticky（一个会话认准一个号）/ balanced（按窗口轮流） */
+  poolStrategy: PoolStrategy;
+  /** balanced 模式下，同一会话最多占用一个号的时长（秒） */
+  poolStickySec: number;
   /** 面板「数据库」页是否允许写操作（默认只读） */
   panelDbWrite: boolean;
   /** 面板查询单次最多回多少行 */
