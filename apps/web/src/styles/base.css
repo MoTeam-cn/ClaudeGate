@@ -155,6 +155,45 @@ body {
     overflow-x: hidden;
     padding-right: 2px;
   }
+  /*
+   * 弹窗：各页都是写死 width（440 / 540 / 560px），手机上比屏幕还宽，
+   * 卡片头部的标题和关闭 × 就会被挤成两行。max-width 能压住内联 width。
+   */
+  .n-modal {
+    max-width: calc(100vw - 24px) !important;
+  }
+  .n-modal .n-card__content,
+  .n-modal .n-card-header {
+    min-width: 0;
+  }
+  /* 弹窗里的定宽控件（width: 560px 之类）跟着收 */
+  .n-modal .n-input,
+  .n-modal .n-input-number,
+  .n-modal .n-select,
+  .n-modal .n-base-selection {
+    max-width: 100%;
+  }
+  .n-modal .n-card-header__main {
+    white-space: normal;
+  }
+  /*
+   * 弹窗的卡片头例外：上面那条「__main 独占一行」会把关闭 × 挤到下一行。
+   * 弹窗里标题和 × 必须并排，标题自己省略。
+   */
+  .n-modal .n-card-header {
+    flex-wrap: nowrap;
+  }
+  .n-modal .n-card-header__main {
+    flex: 1 1 auto !important;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .n-modal .n-card-header__extra {
+    flex: 0 0 auto !important;
+    margin-left: 8px !important;
+  }
   .app-header-row .brand-logo {
     width: 20px;
     height: 20px;
