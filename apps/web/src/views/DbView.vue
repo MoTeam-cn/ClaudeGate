@@ -174,6 +174,7 @@ const columns = computed(() =>
   }))
 );
 
+/* 保留这个下限：n-data-table 靠它建立内部滚动容器，表格宽了也只会自己在卡片里滚 */
 const scrollX = computed(() => tableScrollX(columns.value as never, 640));
 </script>
 
@@ -283,7 +284,9 @@ const scrollX = computed(() => tableScrollX(columns.value as never, 640));
 }
 @media (max-width: 900px) {
   .db-layout {
-    grid-template-columns: 1fr;
+    /* 窄屏堆成一列。必须是 minmax(0, 1fr)：纯 1fr 有 min-content 下限，
+       里面的宽表会把整页撑出横向滚动条 */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .db-list {

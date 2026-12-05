@@ -295,7 +295,8 @@ const columns = computed(() => [
 }
 @media (max-width: 1100px) {
   .files-layout {
-    grid-template-columns: 1fr;
+    /* 同上：minmax(0, 1fr) 才有资格被压窄 */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .files-bar {

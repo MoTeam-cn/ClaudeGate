@@ -45,6 +45,7 @@ export default {
     "settings": "设置",
     "language": "语言",
     "logout": "退出",
+    "logoutShort": "退出",
     "loggedOut": "已退出登录",
     "groupMonitor": "监控",
     "groupConfig": "配置",

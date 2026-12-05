@@ -73,7 +73,8 @@ const langOptions = [
       <img :src="claudeIcon" alt="Claude" class="brand-logo" />
       <strong style="font-size: 15px; letter-spacing: 0.3px;">ClaudeGate</strong>
       <!-- 版本徽标兼更新提示：有新版本时变成可点的暖色标签 -->
-      <n-tooltip v-if="version" placement="bottom">
+      <!-- 版本徽标与号池计数在手机上收起来：那一行放不下，会把退出按钮挤出屏幕 -->
+      <n-tooltip v-if="version && !isMobile" placement="bottom">
         <template #trigger>
           <n-tag
             size="tiny"
@@ -94,7 +95,7 @@ const langOptions = [
 
       <div style="flex: 1" />
 
-      <n-tooltip v-if="authed && pool" placement="bottom">
+      <n-tooltip v-if="authed && pool && !isMobile" placement="bottom">
         <template #trigger>
           <n-tag size="small" :bordered="false" :type="pool.active > 0 ? 'success' : 'error'">
             {{ pool.active }} / {{ pool.total }}
@@ -103,7 +104,7 @@ const langOptions = [
         {{ t("nav.pool") }}
       </n-tooltip>
 
-      <n-tooltip placement="bottom">
+      <n-tooltip v-if="!isMobile" placement="bottom">
         <template #trigger>
           <span class="net-indicator" :class="{ 'is-active': active }">
             <n-spin v-if="active" :size="12" />
@@ -123,7 +124,9 @@ const langOptions = [
         {{ t("nav.language") }}
       </n-tooltip>
 
-      <n-button v-if="authed" size="tiny" quaternary @click="emit('logout')">{{ t("nav.logout") }}</n-button>
+      <n-button v-if="authed" size="tiny" quaternary @click="emit('logout')">
+        {{ isMobile ? t("nav.logoutShort") : t("nav.logout") }}
+      </n-button>
     </div>
 
     <div v-if="!isMobile && authed" class="app-header-nav">

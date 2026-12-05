@@ -12,6 +12,7 @@ import UsageBars from "@/components/UsageBars.vue";
 import CopyField from "@/components/CopyField.vue";
 import { useAction, useAsync } from "@/composables/useAsync";
 import { useElementWidth } from "@/composables/useElementWidth";
+import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
 import { tableScrollX } from "@/utils/table";
 import { dialogBox, toast } from "@/ui";
@@ -325,7 +326,9 @@ function onMore(a: Account, key: string): void {
 const tableWrap = ref<HTMLElement | null>(null);
 const { width: wrapWidth } = useElementWidth(tableWrap);
 const wide = computed(() => wrapWidth.value >= 1080);
-const columns = computed<DataTableColumns<Account>>(() => [
+const isMobile = useIsMobile();
+
+const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colAccount"),
     key: "label",
@@ -489,6 +492,16 @@ const columns = computed<DataTableColumns<Account>>(() => [
           onClick: () => void toggleStatus(a)
         }, { default: () => (a.status === "disabled" ? t("accounts.enable") : t("accounts.disable")) })
       ];
+      /* 手机上没有空间铺按钮：全部收进 ⋯ 下拉 */
+      if (isMobile.value) {
+        return h(NDropdown, {
+          trigger: "click",
+          options: moreOptions(a),
+          onSelect: (k: string) => onMore(a, k)
+        }, {
+          trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
+        });
+      }
       if (wide.value) {
         return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
           default: () => [
@@ -522,8 +535,28 @@ const columns = computed<DataTableColumns<Account>>(() => [
   }
 ]);
 
+/**
+ * 窄屏只留「账号 / 状态 / 操作」三列。
+ *
+ * 其余列（用量、请求数、凭证、指纹）在 390px 上要横着划半屏才看得见，
+ * 而操作列在最右边 = 最常用的按钮最难够到。手机上操作列收成一个 ⋯ 下拉。
+ */
+const columns = computed<DataTableColumns<Account>>(() => {
+  if (!isMobile.value) return allColumns.value;
+  /* 用下标挑：naive 的列类型里 key 不总在，靠下标最稳（0=账号 1=状态 6=操作） */
+  const keepIdx = new Set([0, 1, 6]);
+  return allColumns.value
+    .filter((_, i) => keepIdx.has(i))
+    .map((c, i) => {
+      if (i === 0) return { ...c, minWidth: 140 };
+      if (i === 1) return { ...c, width: 84 };
+      return { ...c, width: 48, align: "right" as const };
+    });
+});
+
 /* scroll-x 按真实列宽算，写死数字到后面加列就滑不到最右 */
-const scrollX = computed(() => tableScrollX(columns.value as any));
+/* 窄屏不套 720 的下限：只有三列时 720 会把表格撑出容器，后面两列得横着划才看得到 */
+const scrollX = computed(() => tableScrollX(columns.value as any, isMobile.value ? 0 : 720));
 
 onMounted(() => void load());
 </script>

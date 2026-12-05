@@ -45,6 +45,7 @@ export default {
     "settings": "Settings",
     "language": "Language",
     "logout": "Sign out",
+    "logoutShort": "Out",
     "loggedOut": "Signed out",
     "groupMonitor": "Monitor",
     "groupConfig": "Config",
