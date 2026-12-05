@@ -111,6 +111,18 @@ console.log("=== 额度耗尽：封到哪个窗口的重置 ===");
   eq("认不出窗口：封顶 6 小时", v.resetAt, NOW + 6 * H);
 }
 
+/* 5b) 百分比是 0-1 量纲时也要认出来（老用量接口就是这么给的） */
+{
+  const v = detectExhaustion({
+    status: 429,
+    message: "usage limit reached",
+    rateLimit: rl({ fiveHourUtilization: 0.22, sevenDayUtilization: 1 }),
+    nowSec: NOW
+  });
+  eq("0-1 量纲：7d=1 视为 100%，按 7 天封", v.resetAt, SEVEN_D_RESET);
+  ok("0-1 量纲：原因里写 100%", /100%/.test(v.reason), v.reason);
+}
+
 /* 6) 不是额度问题就不能封号 */
 {
   const v = detectExhaustion({ status: 429, message: "rate limit exceeded", rateLimit: rl({ unifiedStatus: null }), nowSec: NOW });

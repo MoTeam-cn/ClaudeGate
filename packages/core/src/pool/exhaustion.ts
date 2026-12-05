@@ -38,6 +38,17 @@ const DEFAULT_DISABLE_SEC = 5 * 3600;
 const FULL_PCT = 99.5;
 
 /**
+ * 百分比归一化。
+ *
+ * 上游这两处给的量纲不一致：响应头 unified-*-utilization 是 0-100，
+ * /api/oauth/usage 老形状是 0-1 的小数，本地用量接口那条路又是 0-1。
+ * 统一成 0-100 再比，免得「1」到底是 1% 还是 100% 全靠猜。
+ */
+function asPercent(v: number): number {
+  return v <= 1 ? v * 100 : v;
+}
+
+/**
  * 判断一次上游失败是不是「账号额度耗尽」。
  *
  * 判据来自 Claude Code 自身的错误分类表：
@@ -98,12 +109,12 @@ export function detectExhaustion(input: {
     { name: "7 天窗口", pct: rl?.sevenDayUtilization ?? null, reset: rl?.sevenDayReset ?? null }
   ];
 
-  const full = windows.filter((w) => w.pct !== null && w.pct >= FULL_PCT);
+  const full = windows.filter((w) => w.pct !== null && asPercent(w.pct) >= FULL_PCT);
   const usable = full.filter((w) => w.reset !== null && (w.reset as number) > now);
 
   if (usable.length) {
     const latest = Math.max(...usable.map((w) => w.reset as number));
-    const names = usable.map((w) => w.name + " " + Math.round(w.pct as number) + "%").join("、");
+    const names = usable.map((w) => w.name + " " + Math.round(asPercent(w.pct as number)) + "%").join("、");
     return {
       exhausted: true,
       reason: hit + "（" + names + " 已打满）",
