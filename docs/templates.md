@@ -133,7 +133,8 @@ createRouter({ history: createWebHashHistory(), routes });
 - 想看后端到底扫到了什么：`GET /api/templates` 会回完整条目
 - 想知道有哪些接口：面板「API 文档」页，或直接读 `GET /api/openapi.json`
 
-容器部署时仓库的 `docs/` 会一起打进镜像（`/app/docs`），所以「文件」页的 `docs` 根在容器里也能用；
+容器部署时**只有面板会用到的三份文档**进镜像（`templates.md` / `panel.md` / `configuration.md`，落在 `/app/docs`），
+内部调研与风险笔记不跟着发布；「文件」页的 `docs` 根在容器里因此也是可用的；
 面板里指文档的按钮都是 `#/files?root=docs&path=…` 这种深链，点一下就能读。
 
 ## 与日志语言的关系

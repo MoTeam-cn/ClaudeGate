@@ -7,9 +7,12 @@ data
 .git
 .github
 .vscode
-# docs 要进镜像 —— 面板「文件」页靠它读文档，容器里没有就等于没文档
-# （真不要了再打开这一行）
-# docs
+# 文档只放行「面板里要读的」那几份，内部调研/风险笔记不进镜像。
+# 写法用 docs/* + 逐个 ! 放行：gitignore 语义下直接排除 docs 再想反选是无效的。
+docs/*
+!docs/templates.md
+!docs/panel.md
+!docs/configuration.md
 probe-out
 probe-raw
 probe-*.ts

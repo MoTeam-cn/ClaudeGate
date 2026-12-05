@@ -53,10 +53,11 @@ COPY apps/api/src ./apps/api/src
 # 前端产物由上面的 web 阶段产出，运行时不需要 node_modules 里的 vite/vue
 COPY --from=web /app/apps/web/dist ./apps/web/dist
 
-# 文档跟着镜像走：面板「文件」页的 docs 根默认就是 <cwd>/docs
-COPY docs ./docs
+# 只有「面板里会读到的」文档进镜像（另外十几份是内部调研/风险笔记，没必要也不该跟着发布）。
+# 面板「文件」页的 docs 根默认就是 <cwd>/docs。
+COPY docs/templates.md docs/panel.md docs/configuration.md ./docs/
 # 构建期就断言，省得部署完才发现文档页是空的
-RUN test -f ./docs/templates.md && test -f ./docs/panel.md
+RUN test -f ./docs/templates.md && test -f ./docs/panel.md && test ! -f ./docs/risks.md
 
 RUN mkdir -p /data && chown -R bun:bun /data
 
