@@ -180,7 +180,9 @@ const columns = computed(() => [
   {
     title: t("files.colName"),
     key: "name",
-    minWidth: 260,
+    /* 固定居左：文件名是这张表的主键，滑到右边也要看得见 */
+    width: 260,
+    fixed: "left" as const,
     ellipsis: { tooltip: true },
     render: (e: FileEntry) =>
       h("span", { class: e.dir ? "mono" : "mono dim" }, (e.dir ? "▸ " : "") + e.name)

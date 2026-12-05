@@ -332,7 +332,9 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colAccount"),
     key: "label",
-    minWidth: 190,
+    /* 固定居左：横滑看用量 / 指纹时，账号名得一直在（fixed 列必须有明确 width） */
+    width: 240,
+    fixed: "left" as const,
     render: (a) => {
       /* 标签和名字之间的间距由 cell-line 的 gap 控制，这里压到 4px —— 6px 看着像断开 */
       const cell = h("div", { style: "min-width:0" }, [
@@ -405,7 +407,8 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colRequests"),
     key: "requestCount",
-    width: 96,
+    /* 96 装不下英文表头 Requests，会折成两行 */
+    width: 112,
     align: "right",
     sorter: (x, y) => x.requestCount - y.requestCount,
     render: (a) => h("div", { style: "text-align:right" }, [
@@ -418,7 +421,8 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colCredential"),
     key: "expiresAt",
-    width: 186,
+    /* 186 会把「auto-renew renewed …」截成半截词 */
+    width: 214,
     render: (a) => {
       if (a.kind !== "oauth") return h("div", { class: "cell-sub" }, "API Key");
       const left = remainingText(t, a.expiresAt, now.value);
@@ -465,8 +469,10 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colActions"),
     key: "act",
+    /* 固定居右：横滑时操作按钮永远在眼前，不用划到最右 */
     width: 520,
     align: "right",
+    fixed: "right" as const,
     render: (a) => {
       const primary = [
         h(NButton, {
@@ -492,14 +498,16 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
           onClick: () => void toggleStatus(a)
         }, { default: () => (a.status === "disabled" ? t("accounts.enable") : t("accounts.disable")) })
       ];
-      /* 手机上没有空间铺按钮：全部收进 ⋯ 下拉 */
+      /* 手机上没有空间铺按钮：全部收进 ⋯ 下拉。
+         注意 NDropdown 的触发器是 default slot，写成 trigger slot 会渲染成空白 —— 
+         之前「操作列没了」就是这么来的 */
       if (isMobile.value) {
         return h(NDropdown, {
           trigger: "click",
           options: moreOptions(a),
           onSelect: (k: string) => onMore(a, k)
         }, {
-          trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
+          default: () => h(NButton, { size: "tiny", quaternary: true, circle: true }, { default: () => "\u22ef" })
         });
       }
       if (wide.value) {
@@ -527,7 +535,8 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
             options: moreOptions(a),
             onSelect: (k: string) => onMore(a, k)
           }, {
-            trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
+            /* default 才是触发器插槽；写成 trigger 会渲染成空白 */
+            default: () => h(NButton, { size: "tiny", quaternary: true, circle: true }, { default: () => "\u22ef" })
           })
         ]
       });
@@ -544,7 +553,15 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
 const columns = computed<DataTableColumns<Account>>(() => {
   if (!isMobile.value) return allColumns.value;
   const last = allColumns.value.length - 1;
-  return allColumns.value.map((c, i) => (i === last ? { ...c, width: 56, align: "right" as const } : c));
+  return allColumns.value.map((c, i) => {
+    /* 两侧固定列要窄：左边 170 + 右边 52 = 222，中间还留得下 120 给滑动的列 */
+    if (i === 0) return { ...c, width: 146 };
+    /* 104 才容得下 Available / Exhausted 这种状态标签，窄一点就被截成 Availabl */
+    if (i === 1) return { ...c, width: 104 };
+    /* 操作列表头 52px 放不下「Actions」—— 手机上留空，只有一个 ⋯ 按钮 */
+    if (i === last) return { ...c, width: 52, title: "", align: "right" as const };
+    return c;
+  });
 });
 
 /* scroll-x 按真实列宽算，写死数字到后面加列就滑不到最右。

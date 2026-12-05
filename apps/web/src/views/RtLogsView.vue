@@ -96,7 +96,9 @@ const columns = computed<DataTableColumns<Row>>(() => [
   {
     title: t("runtimeLogs.colTime"),
     key: "ts",
+    /* 固定居左：日志的时间列不该被横滑带走 */
     width: 150,
+    fixed: "left" as const,
     render: (r) => h("span", { class: "mono dim" }, fmtTime(r.ts, true))
   },
   {

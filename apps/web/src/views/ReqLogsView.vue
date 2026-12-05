@@ -102,8 +102,9 @@ const columns = computed<DataTableColumns<Row>>(() => [
   {
     title: t("requestLogs.colTime"),
     key: "ts",
+    /* 固定居左：横滑看后面的列时，时间轴不能跑掉 */
     width: 150,
-    fixed: "left",
+    fixed: "left" as const,
     render: (r) => h("span", { class: "mono" }, fmtTime(r.ts, true))
   },
   {
