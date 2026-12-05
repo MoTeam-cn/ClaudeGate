@@ -15,7 +15,7 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { useNow } from "../composables/useNow";
 import { tableScrollX } from "../utils/table";
 import { dialogBox, toast } from "../ui";
-import { countdown, fmtTime, leftText, remainingText } from "../utils/format";
+import { fmtTime, leftText, remainingText } from "../utils/format";
 import { lines, tip } from "../utils/tooltip";
 import { usageLabel, usagePct } from "../utils/usage";
 import { get, post, patch, del } from "../api/client";
@@ -253,10 +253,17 @@ function displayStatus(a: Account): string {
   return a.status;
 }
 
+/**
+ * 还要等多久。
+ *
+ * 用 remainingText 而不是 countdown(mm:ss)：额度耗尽的封印可能是好几天，
+ * 显示成「4255:00」谁也读不出来，人要看的是「2 天 22 小时」。
+ */
 function countdownOf(a: Account): string {
   const until = a.cooldownUntil ?? (a.status === "exhausted" ? a.exhaustedUntil : null);
   if (!until || until * 1000 <= now.value) return "";
-  return countdown(until * 1000, now.value);
+  void now.value; // 依赖 now 让它每分钟重算
+  return remainingText(t, until, now.value);
 }
 
 /**

@@ -42,16 +42,23 @@ export function createRefreshUsage(ctx: GatewayContext) {
     }
 
     let sealed: number | null = null;
+    const fullNames: string[] = [];
     if (snap.ok) {
-      for (const w of Object.values(snap.windows)) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [name, w] of Object.entries(snap.windows)) {
         if (w.status !== "rejected") continue;
-        const nowSec = Math.floor(Date.now() / 1000);
         const at = w.resetsAt && w.resetsAt > nowSec ? w.resetsAt : nowSec + 5 * 3600;
-        sealed = sealed === null ? at : Math.min(sealed, at);
+        fullNames.push(name + " " + Math.round(w.utilization ?? 100) + "%");
+        /* 取**最晚**的那个：打满的窗口里，最后恢复的那个才是真正的约束。
+           之前取 min 会让「7 天打满、5 小时没打满」的号按 5 小时重置放出来，
+           放出来立刻就又撞墙 */
+        sealed = sealed === null ? at : Math.max(sealed, at);
       }
       if (sealed !== null) {
-        const capped = Math.min(sealed, Math.floor(Date.now() / 1000) + 6 * 3600);
-        accounts.markExhausted(acc.id, "用量接口显示窗口已 rejected", capped);
+        /* 认得出窗口就按它的重置封（最多 7 天），不再一刀切 6 小时 */
+        const capped = Math.min(sealed, nowSec + 7 * 24 * 3600);
+        accounts.markExhausted(acc.id, "用量接口显示 " + fullNames.join("、") + " 已打满", capped);
+        sealed = capped;
       }
     }
     return { snap, sealedUntil: sealed };
