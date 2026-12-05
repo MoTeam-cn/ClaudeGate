@@ -2,7 +2,7 @@
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  NButton, NCard, NCheckbox, NDataTable, NDropdown, NForm,
+  NButton, NCard, NCheckbox, NDataTable, NForm,
   NModal,
   NFormItem, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag
 } from "naive-ui";
@@ -216,25 +216,30 @@ const columns = computed<DataTableColumns<KeyRecord>>(() => [
     })
   },
   {
+    /* 三个动作直接摆出来，不收进「⋯」—— 之前的 64px 下拉在这一列渲染成空白，
+       用户看到的就是「操作列没了」。显式按钮既不会再出这种事，也少一次点击 */
     title: t("keys.colActions"),
     key: "act",
-    width: 64,
+    width: 216,
     align: "right",
-    render: (k) => h(NDropdown, {
-      trigger: "click",
-      options: [
-        { label: t("common.edit"), key: "edit" },
-        { label: t("keys.resetSecret"), key: "reset" },
-        { type: "divider", key: "d" },
-        { label: t("common.delete"), key: "del" }
-      ],
-      onSelect: (key: string) => {
-        if (key === "edit") openEdit(k);
-        else if (key === "reset") void resetSecret(k);
-        else if (key === "del") remove(k);
-      }
-    }, {
-      trigger: () => h(NButton, { size: "tiny", quaternary: true }, { default: () => "\u22ef" })
+    render: (k) => h(NSpace, { size: 4, wrap: false, justify: "end" }, {
+      default: () => [
+        h(NButton, { size: "tiny", quaternary: true, onClick: () => openEdit(k) },
+          { default: () => t("common.edit") }),
+        h(NButton, {
+          size: "tiny",
+          quaternary: true,
+          loading: isBusy("reset:" + k.id),
+          onClick: () => void resetSecret(k)
+        }, { default: () => t("keys.resetSecret") }),
+        h(NButton, {
+          size: "tiny",
+          type: "error",
+          ghost: true,
+          loading: isBusy("del:" + k.id),
+          onClick: () => remove(k)
+        }, { default: () => t("common.delete") })
+      ]
     })
   }
 ]);

@@ -260,6 +260,20 @@ function countdownOf(a: Account): string {
 }
 
 /**
+ * 停用 / 启用一个号。
+ * 停用走的是 account.update 的 status 字段：status !== "active" 的号调度器一律不挑
+ * （见 pool/scheduler.ts 的 healthy()），所以停用等于把它踢出号池，但配置、指纹、
+ * 用量记录全部保留，随时能启用回来。
+ */
+async function toggleStatus(a: Account): Promise<void> {
+  const next = a.status === "disabled" ? "active" : "disabled";
+  const r = await exec("status:" + a.id, () => patch("/accounts/" + a.id, { status: next }), {
+    success: next === "disabled" ? "accounts.disabledDone" : "accounts.enabledDone"
+  });
+  if (r.ok) await load(true);
+}
+
+/**
  * 把某个号已经在用的 device_id 定为「全池共用」的那一个。
  *
  * 为什么需要手动指定：从「按号分配」切到「共用」时，如果网关自己生成一个新的，
@@ -277,6 +291,10 @@ function moreOptions(a: Account) {
     { label: t("accounts.relogin"), key: "relogin", disabled: a.kind !== "oauth" },
     { type: "divider", key: "d1" },
     { label: t("accounts.revive"), key: "revive" },
+    {
+      label: a.status === "disabled" ? t("accounts.enable") : t("accounts.disable"),
+      key: "status"
+    },
     { label: t("accounts.reset"), key: "reset" },
     { label: t("accounts.rename"), key: "rename" },
     { type: "divider", key: "d2" },
@@ -289,6 +307,7 @@ function onMore(a: Account, key: string): void {
   else if (key === "token") void op(a, "token", "accounts.tokenDone");
   else if (key === "relogin") void openRelogin(a);
   else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
+  else if (key === "status") void toggleStatus(a);
   else if (key === "reset") void op(a, "reset", "accounts.resetDone");
   else if (key === "rename") openRename(a);
   else if (key === "remove") void remove(a);
@@ -430,7 +449,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colActions"),
     key: "act",
-    width: 400,
+    width: 520,
     align: "right",
     render: (a) => {
       const primary = [
@@ -449,7 +468,13 @@ const columns = computed<DataTableColumns<Account>>(() => [
           size: "tiny",
           disabled: a.kind !== "oauth",
           onClick: () => openRelogin(a)
-        }, { default: () => t("accounts.relogin") })
+        }, { default: () => t("accounts.relogin") }),
+        h(NButton, {
+          size: "tiny",
+          quaternary: a.status !== "disabled",
+          loading: isBusy("status:" + a.id),
+          onClick: () => void toggleStatus(a)
+        }, { default: () => (a.status === "disabled" ? t("accounts.enable") : t("accounts.disable")) })
       ];
       if (wide.value) {
         return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
