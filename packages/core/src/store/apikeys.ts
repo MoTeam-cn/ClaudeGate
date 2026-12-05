@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { bind } from "./db.ts";
 import type { Database } from "./db.ts";
-import { randHex } from "../utils.ts";
-import type { ApiKeyInput, ApiKeyRecord, ApiKeyUsage, FingerprintMode } from "../types.ts";
+import { randHex } from "#core/utils";
+import type { ApiKeyInput, ApiKeyRecord, ApiKeyUsage, FingerprintMode } from "#core/types";
 
 const KEY_PREFIX = "sk-gw-";
 const KEY_BODY_BYTES = 24;

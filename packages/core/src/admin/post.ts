@@ -1,5 +1,5 @@
-import { sendJson } from "../http/respond.ts";
-import { readJson } from "../http/body.ts";
+import { sendJson } from "#core/http/respond";
+import { readJson } from "#core/http/body";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AdminDeps } from "./types.ts";
 import { postAccount } from "./post-account.ts";

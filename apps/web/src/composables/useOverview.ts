@@ -1,6 +1,6 @@
 import { ref } from "vue";
 
-import { get } from "../api/client";
+import { get } from "@/api/client";
 
 /**
  * 概览数据做成共享的：顶栏的号池标签和概览页都要用同一份。

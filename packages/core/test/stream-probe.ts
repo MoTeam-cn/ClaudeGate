@@ -8,8 +8,8 @@ import { cleanupDir } from "./helpers/tmp.ts";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import { createGateway } from "../src/server.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { signGatewayToken } from "#core/tokens";
 
 const GAP = 200; // 假上游每个事件之间间隔
 

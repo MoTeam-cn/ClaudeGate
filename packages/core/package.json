@@ -1,10 +1,13 @@
 {
   "name": "@claudegate/core",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "private": true,
   "type": "module",
   "description": "ClaudeGate 核心：上游转发、号池、指纹守卫、存储（与 HTTP 框架无关）",
   "main": "dist/src/index.js",
+  "imports": {
+    "#core/*": "./src/*.ts"
+  },
   "exports": {
     "./*": "./*"
   },
@@ -17,6 +20,6 @@
     "typecheck": "tsc --noEmit",
     "test": "node test/run-all.ts",
     "test:bun": "bun test/run-all.ts",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json && node scripts/fix-dist-imports.ts"
   }
 }

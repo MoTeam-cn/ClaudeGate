@@ -22,7 +22,7 @@ import {
   rewriteUserAgentVersion,
   setAttributionVersion,
   pickVersion
-} from "../src/fingerprint/attribution.ts";
+} from "#core/fingerprint/attribution";
 
 let pass = 0;
 let fail = 0;

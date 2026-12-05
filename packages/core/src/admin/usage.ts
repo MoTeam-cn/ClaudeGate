@@ -1,6 +1,6 @@
-import type { Account, GatewayContext } from "../types.ts";
-import { fetchOauthUsage } from "../pool/usage.ts";
-import { fetchOauthProfile, profileLabel } from "../pool/profile.ts";
+import type { Account, GatewayContext } from "#core/types";
+import { fetchOauthUsage } from "#core/pool/usage";
+import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
 import type { UsageRefresh } from "./types.ts";
 
 /** 名字还是系统给的占位符？（这种才值得去上游补真名） */

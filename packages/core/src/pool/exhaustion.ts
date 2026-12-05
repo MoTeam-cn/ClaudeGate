@@ -1,4 +1,4 @@
-import type { RateLimitObservation } from "../types.ts";
+import type { RateLimitObservation } from "#core/types";
 
 export interface ExhaustionVerdict {
   exhausted: boolean;

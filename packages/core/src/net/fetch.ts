@@ -1,8 +1,8 @@
 import { Readable } from "node:stream";
 import type { IncomingHttpHeaders } from "node:http";
 
-import type { Config, UpstreamResponse } from "../types.ts";
-import type { UpstreamCallOptions } from "../upstream.ts";
+import type { Config, UpstreamResponse } from "#core/types";
+import type { UpstreamCallOptions } from "#core/upstream";
 
 /** 是不是跑在 Bun 上 */
 export function isBun(): boolean {

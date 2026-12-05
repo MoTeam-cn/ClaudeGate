@@ -1,9 +1,9 @@
-import { sendJson } from "../http/respond.ts";
-import { createRefreshUsage } from "../admin/usage.ts";
-import { handleGet } from "../admin/get.ts";
-import { handlePost } from "../admin/post.ts";
-import type { AdminDeps } from "../admin/types.ts";
-import type { GatewayContext } from "../types.ts";
+import { sendJson } from "#core/http/respond";
+import { createRefreshUsage } from "#core/admin/usage";
+import { handleGet } from "#core/admin/get";
+import { handlePost } from "#core/admin/post";
+import type { AdminDeps } from "#core/admin/types";
+import type { GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**

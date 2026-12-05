@@ -14,8 +14,8 @@ import { cleanupDir } from "./helpers/tmp.ts";
 import fs from "node:fs";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { signGatewayToken } from "#core/tokens";
 import type { AddressInfo } from "node:net";
 
 const OUT = process.env.PROBE_DIR || path.join(process.cwd(), "probe-out");

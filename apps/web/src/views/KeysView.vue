@@ -8,10 +8,10 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import SecretModal from "../components/SecretModal.vue";
-import { useAction, useAsync } from "../composables/useAsync";
-import { dialogBox } from "../ui";
-import { get, post, patch, del } from "../api/client";
+import SecretModal from "@/components/SecretModal.vue";
+import { useAction, useAsync } from "@/composables/useAsync";
+import { dialogBox } from "@/ui";
+import { get, post, patch, del } from "@/api/client";
 
 interface KeyRecord {
   id: string;

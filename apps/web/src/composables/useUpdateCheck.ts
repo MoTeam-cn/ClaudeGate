@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 
-import { get } from "../api/client";
+import { get } from "@/api/client";
 
 /**
  * 更新检查。

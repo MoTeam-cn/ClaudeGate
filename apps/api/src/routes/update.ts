@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
-import { checkUpdate } from "../update.ts";
-import { ok } from "../reply.ts";
+import { checkUpdate } from "#api/update";
+import { ok } from "#api/reply";
 
 /**
  * 更新检查。

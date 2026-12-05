@@ -9,14 +9,14 @@ import { cleanupDir } from "./helpers/tmp.ts";
 import path from "node:path";
 import fs from "node:fs";
 
-import { scanStego, scanPayload, describeFindings } from "../src/security/stego.ts";
-import { inspectPayload } from "../src/security/inspect.ts";
-import { newRequestId, REQUEST_ID_RE, isRequestId } from "../src/ids.ts";
-import { createGateway } from "../src/server.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { scanStego, scanPayload, describeFindings } from "#core/security/stego";
+import { inspectPayload } from "#core/security/inspect";
+import { newRequestId, REQUEST_ID_RE, isRequestId } from "#core/ids";
+import { createGateway } from "#core/server";
+import { signGatewayToken } from "#core/tokens";
 import { createMockUpstream } from "./helpers/mock-upstream.ts";
 import { request, getText, asRecord } from "./helpers/client.ts";
-import type { Config, StegoMode } from "../src/types.ts";
+import type { Config, StegoMode } from "#core/types";
 
 let pass = 0;
 let fail = 0;

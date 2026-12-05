@@ -12,15 +12,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
-import { isBun, fetchTransportUsable } from "../src/net/fetch.ts";
-import { effectiveTransport } from "../src/upstream.ts";
-import { parseProxySpec } from "../src/net/proxy.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { isBun, fetchTransportUsable } from "#core/net/fetch";
+import { effectiveTransport } from "#core/upstream";
+import { parseProxySpec } from "#core/net/proxy";
+import { signGatewayToken } from "#core/tokens";
 import { request } from "./helpers/client.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
 import type { AddressInfo } from "node:net";
-import type { Config } from "../src/types.ts";
+import type { Config } from "#core/types";
 
 let pass = 0;
 let fail = 0;

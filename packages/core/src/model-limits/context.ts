@@ -1,4 +1,4 @@
-import type { Config, ModelLimit } from "../types.ts";
+import type { Config, ModelLimit } from "#core/types";
 import { DEFAULT_IMAGE_TOKENS, imageBase64, imageTokens, isImageBlock } from "./image.ts";
 import { limitFor } from "./spec.ts";
 

@@ -1,8 +1,8 @@
 import { createMessages } from "./anthropic/messages.ts";
 import { createCountTokens } from "./anthropic/count.ts";
-import { anthropicError } from "../http/respond.ts";
-import { requestIdOf } from "../http/context.ts";
-import type { AuthState, GatewayContext } from "../types.ts";
+import { anthropicError } from "#core/http/respond";
+import { requestIdOf } from "#core/http/context";
+import type { AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**

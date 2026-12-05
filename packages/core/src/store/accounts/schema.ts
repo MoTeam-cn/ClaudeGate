@@ -1,6 +1,6 @@
 import type {
   Account, AccountKind, AccountStatus, RateLimitObservation, UsageSnapshot
-} from "../../types.ts";
+} from "#core/types";
 
 /** 数据库行与 Account 之间的映射。纯函数，不碰连接。 */
 

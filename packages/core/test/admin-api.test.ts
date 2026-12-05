@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 
-import { createGateway } from "../src/server.ts";
+import { createGateway } from "#core/server";
 import { request, requestForm, getText, asRecord } from "./helpers/client.ts";
 
 let pass = 0;

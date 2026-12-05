@@ -8,9 +8,9 @@ import { EditorView, keymap } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { sql, SQLite } from "@codemirror/lang-sql";
 
-import { ApiError, get, post } from "../api/client";
-import { useTableHeight } from "../composables/useTableHeight";
-import { tableScrollX } from "../utils/table";
+import { ApiError, get, post } from "@/api/client";
+import { useTableHeight } from "@/composables/useTableHeight";
+import { tableScrollX } from "@/utils/table";
 
 interface ColumnInfo {
   name: string;

@@ -6,8 +6,8 @@
  * 只测挑号本身（sticky / balanced / 权重 / 健康度），不起网关，跑得快。
  */
 
-import { createScheduler } from "../src/pool/scheduler.ts";
-import type { Account } from "../src/types.ts";
+import { createScheduler } from "#core/pool/scheduler";
+import type { Account } from "#core/types";
 
 let pass = 0;
 let fail = 0;

@@ -7,8 +7,8 @@
  * 不能拿 5 小时的重置去封号（那样 3 小时后放出来立刻又撞墙）。
  */
 
-import { detectExhaustion } from "../src/pool/exhaustion.ts";
-import type { RateLimitObservation } from "../src/types.ts";
+import { detectExhaustion } from "#core/pool/exhaustion";
+import type { RateLimitObservation } from "#core/types";
 
 let pass = 0;
 let fail = 0;

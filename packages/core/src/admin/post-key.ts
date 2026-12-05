@@ -1,5 +1,5 @@
-import { sendJson } from "../http/respond.ts";
-import { clampInt } from "../utils.ts";
+import { sendJson } from "#core/http/respond";
+import { clampInt } from "#core/utils";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { asBool, publicKey, str, strList } from "./views.ts";
 import type { AdminDeps } from "./types.ts";

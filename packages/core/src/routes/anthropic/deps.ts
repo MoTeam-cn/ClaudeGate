@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import type { Config, GatewayContext, Logger } from "../../types.ts";
+import type { Config, GatewayContext, Logger } from "#core/types";
 
 /**
  * 两个 Anthropic 处理器的公共依赖。

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useNetActivity } from "../../composables/useNetActivity";
-import { useScrollProgress } from "../../composables/useScrollProgress";
+import { useNetActivity } from "@/composables/useNetActivity";
+import { useScrollProgress } from "@/composables/useScrollProgress";
 
 /**
  * 顶部固定进度条，两条叠在一起：

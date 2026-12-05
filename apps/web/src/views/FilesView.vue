@@ -7,8 +7,8 @@ import DOMPurify from "dompurify";
 import VueJsonPretty from "vue-json-pretty";
 import "vue-json-pretty/lib/styles.css";
 
-import { ApiError, get } from "../api/client";
-import { useTableHeight } from "../composables/useTableHeight";
+import { ApiError, get } from "@/api/client";
+import { useTableHeight } from "@/composables/useTableHeight";
 
 interface RootInfo {
   id: string;

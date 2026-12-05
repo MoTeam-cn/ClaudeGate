@@ -17,7 +17,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
+import { createGateway } from "#core/server";
 import { request } from "./helpers/client.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
 import type { AddressInfo } from "node:net";

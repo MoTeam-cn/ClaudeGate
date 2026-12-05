@@ -1,4 +1,4 @@
-import type { Account, GatewayContext, UsageSnapshot } from "../types.ts";
+import type { Account, GatewayContext, UsageSnapshot } from "#core/types";
 
 /** 一次额度查询的结果；sealedUntil 非空表示窗口 rejected 并封印到了这个时刻 */
 export interface UsageRefresh {

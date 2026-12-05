@@ -10,7 +10,7 @@
 
 import zlib from "node:zlib";
 import { Readable } from "node:stream";
-import { decodeStream } from "../src/upstream.ts";
+import { decodeStream } from "#core/upstream";
 
 let pass = 0;
 let fail = 0;

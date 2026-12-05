@@ -10,12 +10,12 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 
-import { createGateway } from "../src/server.ts";
-import { detectExhaustion } from "../src/pool/exhaustion.ts";
-import { normalizeOauthUsage, observeRateLimit, windowsFromRateLimit } from "../src/pool/usage.ts";
+import { createGateway } from "#core/server";
+import { detectExhaustion } from "#core/pool/exhaustion";
+import { normalizeOauthUsage, observeRateLimit, windowsFromRateLimit } from "#core/pool/usage";
 import { request, getText, asRecord } from "./helpers/client.ts";
 import type { AddressInfo } from "node:net";
-import type { RateLimitObservation } from "../src/types.ts";
+import type { RateLimitObservation } from "#core/types";
 
 let pass = 0;
 let fail = 0;

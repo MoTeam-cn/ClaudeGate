@@ -16,11 +16,11 @@ import https from "node:https";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { createAgent } from "../src/upstream.ts";
-import { parseProxySpec } from "../src/net/proxy.ts";
+import { createAgent } from "#core/upstream";
+import { parseProxySpec } from "#core/net/proxy";
 import { cleanupDir } from "./helpers/tmp.ts";
 import type { AddressInfo } from "node:net";
-import type { Config } from "../src/types.ts";
+import type { Config } from "#core/types";
 
 let pass = 0;
 let fail = 0;

@@ -1,8 +1,8 @@
 import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 
-import { BILLING_HEADER_PREFIX, HEADER_KEYS } from "../../src/fingerprint/attribution.ts";
-import { IDENTITY_LINES, isWellFormedAttribution } from "../../src/security/identity.ts";
+import { BILLING_HEADER_PREFIX, HEADER_KEYS } from "#core/fingerprint/attribution";
+import { IDENTITY_LINES, isWellFormedAttribution } from "#core/security/identity";
 
 const SP = " ";
 

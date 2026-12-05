@@ -1,5 +1,5 @@
-import { headerValue } from "../../utils.ts";
-import type { UsageSnapshot, UsageWindow } from "../../types.ts";
+import { headerValue } from "#core/utils";
+import type { UsageSnapshot, UsageWindow } from "#core/types";
 
 /** 上游用量响应的解析：把各种形状的字段归一成 UsageSnapshot */
 

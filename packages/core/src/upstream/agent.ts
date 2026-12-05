@@ -2,8 +2,8 @@ import http from "node:http";
 import https from "node:https";
 import tls from "node:tls";
 import net from "node:net";
-import { connectViaProxy } from "../net/proxy.ts";
-import type { Config } from "../types.ts";
+import { connectViaProxy } from "#core/net/proxy";
+import type { Config } from "#core/types";
 import type { SecureVersion } from "node:tls";
 import type { Duplex } from "node:stream";
 /** tls 的 SecureVersion 是字面量联合，env 给的是 string，这里收窄 */

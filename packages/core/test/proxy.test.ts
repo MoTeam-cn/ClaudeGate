@@ -11,9 +11,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
-import { parseProxySpec, describeProxy } from "../src/net/proxy.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { parseProxySpec, describeProxy } from "#core/net/proxy";
+import { signGatewayToken } from "#core/tokens";
 import { request } from "./helpers/client.ts";
 import type { AddressInfo } from "node:net";
 

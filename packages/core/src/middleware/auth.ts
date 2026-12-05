@@ -1,9 +1,9 @@
-import { verifyGatewayToken, isGatewayToken } from "../tokens.ts";
-import { lowerHeaders, headerValue } from "../utils.ts";
-import { isApiKeyPlaintext } from "../store/apikeys.ts";
-import { sessionKey as deriveSessionKey } from "../ids.ts";
-import { openaiError, anthropicError } from "../http/respond.ts";
-import type { ApiKeyStore, AuthState, Config } from "../types.ts";
+import { verifyGatewayToken, isGatewayToken } from "#core/tokens";
+import { lowerHeaders, headerValue } from "#core/utils";
+import { isApiKeyPlaintext } from "#core/store/apikeys";
+import { sessionKey as deriveSessionKey } from "#core/ids";
+import { openaiError, anthropicError } from "#core/http/respond";
+import type { ApiKeyStore, AuthState, Config } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**

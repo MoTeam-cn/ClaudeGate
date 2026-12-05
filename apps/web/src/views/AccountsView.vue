@@ -7,18 +7,18 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import StatusTag from "../components/StatusTag.vue";
-import UsageBars from "../components/UsageBars.vue";
-import CopyField from "../components/CopyField.vue";
-import { useAction, useAsync } from "../composables/useAsync";
-import { useElementWidth } from "../composables/useElementWidth";
-import { useNow } from "../composables/useNow";
-import { tableScrollX } from "../utils/table";
-import { dialogBox, toast } from "../ui";
-import { fmtTime, leftText, remainingText } from "../utils/format";
-import { lines, tip } from "../utils/tooltip";
-import { usageLabel, usagePct } from "../utils/usage";
-import { get, post, patch, del } from "../api/client";
+import StatusTag from "@/components/StatusTag.vue";
+import UsageBars from "@/components/UsageBars.vue";
+import CopyField from "@/components/CopyField.vue";
+import { useAction, useAsync } from "@/composables/useAsync";
+import { useElementWidth } from "@/composables/useElementWidth";
+import { useNow } from "@/composables/useNow";
+import { tableScrollX } from "@/utils/table";
+import { dialogBox, toast } from "@/ui";
+import { fmtTime, leftText, remainingText } from "@/utils/format";
+import { lines, tip } from "@/utils/tooltip";
+import { usageLabel, usagePct } from "@/utils/usage";
+import { get, post, patch, del } from "@/api/client";
 
 interface UsageWindow {
   utilization: number | null;

@@ -1,9 +1,9 @@
 import http from "node:http";
 import https from "node:https";
-import { headerValue } from "../utils.ts";
-import { fetchUpstream, fetchTransportUsable, fetchSupportsProxy } from "../net/fetch.ts";
+import { headerValue } from "#core/utils";
+import { fetchUpstream, fetchTransportUsable, fetchSupportsProxy } from "#core/net/fetch";
 import { createAgent, createHttpAgent } from "./agent.ts";
-import type { Config, UpstreamResponse } from "../types.ts";
+import type { Config, UpstreamResponse } from "#core/types";
 import type { IncomingMessage } from "node:http";
 export interface UpstreamCallOptions {
   method?: string;

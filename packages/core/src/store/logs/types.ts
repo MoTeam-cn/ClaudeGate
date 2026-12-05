@@ -1,6 +1,6 @@
 /** 日志存储的形状：行、分页、统计、批量写输入、句柄 */
 
-import type { RequestLogInput, RequestLogQuery, RuntimeLogQuery, RuntimeLogRow } from "../../types.ts";
+import type { RequestLogInput, RequestLogQuery, RuntimeLogQuery, RuntimeLogRow } from "#core/types";
 
 export interface RequestLogRow {
   id: string;

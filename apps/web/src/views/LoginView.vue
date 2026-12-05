@@ -4,10 +4,10 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { NButton, NInput, NTag } from "naive-ui";
 
-import claudeIcon from "../assets/claude.svg";
-import { errorText } from "../i18n/api";
-import { backendVersion, ensureSession, login } from "../api/session";
-import { toast } from "../ui";
+import claudeIcon from "@/assets/claude.svg";
+import { errorText } from "@/i18n/api";
+import { backendVersion, ensureSession, login } from "@/api/session";
+import { toast } from "@/ui";
 
 /**
  * 登录页。

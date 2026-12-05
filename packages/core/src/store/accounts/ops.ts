@@ -1,8 +1,8 @@
-import { bind } from "../db.ts";
-import type { Database } from "../db.ts";
-import { newDeviceId } from "../../userid.ts";
-import { pickVersion } from "../../fingerprint/attribution.ts";
-import type { AccountStatus, RateLimitObservation, UsageSnapshot } from "../../types.ts";
+import { bind } from "#core/store/db";
+import type { Database } from "#core/store/db";
+import { newDeviceId } from "#core/userid";
+import { pickVersion } from "#core/fingerprint/attribution";
+import type { AccountStatus, RateLimitObservation, UsageSnapshot } from "#core/types";
 
 /**
  * 账号的状态与生命周期操作。

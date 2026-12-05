@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDialog, useMessage, useNotification } from "naive-ui";
 
-import { bindUi } from "../ui";
+import { bindUi } from "@/ui";
 
 /**
  * 把 naive-ui 的三个提示 API 提到模块级。

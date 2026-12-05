@@ -7,10 +7,10 @@ import {
 } from "naive-ui";
 import { RefreshOutline } from "@vicons/ionicons5";
 
-import { useOverview } from "../composables/useOverview";
-import { useIsMobile } from "../composables/useMedia";
-import { useNow } from "../composables/useNow";
-import { countdown, fmtTime, timeAgo } from "../utils/format";
+import { useOverview } from "@/composables/useOverview";
+import { useIsMobile } from "@/composables/useMedia";
+import { useNow } from "@/composables/useNow";
+import { countdown, fmtTime, timeAgo } from "@/utils/format";
 
 /**
  * 概览。

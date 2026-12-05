@@ -7,14 +7,14 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import SecretModal from "../components/SecretModal.vue";
-import UpdateNotesModal from "../components/UpdateNotesModal.vue";
-import { fmtTime } from "../utils/format";
-import { useAction, useAsync } from "../composables/useAsync";
-import { useUpdateCheck } from "../composables/useUpdateCheck";
-import { backendVersion } from "../api/session";
-import { dialogBox } from "../ui";
-import { get, post } from "../api/client";
+import SecretModal from "@/components/SecretModal.vue";
+import UpdateNotesModal from "@/components/UpdateNotesModal.vue";
+import { fmtTime } from "@/utils/format";
+import { useAction, useAsync } from "@/composables/useAsync";
+import { useUpdateCheck } from "@/composables/useUpdateCheck";
+import { backendVersion } from "@/api/session";
+import { dialogBox } from "@/ui";
+import { get, post } from "@/api/client";
 
 interface Settings {
   guardMode: string;

@@ -1,7 +1,7 @@
-import { sendJson } from "../http/respond.ts";
-import { clampInt } from "../utils.ts";
-import { fetchOauthProfile, profileLabel } from "../pool/profile.ts";
-import type { Account } from "../types.ts";
+import { sendJson } from "#core/http/respond";
+import { clampInt } from "#core/utils";
+import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
+import type { Account } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { asBool, publicAccount, str } from "./views.ts";
 import type { AdminDeps } from "./types.ts";

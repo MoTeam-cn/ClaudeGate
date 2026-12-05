@@ -1,7 +1,7 @@
-import { bind } from "../db.ts";
-import type { Database } from "../db.ts";
+import { bind } from "#core/store/db";
+import type { Database } from "#core/store/db";
 import type { Paged, RequestLogRow } from "./types.ts";
-import type { RequestLogQuery, RuntimeLogRow, RuntimeLogQuery } from "../../types.ts";
+import type { RequestLogQuery, RuntimeLogRow, RuntimeLogQuery } from "#core/types";
 
 /** 两条分页查询。原本是 createLogStore 的闭包，搬出来改成显式吃 db。 */
 

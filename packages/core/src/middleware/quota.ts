@@ -1,5 +1,5 @@
-import { dayString } from "../store/apikeys.ts";
-import type { ApiKeyRecord, ApiKeyStore } from "../types.ts";
+import { dayString } from "#core/store/apikeys";
+import type { ApiKeyRecord, ApiKeyStore } from "#core/types";
 
 export interface QuotaDecision {
   ok: boolean;

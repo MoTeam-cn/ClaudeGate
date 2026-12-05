@@ -2,7 +2,7 @@
 import { NButton, NInput, NSpace } from "naive-ui";
 import { useI18n } from "vue-i18n";
 
-import { toast } from "../ui";
+import { toast } from "@/ui";
 
 /**
  * 只读 + 一键复制。密钥、导出地址、授权链接都用它。

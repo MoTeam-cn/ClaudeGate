@@ -18,7 +18,7 @@
  */
 import { requestRaw } from "./request.ts";
 import { describeProxy } from "./proxy.ts";
-import type { Config } from "../types.ts";
+import type { Config } from "#core/types";
 
 export interface EgressProbe {
   ip: string | null;

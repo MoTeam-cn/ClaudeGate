@@ -10,10 +10,10 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 
-import { createGateway } from "../src/server.ts";
+import { createGateway } from "#core/server";
 import { createMockUpstream } from "./helpers/mock-upstream.ts";
 import { request, getText, asRecord } from "./helpers/client.ts";
-import type { Account, ApiKeyRecord } from "../src/types.ts";
+import type { Account, ApiKeyRecord } from "#core/types";
 import type { AddressInfo } from "node:net";
 
 let pass = 0;

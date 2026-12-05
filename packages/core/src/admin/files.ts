@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Config } from "../types.ts";
+import type { Config } from "#core/types";
 
 /**
  * 面板「文件」页的后端：**纯只读**。

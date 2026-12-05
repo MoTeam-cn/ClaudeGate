@@ -1,5 +1,5 @@
-import type { Account, ApiKeyRecord, GatewayContext } from "../types.ts";
-import { windowsFromRateLimit } from "../pool/usage.ts";
+import type { Account, ApiKeyRecord, GatewayContext } from "#core/types";
+import { windowsFromRateLimit } from "#core/pool/usage";
 
 /** 可以在面板「设置」里改的运行时键 */
 export const SETTING_KEYS = [

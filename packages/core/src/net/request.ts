@@ -1,6 +1,6 @@
 import http from "node:http";
 import https from "node:https";
-import type { Config } from "../types.ts";
+import type { Config } from "#core/types";
 
 export interface RawResponse {
   status: number;

@@ -1,6 +1,6 @@
-import { escapeHtml } from "../utils.ts";
-import { CC_VERSION } from "../constants.ts";
-import type { Config } from "../types.ts";
+import { escapeHtml } from "#core/utils";
+import { CC_VERSION } from "#core/constants";
+import type { Config } from "#core/types";
 
 const STYLE = [
   "*{box-sizing:border-box}",

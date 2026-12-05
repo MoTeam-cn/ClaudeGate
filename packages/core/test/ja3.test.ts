@@ -20,10 +20,10 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-import { createGateway } from "../src/server.ts";
-import { effectiveTransport } from "../src/upstream.ts";
-import { isBun } from "../src/net/fetch.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { effectiveTransport } from "#core/upstream";
+import { isBun } from "#core/net/fetch";
+import { signGatewayToken } from "#core/tokens";
 import { request } from "./helpers/client.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
 import type { AddressInfo } from "node:net";

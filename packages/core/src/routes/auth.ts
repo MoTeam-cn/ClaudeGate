@@ -1,7 +1,7 @@
-import { signGatewayToken } from "../tokens.ts";
-import { sendJson } from "../http/respond.ts";
-import { readForm } from "../http/body.ts";
-import type { GatewayContext } from "../types.ts";
+import { signGatewayToken } from "#core/tokens";
+import { sendJson } from "#core/http/respond";
+import { readForm } from "#core/http/body";
+import type { GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**

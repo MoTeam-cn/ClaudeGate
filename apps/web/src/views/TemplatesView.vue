@@ -6,10 +6,10 @@ import {
 } from "naive-ui";
 import { LayersOutline, RefreshOutline } from "@vicons/ionicons5";
 
-import CopyField from "../components/CopyField.vue";
-import { useAction, useAsync } from "../composables/useAsync";
-import { dialogBox } from "../ui";
-import { get, post, del } from "../api/client";
+import CopyField from "@/components/CopyField.vue";
+import { useAction, useAsync } from "@/composables/useAsync";
+import { dialogBox } from "@/ui";
+import { get, post, del } from "@/api/client";
 
 interface TemplateRow {
   id: string;

@@ -1,4 +1,4 @@
-import type { Config, ModelLimit } from "../types.ts";
+import type { Config, ModelLimit } from "#core/types";
 
 /** 模型限制的语法与查表：<模型>=<上下文>[/<最大输出>]，逗号分隔，* 兜底 */
 

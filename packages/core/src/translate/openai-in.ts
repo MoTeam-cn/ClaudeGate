@@ -1,7 +1,7 @@
-import { resolveModel } from "../models.ts";
-import { clampInt, safeJson, randHex, toStr } from "../utils.ts";
+import { resolveModel } from "#core/models";
+import { clampInt, safeJson, randHex, toStr } from "#core/utils";
 import { textOf, imageBlock, toolToAnthropic, mapToolChoice } from "./shared.ts";
-import type { AnthropicContentBlock, AnthropicMessage, AnthropicRequest, Config, OpenAIChatRequest, OpenAIMessage } from "../types.ts";
+import type { AnthropicContentBlock, AnthropicMessage, AnthropicRequest, Config, OpenAIChatRequest, OpenAIMessage } from "#core/types";
 
 /** OpenAI Chat Completions 请求体 -> Anthropic Messages 请求体 */
 export function openaiToAnthropic(input: OpenAIChatRequest, cfg: Config): AnthropicRequest {

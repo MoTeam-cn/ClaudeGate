@@ -1,6 +1,6 @@
 import { computed, onUnmounted, ref, watch } from "vue";
 
-import { requestState } from "../api/client";
+import { requestState } from "@/api/client";
 
 /**
  * 全局网络活动的可视化状态：顶栏那个小圆点/转圈，以及顶部那条亮进度条。

@@ -3,13 +3,13 @@ import { computed, onMounted, ref, watch } from "vue";
 import { NButton, NDropdown, NIcon, NMenu, NSpin, NTag, NTooltip } from "naive-ui";
 import { MenuOutline } from "@vicons/ionicons5";
 
-import claudeIcon from "../../assets/claude.svg";
-import UpdateNotesModal from "../UpdateNotesModal.vue";
-import { NAV } from "../../navigation";
-import { useNetActivity } from "../../composables/useNetActivity";
-import { useUpdateCheck } from "../../composables/useUpdateCheck";
-import { useAppLocale } from "../../i18n";
-import type { LocaleCode } from "../../i18n";
+import claudeIcon from "@/assets/claude.svg";
+import UpdateNotesModal from "@/components/UpdateNotesModal.vue";
+import { NAV } from "@/navigation";
+import { useNetActivity } from "@/composables/useNetActivity";
+import { useUpdateCheck } from "@/composables/useUpdateCheck";
+import { useAppLocale } from "@/i18n";
+import type { LocaleCode } from "@/i18n";
 
 /**
  * 顶栏。结构与 codex-gateway 的 AppHeader 一致：

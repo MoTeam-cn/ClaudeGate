@@ -1,7 +1,7 @@
 import { observeRateLimit } from "./usage.ts";
 import { detectExhaustion } from "./exhaustion.ts";
-import { safeJson } from "../utils.ts";
-import type { GatewayContext, RateLimitObservation, RequestTracker, UpstreamOk, UpstreamResponse } from "../types.ts";
+import { safeJson } from "#core/utils";
+import type { GatewayContext, RateLimitObservation, RequestTracker, UpstreamOk, UpstreamResponse } from "#core/types";
 
 /** 记录这次用的是哪个号，并把响应头里的限流观测交给调度器 */
 export function noteUpstream(ctx: GatewayContext, tracker: RequestTracker, up: UpstreamOk | UpstreamResponse): void {

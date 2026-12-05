@@ -1,7 +1,7 @@
 import type { Agent as HttpsAgent } from "node:https";
 import type { Agent as HttpAgent } from "node:http";
-import type { ProxySpec } from "../net/proxy.ts";
-import type { UserIdMode } from "../userid.ts";
+import type { ProxySpec } from "#core/net/proxy";
+import type { UserIdMode } from "#core/userid";
 
 /** 请求头守卫模式 */
 export type GuardMode = "strict" | "lenient" | "off";

@@ -1,4 +1,4 @@
-import { sendJson } from "../http/respond.ts";
+import { sendJson } from "#core/http/respond";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AdminDeps } from "./types.ts";
 import { dbQuery, isSafeTransport } from "./db.ts";

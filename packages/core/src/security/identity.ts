@@ -20,7 +20,7 @@
  * 注意这是**提高门槛**，不是安全边界。真下决心的人照样能照着抄。
  * 目标是挡掉「随手 curl 一下」和「拿别的客户端蹭」这类，不是防定向攻击。
  */
-import { BILLING_HEADER_PREFIX, HEADER_KEYS } from "../fingerprint/attribution.ts";
+import { BILLING_HEADER_PREFIX, HEADER_KEYS } from "#core/fingerprint/attribution";
 
 /** 身份行的三个合法变体。撇号用 \u0027 写，免得被上层的输入改写吃掉 */
 export const IDENTITY_LINES: readonly string[] = [

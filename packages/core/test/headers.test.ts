@@ -17,11 +17,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
-import { mergeBeta } from "../src/oauth.ts";
-import { CANONICAL_BETA } from "../src/fingerprint/canonical.ts";
-import { isGuardExempt } from "../src/guard.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { mergeBeta } from "#core/oauth";
+import { CANONICAL_BETA } from "#core/fingerprint/canonical";
+import { isGuardExempt } from "#core/guard";
+import { signGatewayToken } from "#core/tokens";
 import { request, ccSystem } from "./helpers/client.ts";
 import type { AddressInfo } from "node:net";
 

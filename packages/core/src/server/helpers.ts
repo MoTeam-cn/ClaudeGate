@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Protocol } from "../types.ts";
+import type { Protocol } from "#core/types";
 
 /** 面板与 API 之外的零散处理器与判定：都是纯函数，不依赖网关上下文 */
 

@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import type { RequestMeta, RequestTracker } from "../types.ts";
+import type { RequestMeta, RequestTracker } from "#core/types";
 
 /**
  * 每请求上下文用 WeakMap 挂在 res 上，

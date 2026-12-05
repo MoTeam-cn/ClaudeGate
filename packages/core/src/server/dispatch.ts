@@ -1,13 +1,13 @@
-import { sendJson } from "../http/respond.ts";
-import { setRequestMeta, setTracker } from "../http/context.ts";
-import { newRequestId } from "../ids.ts";
-import { applyGuard } from "../guard.ts";
-import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota } from "../middleware/auth.ts";
+import { sendJson } from "#core/http/respond";
+import { setRequestMeta, setTracker } from "#core/http/context";
+import { newRequestId } from "#core/ids";
+import { applyGuard } from "#core/guard";
+import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota } from "#core/middleware/auth";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   ApiKeyStore, ApiRoute, AuthState, Config, LogStore, Logger,
   PublicRoute, QuotaGuard, RequestMeta, RequestTracker, Scheduler
-} from "../types.ts";
+} from "#core/types";
 import { clientIpOf, isOpenaiPath, protocolOf, shouldLogRequest } from "./helpers.ts";
 
 /**

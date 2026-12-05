@@ -1,4 +1,4 @@
-import { lowerHeaders } from "../utils.ts";
+import { lowerHeaders } from "#core/utils";
 
 /**
  * 官方客户端请求头的「规范集合」。

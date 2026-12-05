@@ -10,12 +10,12 @@ import { cleanupDir } from "./helpers/tmp.ts";
 import path from "node:path";
 import fs from "node:fs";
 
-import { createGateway } from "../src/server.ts";
-import { signGatewayToken } from "../src/tokens.ts";
-import { openaiToAnthropic } from "../src/translate/openai-in.ts";
-import { anthropicToOpenai } from "../src/translate/openai-out.ts";
-import { resolveModel } from "../src/models.ts";
-import { checkClaudeCodeHeaders } from "../src/guard.ts";
+import { createGateway } from "#core/server";
+import { signGatewayToken } from "#core/tokens";
+import { openaiToAnthropic } from "#core/translate/openai-in";
+import { anthropicToOpenai } from "#core/translate/openai-out";
+import { resolveModel } from "#core/models";
+import { checkClaudeCodeHeaders } from "#core/guard";
 import { createMockUpstream } from "./helpers/mock-upstream.ts";
 import { request, requestForm, getText, asRecord } from "./helpers/client.ts";
 

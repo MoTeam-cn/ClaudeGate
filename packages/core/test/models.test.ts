@@ -14,10 +14,10 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
-import { parseCatalog, builtinEntries, normalizeModelId } from "../src/model-catalog.ts";
-import { MODEL_CATALOG, MODEL_ALIASES } from "../src/constants.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { parseCatalog, builtinEntries, normalizeModelId } from "#core/model-catalog";
+import { MODEL_CATALOG, MODEL_ALIASES } from "#core/constants";
+import { signGatewayToken } from "#core/tokens";
 import { cleanupDir } from "./helpers/tmp.ts";
 import { request } from "./helpers/client.ts";
 import type { AddressInfo } from "node:net";

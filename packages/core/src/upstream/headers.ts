@@ -1,11 +1,11 @@
-import { HOP_BY_HOP, RESPONSE_DROP_HEADERS, DECODED_ENCODINGS, ANTHROPIC_VERSION, AUTH_HEADER_NAMES } from "../constants.ts";
-import { mergeBeta, upstreamAuthHeaders } from "../oauth.ts";
-import { injectCanonicalHeaders, injectFingerprintHeaders, fingerprintSeed } from "../guard.ts";
-import { applyCanonicalHeaders } from "../fingerprint/canonical.ts";
-import { headerValue } from "../utils.ts";
+import { HOP_BY_HOP, RESPONSE_DROP_HEADERS, DECODED_ENCODINGS, ANTHROPIC_VERSION, AUTH_HEADER_NAMES } from "#core/constants";
+import { mergeBeta, upstreamAuthHeaders } from "#core/oauth";
+import { injectCanonicalHeaders, injectFingerprintHeaders, fingerprintSeed } from "#core/guard";
+import { applyCanonicalHeaders } from "#core/fingerprint/canonical";
+import { headerValue } from "#core/utils";
 import type { Readable } from "node:stream";
 import type { IncomingMessage } from "node:http";
-import type { Account, AuthState, Config, UpstreamResponse } from "../types.ts";
+import type { Account, AuthState, Config, UpstreamResponse } from "#core/types";
 /** 组装要回写给客户端的响应头：只丢必须丢的，其余原样透传 */
 export function passThroughHeaders(up: UpstreamResponse): Record<string, string | number | string[]> {
   const headers: Record<string, string | number | string[]> = {};

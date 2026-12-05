@@ -1,7 +1,7 @@
-import { ANTHROPIC_VERSION, CC_UA, OAUTH_BETA, USAGE_PATH, USAGE_PATH_ALT } from "../../constants.ts";
-import { requestRaw } from "../../net/request.ts";
+import { ANTHROPIC_VERSION, CC_UA, OAUTH_BETA, USAGE_PATH, USAGE_PATH_ALT } from "#core/constants";
+import { requestRaw } from "#core/net/request";
 import { normalizeOauthUsage } from "./parse.ts";
-import type { Account, Config, UsageSnapshot } from "../../types.ts";
+import type { Account, Config, UsageSnapshot } from "#core/types";
 
 /** 真正去上游拉一次用量（订阅号才有这个接口） */
 

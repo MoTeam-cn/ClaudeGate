@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { NProgress, NText } from "naive-ui";
-import { usageLabel, usagePct } from "../utils/usage";
+import { usageLabel, usagePct } from "@/utils/usage";
 
 /**
  * 额度窗口进度条。

@@ -1,4 +1,4 @@
-import type { AnthropicContentBlock } from "../types.ts";
+import type { AnthropicContentBlock } from "#core/types";
 
 export function textOf(content: unknown): string {
   if (typeof content === "string") return content;

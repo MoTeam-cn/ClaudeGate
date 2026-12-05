@@ -1,6 +1,6 @@
-import { sendJson } from "../http/respond.ts";
-import { startOAuth, finishOAuth, reloginOAuth } from "../oauth-flow.ts";
-import type { UsageSnapshot } from "../types.ts";
+import { sendJson } from "#core/http/respond";
+import { startOAuth, finishOAuth, reloginOAuth } from "#core/oauth-flow";
+import type { UsageSnapshot } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, str } from "./views.ts";
 import type { AdminDeps } from "./types.ts";

@@ -1,6 +1,6 @@
-import { headerValue } from "../../utils.ts";
+import { headerValue } from "#core/utils";
 import { USAGE_WINDOWS } from "./parse.ts";
-import type { RateLimitObservation, UsageWindow } from "../../types.ts";
+import type { RateLimitObservation, UsageWindow } from "#core/types";
 
 /** 从响应头观察限流状态；没有用量接口的 Console Key 靠这条路拿到窗口 */
 

@@ -69,6 +69,40 @@ cd packages/core && node test/stream.test.ts
 - `packages/core` 沿用上面三条（TS 直跑、带 `.ts` 后缀、import type）；
   `apps/web` 是 Vite 项目，反过来 —— import 不带扩展名，走 Bundler 解析
 
+### 导入路径：不要写 `../../`
+
+**前端**用 `@/`（=`apps/web/src`）：
+
+```ts
+import UsageBars from "@/components/UsageBars.vue";   // 而不是 ../../components/UsageBars.vue
+```
+
+配置在 `apps/web/vite.config.ts` 的 `resolve.alias` 与 `apps/web/tsconfig.json` 的 `paths`，
+两边都要有：Vite 用于打包，tsconfig 用于 `vue-tsc` 检查。
+
+**后端**用 Node 原生的 subpath imports（`package.json` 的 `imports` 字段）：
+
+| 前缀 | 指向 | 用在哪 |
+|---|---|---|
+| `#core/` | `packages/core/src/` | core 自己的源码与测试 |
+| `#api/` | `apps/api/src/` | api 自己的源码 |
+
+```ts
+import { detectExhaustion } from "#core/pool/exhaustion.ts";
+import { createApp } from "#api/app.ts";
+```
+
+为什么后端不用 `@/`：`@` 是打包器的别名，Node 不认识；要让它认识就得挂自定义 loader，
+而 `@/` 在两个包里指向不同目录，只能靠 loader 各自注册，多一层容易在容器里翻车的运行期魔法。
+`#` 是 **Node 原生**支持的（`imports` 字段），Bun 也认，`tsc`（`moduleResolution: NodeNext`）也认，
+不需要任何 loader。
+
+注意映射写的是 `./src/*.ts`（带 `.ts`）：所以源码里 `#core/x` **不带扩展名**，
+而同一目录内的相对导入仍然写 `./x.ts`。
+
+编译产物（`npm run build:dist`）里 `tsc` 不会重写这类非相对说明符，
+所以 `packages/core/scripts/fix-dist-imports.ts` 会在编译后把它们换成相对路径。
+
 ## 抓包脚本
 
 仓库里有三个脚本，用来验证「真 Claude Code 到底发了什么」：

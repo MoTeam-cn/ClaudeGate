@@ -3,10 +3,10 @@ import path from "node:path";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import type { TemplateRegistry } from "../templates/registry.ts";
+import type { TemplateRegistry } from "#api/templates/registry";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
-import { readJsonBody } from "../http.ts";
-import { fail, ok } from "../reply.ts";
+import { readJsonBody } from "#api/http";
+import { fail, ok } from "#api/reply";
 
 /**
  * 模板管理接口。

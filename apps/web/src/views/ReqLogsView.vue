@@ -6,13 +6,13 @@ import {
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import { useAsync } from "../composables/useAsync";
-import { useIsMobile } from "../composables/useMedia";
-import { useTableHeight } from "../composables/useTableHeight";
-import { tableScrollX } from "../utils/table";
-import { lines, oneLine, tip } from "../utils/tooltip";
-import { fmtTime } from "../utils/format";
-import { get } from "../api/client";
+import { useAsync } from "@/composables/useAsync";
+import { useIsMobile } from "@/composables/useMedia";
+import { useTableHeight } from "@/composables/useTableHeight";
+import { tableScrollX } from "@/utils/table";
+import { lines, oneLine, tip } from "@/utils/tooltip";
+import { fmtTime } from "@/utils/format";
+import { get } from "@/api/client";
 
 interface Row {
   id: string;

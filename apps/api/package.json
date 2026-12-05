@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "ClaudeGate API（Fastify）",
+  "imports": {
+    "#api/*": "./src/*.ts"
+  },
   "scripts": {
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",

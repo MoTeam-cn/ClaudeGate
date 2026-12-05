@@ -1,8 +1,8 @@
 import { bind } from "./db.ts";
 import type { Database } from "./db.ts";
-import { randHex } from "../utils.ts";
-import { newDeviceId } from "../userid.ts";
-import { pickVersion } from "../fingerprint/attribution.ts";
+import { randHex } from "#core/utils";
+import { newDeviceId } from "#core/userid";
+import { pickVersion } from "#core/fingerprint/attribution";
 import type {
   Account,
   AccountInput,
@@ -10,7 +10,7 @@ import type {
   AccountStatus,
   RateLimitObservation,
   UsageSnapshot
-} from "../types.ts";
+} from "#core/types";
 import { toAccount } from "./accounts/schema.ts";
 import type { Row } from "./accounts/schema.ts";
 import { createAccountOps } from "./accounts/ops.ts";

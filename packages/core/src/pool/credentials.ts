@@ -1,6 +1,6 @@
-import { refreshUpstream } from "../oauth.ts";
-import { nowSec } from "../utils.ts";
-import type { Account, AccountStore, Config, Logger } from "../types.ts";
+import { refreshUpstream } from "#core/oauth";
+import { nowSec } from "#core/utils";
+import type { Account, AccountStore, Config, Logger } from "#core/types";
 
 export interface CredentialManager {
   /** 请求路径上的兜底：临近过期才刷，正常情况下应当由后台巡检提前刷好 */

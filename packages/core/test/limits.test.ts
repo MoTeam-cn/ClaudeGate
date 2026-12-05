@@ -15,16 +15,16 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
-import { createGateway } from "../src/server.ts";
+import { createGateway } from "#core/server";
 import {
   parseModelLimits, parseSize, estimateInputTokens, checkContext, limitFor, normalizeLimitKey,
   readImageSize, imageTokens, DEFAULT_IMAGE_TOKENS
-} from "../src/model-limits.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+} from "#core/model-limits";
+import { signGatewayToken } from "#core/tokens";
 import { cleanupDir } from "./helpers/tmp.ts";
 import { request } from "./helpers/client.ts";
 import type { AddressInfo } from "node:net";
-import type { Config } from "../src/types.ts";
+import type { Config } from "#core/types";
 
 let pass = 0;
 let fail = 0;

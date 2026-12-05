@@ -7,8 +7,8 @@ import { handlePost } from "@claudegate/core/src/admin/post.ts";
 import { createRefreshUsage } from "@claudegate/core/src/admin/usage.ts";
 import type { AdminDeps } from "@claudegate/core/src/admin/types.ts";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
-import { toCode } from "../i18n.ts";
-import { body as envelope, fail } from "../reply.ts";
+import { toCode } from "#api/i18n";
+import { body as envelope, fail } from "#api/reply";
 
 /**
  * 控制台的 REST 接口。

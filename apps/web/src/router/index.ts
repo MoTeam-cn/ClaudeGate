@@ -1,9 +1,9 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
-import { NAV, HOME } from "../navigation";
-import { ensureSession, markUnauthenticated } from "../api/session";
-import { setUnauthorizedHandler } from "../api/client";
+import { NAV, HOME } from "@/navigation";
+import { ensureSession, markUnauthenticated } from "@/api/session";
+import { setUnauthorizedHandler } from "@/api/client";
 
 /**
  * 路由：hash 模式，地址形如 <面板路径>/#/accounts。
@@ -23,19 +23,19 @@ export function routerBase(): string {
 }
 
 const VIEWS: Record<string, () => Promise<unknown>> = {
-  overview: () => import("../views/OverviewView.vue"),
-  accounts: () => import("../views/AccountsView.vue"),
-  keys: () => import("../views/KeysView.vue"),
-  requestLogs: () => import("../views/ReqLogsView.vue"),
-  runtimeLogs: () => import("../views/RtLogsView.vue"),
-  templates: () => import("../views/TemplatesView.vue"),
-  db: () => import("../views/DbView.vue"),
-  files: () => import("../views/FilesView.vue"),
-  settings: () => import("../views/SettingsView.vue")
+  overview: () => import("@/views/OverviewView.vue"),
+  accounts: () => import("@/views/AccountsView.vue"),
+  keys: () => import("@/views/KeysView.vue"),
+  requestLogs: () => import("@/views/ReqLogsView.vue"),
+  runtimeLogs: () => import("@/views/RtLogsView.vue"),
+  templates: () => import("@/views/TemplatesView.vue"),
+  db: () => import("@/views/DbView.vue"),
+  files: () => import("@/views/FilesView.vue"),
+  settings: () => import("@/views/SettingsView.vue")
 };
 
 const routes: RouteRecordRaw[] = [
-  { path: "/login", name: "login", component: () => import("../views/LoginView.vue"), meta: { public: true } },
+  { path: "/login", name: "login", component: () => import("@/views/LoginView.vue"), meta: { public: true } },
   { path: "/", redirect: HOME },
   ...(NAV.map((n) => ({
     path: n.path,

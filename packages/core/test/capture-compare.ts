@@ -12,8 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-import { createGateway } from "../src/server.ts";
-import { signGatewayToken } from "../src/tokens.ts";
+import { createGateway } from "#core/server";
+import { signGatewayToken } from "#core/tokens";
 import type { AddressInfo } from "node:net";
 
 const rawPath = process.argv[2];

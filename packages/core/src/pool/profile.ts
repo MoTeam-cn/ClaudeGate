@@ -14,9 +14,9 @@
  *
  * 注意 organization_type 是 claude_max / claude_pro 这种，要映射成 max / pro。
  */
-import { ANTHROPIC_VERSION, CC_UA } from "../constants.ts";
-import { requestRaw } from "../net/request.ts";
-import type { Config } from "../types.ts";
+import { ANTHROPIC_VERSION, CC_UA } from "#core/constants";
+import { requestRaw } from "#core/net/request";
+import type { Config } from "#core/types";
 
 /** 二进制里的 b$ 映射表，逐项照抄 */
 const ORG_TYPE_TO_PLAN: ReadonlyMap<string, string> = new Map([

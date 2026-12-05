@@ -3,7 +3,7 @@
  * metadata.user_id 重写：一个号一个 device_id，上游看到的设备是稳定的。
  * 运行：node test/userid.test.ts
  */
-import { rewriteUserId, newDeviceId } from "../src/userid.ts";
+import { rewriteUserId, newDeviceId } from "#core/userid";
 
 let pass = 0;
 let fail = 0;

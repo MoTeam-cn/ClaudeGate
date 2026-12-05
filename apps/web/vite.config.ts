@@ -1,3 +1,4 @@
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 
@@ -12,6 +13,10 @@ import vue from "@vitejs/plugin-vue";
 export default defineConfig({
   base: "./",
   plugins: [vue()],
+  resolve: {
+    /* 源码里一律 `@/xxx`，不要 `../../../xxx` —— 目录一挪就全烂 */
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) }
+  },
   server: {
     port: 5174,
     proxy: {

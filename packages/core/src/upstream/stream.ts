@@ -3,7 +3,7 @@ import { pipeline } from "node:stream/promises";
 import { decodeStream, collect } from "./encoding.ts";
 import { passThroughHeaders } from "./headers.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { UpstreamResponse } from "../types.ts";
+import type { UpstreamResponse } from "#core/types";
 
 export interface PipeOptions {
   /** true 时先收全量再回写（需要改写响应体时用） */

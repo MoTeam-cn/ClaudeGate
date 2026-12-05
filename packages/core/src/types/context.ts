@@ -1,15 +1,15 @@
 import type { Config, ReqIdMode } from "./config.ts";
 import type { ApiKeyRecord } from "./keys.ts";
-import type { Database } from "../store/db.ts";
-import type { AccountStore } from "../store/accounts.ts";
-import type { ApiKeyStore } from "../store/apikeys.ts";
-import type { LogStore } from "../store/logs.ts";
-import type { SettingsStore } from "../store/settings.ts";
-import type { Scheduler } from "../pool/scheduler.ts";
-import type { CredentialManager } from "../pool/credentials.ts";
-import type { TokenRefreshLoop } from "../pool/refresh-loop.ts";
-import type { QuotaGuard } from "../middleware/quota.ts";
-import type { ModelCatalogHandle } from "../model-catalog.ts";
+import type { Database } from "#core/store/db";
+import type { AccountStore } from "#core/store/accounts";
+import type { ApiKeyStore } from "#core/store/apikeys";
+import type { LogStore } from "#core/store/logs";
+import type { SettingsStore } from "#core/store/settings";
+import type { Scheduler } from "#core/pool/scheduler";
+import type { CredentialManager } from "#core/pool/credentials";
+import type { TokenRefreshLoop } from "#core/pool/refresh-loop";
+import type { QuotaGuard } from "#core/middleware/quota";
+import type { ModelCatalogHandle } from "#core/model-catalog";
 
 export type Protocol = "anthropic" | "openai" | "admin" | "other";
 export type CredentialKind = "oauth" | "apikey";

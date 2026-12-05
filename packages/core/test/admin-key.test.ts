@@ -15,9 +15,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createAdminKey, deriveLoginKey, LOGIN_KEY_PREFIX } from "../src/admin-key.ts";
-import { parseEnvFile, upsertEnvVar, loadEnvFile } from "../src/env-file.ts";
-import { createGateway } from "../src/server.ts";
+import { createAdminKey, deriveLoginKey, LOGIN_KEY_PREFIX } from "#core/admin-key";
+import { parseEnvFile, upsertEnvVar, loadEnvFile } from "#core/env-file";
+import { createGateway } from "#core/server";
 import { request } from "./helpers/client.ts";
 import { cleanupDir } from "./helpers/tmp.ts";
 import type { AddressInfo } from "node:net";

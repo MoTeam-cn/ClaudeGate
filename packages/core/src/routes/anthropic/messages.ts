@@ -1,4 +1,4 @@
-import { callUpstream } from "../../proxy.ts";
+import { callUpstream } from "#core/proxy";
 import {
   pipeUpstream,
   collect,
@@ -6,21 +6,21 @@ import {
   createUsageSniffer,
   passThroughHeaders,
   StreamHeadError
-} from "../../upstream.ts";
-import type { PipeResult } from "../../upstream.ts";
-import { anthropicError } from "../../http/respond.ts";
-import { readJson } from "../../http/body.ts";
-import { requestIdOf, getTracker } from "../../http/context.ts";
-import { inspectPayload } from "../../security/inspect.ts";
-import { askedForClassifier, answeredByClassifier, createClassifierSniffer, logClassifier } from "../../security/classifier.ts";
-import { checkKeyPolicy, sessionKeyOf } from "../../middleware/auth.ts";
-import { checkModelAllowed } from "../../models.ts";
-import { checkContext } from "../../model-limits.ts";
-import { checkIdentity, systemDigest, systemTexts } from "../../security/identity.ts";
-import { withBeta } from "../../constants.ts";
-import { noteUpstream, noteUpstreamError } from "../../pool/observe.ts";
-import { isUpstreamError } from "../../types.ts";
-import type { AnthropicResponse, AuthState, GatewayContext } from "../../types.ts";
+} from "#core/upstream";
+import type { PipeResult } from "#core/upstream";
+import { anthropicError } from "#core/http/respond";
+import { readJson } from "#core/http/body";
+import { requestIdOf, getTracker } from "#core/http/context";
+import { inspectPayload } from "#core/security/inspect";
+import { askedForClassifier, answeredByClassifier, createClassifierSniffer, logClassifier } from "#core/security/classifier";
+import { checkKeyPolicy, sessionKeyOf } from "#core/middleware/auth";
+import { checkModelAllowed } from "#core/models";
+import { checkContext } from "#core/model-limits";
+import { checkIdentity, systemDigest, systemTexts } from "#core/security/identity";
+import { withBeta } from "#core/constants";
+import { noteUpstream, noteUpstreamError } from "#core/pool/observe";
+import { isUpstreamError } from "#core/types";
+import type { AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnthropicDeps } from "./deps.ts";
 export function createMessages(deps: AnthropicDeps) {

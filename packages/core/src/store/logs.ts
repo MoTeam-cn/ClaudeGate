@@ -1,6 +1,6 @@
 import { bind } from "./db.ts";
 import type { Database } from "./db.ts";
-import type { RequestLogInput, RequestLogQuery, RuntimeLogQuery, RuntimeLogRow } from "../types.ts";
+import type { RequestLogInput, RequestLogQuery, RuntimeLogQuery, RuntimeLogRow } from "#core/types";
 import { queryRequests as qRequests, queryRuntime as qRuntime } from "./logs/query.ts";
 import type { LogStats, LogStore, RuntimeLogInput } from "./logs/types.ts";
 export * from "./logs/types.ts";

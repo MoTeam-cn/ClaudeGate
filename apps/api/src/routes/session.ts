@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
-import type { Sessions } from "../session.ts";
-import { SESSION_TTL_SEC } from "../session.ts";
-import { readJsonBody } from "../http.ts";
-import { fail, ok } from "../reply.ts";
+import type { Sessions } from "#api/session";
+import { SESSION_TTL_SEC } from "#api/session";
+import { readJsonBody } from "#api/http";
+import { fail, ok } from "#api/reply";
 
 /**
  * 登录态的三个接口。

@@ -1,5 +1,5 @@
-import { lowerHeaders, headerValue } from "../utils.ts";
-import type { GatewayContext } from "../types.ts";
+import { lowerHeaders, headerValue } from "#core/utils";
+import type { GatewayContext } from "#core/types";
 import type { IncomingMessage } from "node:http";
 
 /**

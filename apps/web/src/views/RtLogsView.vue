@@ -4,10 +4,10 @@ import { useI18n } from "vue-i18n";
 import { NButton, NCard, NDataTable, NInput, NSelect, NSwitch, NTag, NTooltip } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 
-import { useAsync } from "../composables/useAsync";
-import { useTableHeight } from "../composables/useTableHeight";
-import { fmtTime } from "../utils/format";
-import { get } from "../api/client";
+import { useAsync } from "@/composables/useAsync";
+import { useTableHeight } from "@/composables/useTableHeight";
+import { fmtTime } from "@/utils/format";
+import { get } from "@/api/client";
 
 interface Row { id: number; ts: number; level: string; scope: string | null; message: string }
 

@@ -1,19 +1,19 @@
-import { callUpstream } from "../proxy.ts";
-import { pipeUpstream, decodeStream, collect, passThroughHeaders } from "../upstream.ts";
-import { openaiError, sendJson } from "../http/respond.ts";
-import { readJson } from "../http/body.ts";
-import { requestIdOf, getTracker } from "../http/context.ts";
-import { inspectPayload } from "../security/inspect.ts";
-import { checkKeyPolicy, sessionKeyOf } from "../middleware/auth.ts";
-import { noteUpstream, noteUpstreamError } from "../pool/observe.ts";
-import { openaiToAnthropic } from "../translate/openai-in.ts";
-import { anthropicToOpenai, streamAnthropicToOpenai } from "../translate/openai-out.ts";
-import { listModels, checkModelAllowed } from "../models.ts";
-import { checkContext } from "../model-limits.ts";
-import { bool, safeJson } from "../utils.ts";
-import { withBeta } from "../constants.ts";
-import { isUpstreamError } from "../types.ts";
-import type { AnthropicResponse, AuthState, GatewayContext, OpenAIChatRequest } from "../types.ts";
+import { callUpstream } from "#core/proxy";
+import { pipeUpstream, decodeStream, collect, passThroughHeaders } from "#core/upstream";
+import { openaiError, sendJson } from "#core/http/respond";
+import { readJson } from "#core/http/body";
+import { requestIdOf, getTracker } from "#core/http/context";
+import { inspectPayload } from "#core/security/inspect";
+import { checkKeyPolicy, sessionKeyOf } from "#core/middleware/auth";
+import { noteUpstream, noteUpstreamError } from "#core/pool/observe";
+import { openaiToAnthropic } from "#core/translate/openai-in";
+import { anthropicToOpenai, streamAnthropicToOpenai } from "#core/translate/openai-out";
+import { listModels, checkModelAllowed } from "#core/models";
+import { checkContext } from "#core/model-limits";
+import { bool, safeJson } from "#core/utils";
+import { withBeta } from "#core/constants";
+import { isUpstreamError } from "#core/types";
+import type { AnthropicResponse, AuthState, GatewayContext, OpenAIChatRequest } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 export function createOpenaiRoutes(ctx: GatewayContext) {

@@ -1,8 +1,8 @@
 import { ref } from "vue";
 import type { Ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { errorText } from "../i18n/api";
-import { toast } from "../ui";
+import { errorText } from "@/i18n/api";
+import { toast } from "@/ui";
 
 /**
  * 一次异步取数的三件套：loading / data / error。

@@ -14,8 +14,8 @@ import http from "node:http";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
 
-import { checkEgress } from "../src/net/ipcheck.ts";
-import { createGateway } from "../src/server.ts";
+import { checkEgress } from "#core/net/ipcheck";
+import { createGateway } from "#core/server";
 import { cleanupDir } from "./helpers/tmp.ts";
 import fs from "node:fs";
 import os from "node:os";

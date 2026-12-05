@@ -3,8 +3,8 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { NButton, NEmpty, NModal, NSpace, NSpin, NTag } from "naive-ui";
 
-import { useUpdateCheck } from "../composables/useUpdateCheck";
-import { fmtTime } from "../utils/format";
+import { useUpdateCheck } from "@/composables/useUpdateCheck";
+import { fmtTime } from "@/utils/format";
 
 /**
  * 「版本与更新说明」弹窗。

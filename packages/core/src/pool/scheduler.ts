@@ -1,4 +1,4 @@
-import type { Account, AccountStore, Logger, RateLimitObservation } from "../types.ts";
+import type { Account, AccountStore, Logger, RateLimitObservation } from "#core/types";
 
 const STICKY_TTL_MS = 30 * 60 * 1000;
 const STICKY_MAX = 4096;

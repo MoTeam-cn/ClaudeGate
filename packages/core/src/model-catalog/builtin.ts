@@ -1,6 +1,6 @@
 /** 内置兜底清单与远端目录的解析。与网关上下文无关，纯函数。 */
 
-import { MODEL_ALIASES, MODEL_CATALOG } from "../constants.ts";
+import { MODEL_ALIASES, MODEL_CATALOG } from "#core/constants";
 import type { CatalogEntry } from "./types.ts";
 
 export function stripDate(v: string): string {
