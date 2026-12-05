@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NEmpty, NGi, NGrid, NIcon, NTag, NSwitch, NTooltip
@@ -103,6 +104,16 @@ const manifestExample = JSON.stringify(
   null,
   2
 );
+
+/**
+ * 打开仓库里的文档。
+ * 面板自带一个只读的「文件」页，直接路由过去把那份 md 打开 ——
+ * 不用外链、也不用等谁去磁盘上找。
+ */
+const router = useRouter();
+function openDoc(file: string): void {
+  void router.push({ path: "/files", query: { root: "docs", path: file } });
+}
 
 onMounted(() => void load());
 </script>
@@ -222,7 +233,12 @@ onMounted(() => void load());
           <div class="how-body">{{ t("templates.how4") }}</div>
         </div>
 
-        <div class="faint" style="font-size: 12px;">{{ t("templates.docsHint") }}</div>
+        <div class="faint" style="font-size: 12px;">
+          {{ t("templates.docsHint") }}
+          <n-button text type="primary" size="tiny" @click="openDoc('templates.md')">
+            {{ t("templates.readDoc") }}
+          </n-button>
+        </div>
       </div>
     </n-card>
   </div>

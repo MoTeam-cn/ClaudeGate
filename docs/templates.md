@@ -95,6 +95,14 @@ GET <PANEL_PATH>/assets/*    → 当前模板目录里的文件（只读、防�
 
 切换模板只是改 `activeTemplate` 设置项，地址不变，所以换完刷新页面就行。
 
+## 面板里就有接口文档
+
+写模板要知道有哪些接口：面板「API 文档」页（`#/api-docs`）按分组列出全部 REST 接口与中英摘要，
+数据来自 **`GET /api/openapi.json`**（OpenAPI 3.1，可直接喂给 Swagger UI / Postman / 代码生成）。
+
+这份规范由 `packages/core/src/admin/api-spec.ts` 里的一张表生成 —— 改接口时记得同步那张表，
+否则文档会落后于实现。
+
 ## 本地开发一个模板
 
 1. 随便建个项目（不必是 Vue）。Vite 的话：
@@ -123,6 +131,10 @@ createRouter({ history: createWebHashHistory(), routes });
 - 刷新 404 → 路由不是 hash
 - 卡片标红「注册不合格」→ 看 tooltip 里缺的是哪个语言的哪个字段
 - 想看后端到底扫到了什么：`GET /api/templates` 会回完整条目
+- 想知道有哪些接口：面板「API 文档」页，或直接读 `GET /api/openapi.json`
+
+容器部署时仓库的 `docs/` 会一起打进镜像（`/app/docs`），所以「文件」页的 `docs` 根在容器里也能用；
+面板里指文档的按钮都是 `#/files?root=docs&path=…` 这种深链，点一下就能读。
 
 ## 与日志语言的关系
 

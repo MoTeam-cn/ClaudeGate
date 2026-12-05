@@ -31,6 +31,7 @@ const VIEWS: Record<string, () => Promise<unknown>> = {
   templates: () => import("@/views/TemplatesView.vue"),
   db: () => import("@/views/DbView.vue"),
   files: () => import("@/views/FilesView.vue"),
+  api: () => import("@/views/ApiView.vue"),
   settings: () => import("@/views/SettingsView.vue")
 };
 

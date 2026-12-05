@@ -1,5 +1,6 @@
 import {
   ColorPaletteOutline,
+  DocumentTextOutline,
   FolderOpenOutline,
   KeyOutline,
   LayersOutline,
@@ -40,6 +41,8 @@ export const NAV: NavItem[] = [
   /* 自助排查用：直接看库和文件，省得为了查一个字段去登服务器 */
   { name: "db", path: "/db", icon: ServerOutline, group: "nav.groupSystem" },
   { name: "files", path: "/files", icon: FolderOpenOutline, group: "nav.groupSystem" },
+  /* 写模板的人要先知道有哪些接口，所以和模板放同一组 */
+  { name: "api", path: "/api-docs", icon: DocumentTextOutline, group: "nav.groupSystem" },
   { name: "settings", path: "/settings", icon: SettingsOutline, group: "nav.groupSystem" }
 ];
 

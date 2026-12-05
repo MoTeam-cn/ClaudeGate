@@ -7,7 +7,9 @@ data
 .git
 .github
 .vscode
-docs
+# docs 要进镜像 —— 面板「文件」页靠它读文档，容器里没有就等于没文档
+# （真不要了再打开这一行）
+# docs
 probe-out
 probe-raw
 probe-*.ts

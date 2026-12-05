@@ -50,7 +50,8 @@ export default {
     "groupConfig": "配置",
     "groupSystem": "系统",
     "pool": "号池",
-    "idle": "空闲"
+    "idle": "空闲",
+    "api": "API 文档",
   },
   "api": {
     "OK": "成功",
@@ -349,6 +350,13 @@ export default {
     "levelError": "错误",
     "levelDebug": "调试"
   },
+  "apiDocs": {
+    "title": "面板接口",
+    "intro": "面板的所有 REST 接口都在这里，写模板、写脚本、接 CI 都按这份表来。除 /api/hello 与 /api/session 外都要带 Authorization: Bearer <票据>（登录后拿，12 小时有效）。响应统一是 { code, data, msg, time, rid }。",
+    "specUrl": "OpenAPI 规范（可直接喂给 Swagger UI / Postman）",
+    "swaggerHint": "想用 Swagger UI：把它指向下面这个地址即可。面板内这页只是同一份规范的按组渲染，不依赖任何外网资源。",
+    "endpoints": "共 {n} 个接口"
+  },
   "templates": {
     "available": "可切换",
     "enabledHint": "已启用",
@@ -377,6 +385,7 @@ export default {
     "how4": "保存后刷新这一页就能看到，不用重启容器。注册不合格的模板会标红并写清缺了哪一项。",
     "manifestExample": "manifest.json 示例",
     "invalid": "注册不合格",
+    "readDoc": "在面板里打开",
     "docsHint": "更完整的说明（接口、路径规则、调试方法）见仓库 docs/templates.md。",
     "userDir": "用户模板目录",
     "empty": "还没有用户模板",

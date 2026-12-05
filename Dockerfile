@@ -53,6 +53,11 @@ COPY apps/api/src ./apps/api/src
 # 前端产物由上面的 web 阶段产出，运行时不需要 node_modules 里的 vite/vue
 COPY --from=web /app/apps/web/dist ./apps/web/dist
 
+# 文档跟着镜像走：面板「文件」页的 docs 根默认就是 <cwd>/docs
+COPY docs ./docs
+# 构建期就断言，省得部署完才发现文档页是空的
+RUN test -f ./docs/templates.md && test -f ./docs/panel.md
+
 RUN mkdir -p /data && chown -R bun:bun /data
 
 USER bun

@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { TemplateRegistry } from "#api/templates/registry";
 import type { GatewayRuntime } from "@claudegate/core/src/server.ts";
+import { openApiDocument } from "@claudegate/core/src/admin/api-spec.ts";
 import { readJsonBody } from "#api/http";
 import { fail, ok } from "#api/reply";
 
@@ -83,5 +84,17 @@ export function registerTemplateRoutes(
     } catch {
       return fail(req, reply, "BAD_JSON", 500, "manifest.json 不是合法 JSON");
     }
+  });
+
+  /**
+   * 面板接口清单（OpenAPI 3.1）。
+   *
+   * 给写模板的人用：Swagger UI / Postman / 代码生成都能直接吃这个。
+   * 面板里还有一页「API 文档」把同一份表按分组渲染出来。
+   */
+  app.get("/api/openapi.json", async (req: FastifyRequest) => {
+    const proto = String(req.headers["x-forwarded-proto"] ?? req.protocol ?? "http");
+    const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
+    return openApiDocument(proto + "://" + host);
   });
 }

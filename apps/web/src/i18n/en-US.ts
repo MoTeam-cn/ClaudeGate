@@ -50,7 +50,8 @@ export default {
     "groupConfig": "Config",
     "groupSystem": "System",
     "pool": "Pool",
-    "idle": "Idle"
+    "idle": "Idle",
+    "api": "API docs",
   },
   "api": {
     "OK": "OK",
@@ -349,6 +350,13 @@ export default {
     "levelError": "Error",
     "levelDebug": "Debug"
   },
+  "apiDocs": {
+    "title": "Panel API",
+    "intro": "Every panel REST endpoint lives here — use this table when writing a template, a script or CI. All routes except /api/hello and /api/session require Authorization: Bearer <ticket> (issued on login, valid 12h). Responses share the envelope { code, data, msg, time, rid }.",
+    "specUrl": "OpenAPI spec (feed it to Swagger UI / Postman)",
+    "swaggerHint": "To use Swagger UI, point it at the URL below. This in-panel page is just a grouped rendering of the same spec — no external assets needed.",
+    "endpoints": "{n} endpoints"
+  },
   "templates": {
     "available": "Available",
     "enabledHint": "Enabled",
@@ -377,6 +385,7 @@ export default {
     "how4": "Refresh this page to pick it up — no container restart. Invalid templates are flagged and the missing fields are spelled out.",
     "manifestExample": "Example manifest.json",
     "invalid": "Invalid registration",
+    "readDoc": "Open in panel",
     "docsHint": "Full details (endpoints, path rules, debugging) live in the repo at docs/templates.md.",
     "userDir": "User template directory",
     "empty": "No user templates yet",

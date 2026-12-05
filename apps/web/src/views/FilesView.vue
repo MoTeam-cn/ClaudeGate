@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { NAlert, NButton, NCard, NDataTable, NEmpty, NSpin, NTag } from "naive-ui";
 import { marked } from "marked";
@@ -42,6 +43,7 @@ interface Preview {
 
 const { t, locale } = useI18n();
 
+const route = useRoute();
 const roots = ref<RootInfo[]>([]);
 const root = ref("data");
 const listing = ref<Listing | null>(null);
@@ -144,8 +146,32 @@ function switchRoot(id: string): void {
   void loadList("");
 }
 
+/**
+ * 深链：`#/files?root=docs&path=templates.md`
+ *
+ * 面板里别的页面要指一份文档过来（模板页就是），直接 push 这个地址即可。
+ * 打开时把目录切到目标所在的那一级、并把文件读出来，省得人手点两层。
+ */
+async function applyDeepLink(): Promise<boolean> {
+  const qRoot = String(route.query.root ?? "").trim();
+  const qPath = String(route.query.path ?? "").trim();
+  if (!qRoot) return false;
+  if (!roots.value.some((r) => r.id === qRoot && r.available)) return false;
+
+  root.value = qRoot;
+  const dir = qPath.includes("/") ? qPath.slice(0, qPath.lastIndexOf("/")) : "";
+  await loadList(dir);
+  if (!qPath) return true;
+
+  const name = qPath.slice(qPath.lastIndexOf("/") + 1);
+  const hit = (listing.value?.entries ?? []).find((e) => !e.dir && e.name === name);
+  if (hit) await open(hit);
+  return true;
+}
+
 onMounted(async () => {
   await loadRoots();
+  if (await applyDeepLink()) return;
   await loadList("");
 });
 
