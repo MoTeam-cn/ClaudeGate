@@ -7,7 +7,8 @@ import { useI18n } from "vue-i18n";
 import { NAlert, NButton, NCard, NEmpty, NSkeleton, NTag } from "naive-ui";
 
 import CopyField from "@/components/CopyField.vue";
-import { getTicket } from "@/api/client";
+import TryItOut from "./parts/TryItOut.vue";
+import { http } from "@/api/client";
 
 /**
  * API 文档。
@@ -126,10 +127,14 @@ async function copy(text: string, key: string): Promise<void> {
 onMounted(async () => {
   loading.value = true;
   try {
-    /* 直接 fetch：这个地址返回裸的 OpenAPI 文档（不走 { code, data } 信封） */
-    const res = await fetch("/api/openapi.json", { headers: { authorization: "Bearer " + getTicket() } });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    doc.value = (await res.json()) as SpecDoc;
+    /*
+     * 走统一的 axios 实例而不是裸 fetch —— 这样签名头（X-Sign / X-Timestamp / X-Nonce）
+     * 会被拦截器自动带上。裸 fetch 在签名模式下必然 401。
+     * 这个地址返回裸的 OpenAPI 文档（不走 { code, data } 信封），所以直接拿 data。
+     */
+    const res = await http.request<SpecDoc>({ url: "/openapi.json", method: "GET", validateStatus: () => true });
+    if (res.status >= 400) throw new Error("HTTP " + res.status);
+    doc.value = res.data;
   } catch (e) {
     err.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -205,6 +210,8 @@ onMounted(async () => {
               </div>
               <pre class="mono api-code">{{ curlOf(it) }}</pre>
             </div>
+
+            <try-it-out :endpoint="it" />
           </div>
         </div>
       </n-card>

@@ -12,9 +12,10 @@ import { VERSION } from "./version.ts";
 import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerSessionRoutes } from "./routes/session.ts";
+import { createSignGuard, signScript } from "./sign.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
-import { createSessions, createSettingsSessionStore } from "./session.ts";
+import { createSessions, createSettingsSessionStore, tokenFrom } from "./session.ts";
 import { fail, installErrorHandler, installRequestId, ok } from "./reply.ts";
 
 /**
@@ -73,6 +74,9 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   installErrorHandler(app);
 
   const sessions = createSessions(cfg.secret, createSettingsSessionStore(runtime.ctx.settings));
+  /* 签名模式来自 Config（SIGN_MODE）：off / warn / on */
+  const signMode = runtime.ctx.cfg.signMode;
+  const signGuard = createSignGuard(signMode);
 
   /*
    * ===== 控制台鉴权 =====
@@ -92,6 +96,14 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     if (!sessions.verify(req)) {
       await fail(req, reply, "UNAUTHORIZED", 401);
       return;
+    }
+
+    /*
+     * 第二道闸：请求签名。票据被偷走后无法直接重放 —— 每个请求都要当场算一个
+     * HMAC + 一次性 nonce（见 sign.ts）。签名脚本从 /api/sign.js 下发。
+     */
+    if (url !== "/api/sign.js") {
+      if (!signGuard.check(req, reply, tokenFrom(req))) return;
     }
 
     /*
@@ -133,6 +145,13 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   }
 
   /* ===== 控制台接口 ===== */
+  /* 下发签名脚本：算法公开、票据为密钥。缓存 5 分钟，改算法后最迟 5 分钟生效 */
+  app.get("/api/sign.js", async (_req, reply) => {
+    reply.header("content-type", "application/javascript; charset=utf-8");
+    reply.header("cache-control", "public, max-age=300");
+    return signScript();
+  });
+
   registerSessionRoutes(app, runtime, sessions, VERSION);
   registerAdminRoutes(app, runtime);
   registerUpdateRoutes(app, runtime);

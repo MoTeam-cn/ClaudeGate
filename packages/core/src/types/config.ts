@@ -140,6 +140,9 @@ export interface Config {
   /** 额度轮询间隔（秒），最小 60，默认 900 */
   usageRefreshIntervalSec: number;
 
+  /** 面板 API 请求签名：off 关闭 / warn 只记日志 / on 强制 */
+  signMode: "off" | "warn" | "on";
+
   trustProxy: boolean;
   adminToken: string;
   /** 主密钥；首次启动自动生成并镜像进 .env */

@@ -1,5 +1,11 @@
 /* 简体中文 —— apiDocs 域 */
 export default {
+    "tryTitle": "试一试",
+    "trySend": "发送",
+    "tryReset": "重置",
+    "tryPathHint": "填参数值",
+    "tryBodyHint": "JSON 请求体",
+    "bodyInvalid": "请求体不是合法 JSON",
   
     "title": "面板接口",
     "intro": "面板的所有 REST 接口都在这里，写模板、写脚本、接 CI 都按这份表来。除 /api/hello 与 /api/session 外都要带 Authorization: Bearer <票据>（登录后拿，12 小时有效）。响应统一是 { code, data, msg, time, rid }。",

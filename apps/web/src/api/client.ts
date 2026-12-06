@@ -1,4 +1,6 @@
 import axios from "axios";
+
+import { signHeaders } from "./sign";
 import { reactive } from "vue";
 
 /*
@@ -110,9 +112,35 @@ export const requestState = reactive<RequestState>({
 
 const startedAt = new WeakMap<object, number>();
 
-http.interceptors.request.use((cfg) => {
+http.interceptors.request.use(async (cfg) => {
   const ticket = getTicket();
   if (ticket) cfg.headers.set("Authorization", "Bearer " + ticket);
+
+  /*
+   * 请求签名：X-Sign / X-Timestamp / X-Nonce。
+   * 脚本从 /api/sign.js 拉（算法公开、票据是密钥、nonce 一次性）；
+   * 票据都还没有的时候（登录请求）跳过 —— 那时也签不出来。
+   * 签名失败不阻断请求：让服务端决定（SIGN_MODE=warn 时照样能过），
+   * 否则脚本加载抖动会把整个面板锁死。
+   */
+  if (ticket && cfg.url) {
+    try {
+      const body =
+        cfg.data === undefined || cfg.data === null
+          ? ""
+          : typeof cfg.data === "string"
+            ? cfg.data
+            : JSON.stringify(cfg.data);
+      /* 后端签的是完整请求路径（含 /api 前缀）；signHeaders 内部会补齐 */
+      const fullPath = (cfg.baseURL ?? "") + cfg.url;
+      const h = await signHeaders(ticket, cfg.method ?? "get", fullPath, body);
+      for (const [k, v] of Object.entries(h)) cfg.headers.set(k, v);
+    } catch (e) {
+      /* 拿不到签名脚本就先不签；服务端会回 401 BAD_SIGNATURE 并说明原因。
+         这里留一行日志 —— 静默吞掉过一次，排查花了不少时间。 */
+      console.warn("[sign] 签名失败，本次请求不带签名头：", e);
+    }
+  }
 
   requestState.pending += 1;
   requestState.total += 1;

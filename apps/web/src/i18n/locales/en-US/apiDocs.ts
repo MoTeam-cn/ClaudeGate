@@ -1,5 +1,11 @@
 /* English — apiDocs domain */
 export default {
+    "tryTitle": "Try it out",
+    "trySend": "Send",
+    "tryReset": "Reset",
+    "tryPathHint": "Value",
+    "tryBodyHint": "JSON body",
+    "bodyInvalid": "Body is not valid JSON",
   
     "title": "Panel API",
     "intro": "Every panel REST endpoint lives here — use this table when writing a template, a script or CI. All routes except /api/hello and /api/session require Authorization: Bearer <ticket> (issued on login, valid 12h). Responses share the envelope { code, data, msg, time, rid }.",

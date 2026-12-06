@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 
 import { get, post, del, getTicket, setTicket } from "./client";
+import { resetSigner } from "./sign";
 
 /**
  * 登录态。
@@ -42,6 +43,7 @@ export async function ensureSession(force = false): Promise<boolean> {
 
 /** 唯一一次传管理员密钥的地方 */
 export async function login(key: string): Promise<void> {
+  resetSigner();
   const r = await post<{ token: string; expiresAt: number; version?: string }>("/session", { key });
   setTicket(r.token);
   authed.value = true;

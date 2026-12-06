@@ -55,6 +55,8 @@ const runtime = createRuntime({
   IDENTITY_MODE: "off",
   IP_CHECK: "off",
   TOKEN_AUTO_REFRESH: "off",
+  /* 签名由下面单独的签名用例覆盖；其余用例不逐条算 HMAC */
+  SIGN_MODE: "off",
   LOG_LEVEL: "error",
   CG_ENV_FILE: ""
 });

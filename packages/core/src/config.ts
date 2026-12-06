@@ -109,6 +109,10 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
   const usageAutoRefresh = String(env.USAGE_AUTO_REFRESH ?? "on").toLowerCase() !== "off";
   const usageRefreshIntervalSec = Math.max(60, Math.min(24 * 3600, num(env.USAGE_REFRESH_INTERVAL_SEC, 900)));
 
+  /* 请求签名：默认开。warn 便于灰度 —— 只记日志不拦。 */
+  const rawSign = String(env.SIGN_MODE ?? "on").toLowerCase();
+  const signMode: Config["signMode"] = rawSign === "off" || rawSign === "warn" ? rawSign : "on";
+
   const rawIdentity = String(env.IDENTITY_MODE ?? "block").toLowerCase();
   const identityMode: Config["identityMode"] = (IDENTITY_MODES as readonly string[]).includes(rawIdentity)
     ? (rawIdentity as Config["identityMode"])
@@ -130,6 +134,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     tokenRefreshLeadSec,
     usageAutoRefresh,
     usageRefreshIntervalSec,
+    signMode,
     imageMaxTokens: Math.max(1, num(env.IMAGE_MAX_TOKENS, 1600)),
     dataDir: path.resolve(env.DATA_DIR ?? "./data"),
     secret: env.SECRET ?? "",
