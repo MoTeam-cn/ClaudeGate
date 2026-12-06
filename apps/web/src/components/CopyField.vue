@@ -3,6 +3,7 @@ import { NButton, NInput, NSpace } from "naive-ui";
 import { useI18n } from "vue-i18n";
 
 import { toast } from "@/ui";
+import { copyText } from "@/utils/clipboard";
 
 /**
  * 只读 + 一键复制。密钥、导出地址、授权链接都用它。
@@ -12,12 +13,9 @@ const props = defineProps<{ value: string; textarea?: boolean }>();
 const { t } = useI18n();
 
 async function copy(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.value);
-    toast.success(t("common.copied"));
-  } catch {
-    toast.warning(t("common.copyFailed"));
-  }
+  const ok = await copyText(props.value);
+  if (ok) toast.success(t("common.copied"));
+  else toast.warning(t("common.copyFailed"));
 }
 </script>
 

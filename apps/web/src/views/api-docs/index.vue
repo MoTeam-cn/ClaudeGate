@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { jsonOf, keyOf, baseUrl } from "./logic";
+import { copyText } from "@/utils/clipboard";
+import { toast } from "@/ui";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { NAlert, NButton, NCard, NEmpty, NSkeleton, NTag } from "naive-ui";
@@ -115,13 +117,10 @@ function curlOf(r: Row): string {
 const rawUrl = computed(() => baseUrl() + "/api/openapi.json");
 
 async function copy(text: string, key: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    copiedKey.value = key;
-    setTimeout(() => { if (copiedKey.value === key) copiedKey.value = ""; }, 1500);
-  } catch {
-    /* 非 HTTPS 下 clipboard 可能不可用，忽略 */
-  }
+  const ok = await copyText(text);
+  if (!ok) { toast.warning(t("common.copyFailed")); return; }
+  copiedKey.value = key;
+  setTimeout(() => { if (copiedKey.value === key) copiedKey.value = ""; }, 1500);
 }
 
 onMounted(async () => {
@@ -215,6 +214,3 @@ onMounted(async () => {
   </div>
 </template>
 
-<style scoped>
-@use "./styles.scss";
-</style>

@@ -34,30 +34,19 @@ module.exports = (env, argv) => {
       rules: [
         { test: /\.vue$/, loader: "vue-loader" },
         { test: /\.ts$/, loader: "ts-loader", options: { appendTsSuffixTo: [/\.vue$/], transpileOnly: isProd } },
-        {
-          test: /\.scss$/,
-          use: [
+        { test: /\.css$/, use: [isProd ? MiniCssExtractPlugin.loader : "vue-style-loader", "css-loader"] },
+        { test: /\.scss$/, exclude: /\.vue$/, use: [
             isProd ? MiniCssExtractPlugin.loader : "vue-style-loader",
             "css-loader",
-            {
-              loader: "sass-loader",
-              options: {
-                /* scss-embedded：编译快，API 与 dart-sass 一致 */
-                implementation: require("sass-embedded"),
-                /* 每个 SFC 的 <style lang="scss"> 与 .scss 文件自动拿到共享变量 */
-                additionalData: SCSS_SHARED,
-                webpackImporter: true
-              }
-            }
-          ]
-        },
-        { test: /\.css$/, use: [isProd ? MiniCssExtractPlugin.loader : "vue-style-loader", "css-loader"] },
-        { test: /\.(woff2?|svg)$/, type: "asset/resource", generator: { filename: "assets/[name].[hash:8][ext]" } }
+            { loader: "sass-loader", options: { implementation: require("sass-embedded"), additionalData: SCSS_SHARED, webpackImporter: true } }
+        ] },
+        { test: /\.(woff2?|svg)$/, type: "asset/resource", /* filename 不带目录：CSS 里的相对 url 从 assets/ 出发正好；带 assets/ 会叠成 assets/assets/ */
+          generator: { filename: "fonts/[name].[hash:8][ext]" } }
       ]
     },
     plugins: [
       new VueLoaderPlugin(),
-      new MiniCssExtractPlugin({ filename: isProd ? "assets/[name].[contenthash:8].css" : "assets/[name].css" }),
+      new MiniCssExtractPlugin({ filename: isProd ? "[name].[contenthash:8].css" : "[name].css" }),
       new HtmlWebpackPlugin({ template: "./index.html", filename: "index.html", inject: true })
     ],
     devServer: {

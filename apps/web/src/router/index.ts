@@ -22,6 +22,16 @@ export function routerBase(): string {
   return p.endsWith("/") ? p : p + "/";
 }
 
+/* 视图样式：随视图 chunk 异步加载（scoped 语义由类名前缀保证 —— 见各 styles.scss 头注释） */
+const VIEW_STYLES: Record<string, () => Promise<unknown>> = {
+  accounts: () => import("@/views/accounts/styles.scss"),
+  apiDocs: () => import("@/views/api-docs/styles.scss"),
+  db: () => import("@/views/db/styles.scss"),
+  files: () => import("@/views/files/styles.scss"),
+  settings: () => import("@/views/settings/styles.scss"),
+  templates: () => import("@/views/templates/styles.scss")
+};
+
 const VIEWS: Record<string, () => Promise<unknown>> = {
   overview: () => import("@/views/overview/index.vue"),
   accounts: () => import("@/views/accounts/index.vue"),
@@ -41,7 +51,11 @@ const routes: RouteRecordRaw[] = [
   ...(NAV.map((n) => ({
     path: n.path,
     name: n.name,
-    component: VIEWS[n.name],
+    component: async () => {
+      /* 样式与组件并行加载；各自缓存，重复进入不重复请求 */
+      const [mod] = await Promise.all([VIEWS[n.name](), VIEW_STYLES[n.name]?.() ?? Promise.resolve()]);
+      return (mod as { default: unknown }).default;
+    },
     meta: { nav: n.name }
   })) as RouteRecordRaw[]),
   /* 未知路由回首页 —— 比停在空白页好，且 hash 路由本来就没有 404 语义 */

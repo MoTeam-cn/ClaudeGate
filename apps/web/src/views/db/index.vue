@@ -273,6 +273,3 @@ const scrollX = computed(() => tableScrollX(columns.value as never, 640));
   </div>
 </template>
 
-<style scoped>
-@use "./styles.scss";
-</style>

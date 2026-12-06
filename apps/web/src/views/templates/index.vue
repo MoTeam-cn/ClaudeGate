@@ -244,6 +244,3 @@ onMounted(() => void load());
   </div>
 </template>
 
-<style scoped>
-@use "./styles.scss";
-</style>

@@ -284,6 +284,3 @@ const columns = computed(() => [
   </div>
 </template>
 
-<style scoped>
-@use "./styles.scss";
-</style>
