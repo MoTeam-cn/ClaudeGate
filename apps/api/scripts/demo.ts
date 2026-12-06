@@ -93,9 +93,11 @@ function seed(): void {
   accounts.setStatus(a7.id, "error", "401 invalid x-api-key：这个号的 Key 被上游吊销了");
 
   /* ---------- Key ---------- */
-  const k1 = keys.create({ name: "Claude Code", fingerprintMode: "claude_code", quotaEnabled: true, rateLimitPerMin: 60, dailyRequestLimit: 2000, dailyTokenLimit: 40_000_000 });
-  const k2 = keys.create({ name: "脚本 · 批量任务", fingerprintMode: "passthrough", quotaEnabled: true, dailyRequestLimit: 500 });
-  const k3 = keys.create({ name: "已停用", fingerprintMode: "claude_code" });
+  /* create 返回 { record, plaintext } —— 之前直接当 record 用，name/id 全是 undefined，
+     面板上的「API Key」列因此一直空着 */
+  const k1 = keys.create({ name: "Claude Code", fingerprintMode: "claude_code", quotaEnabled: true, rateLimitPerMin: 60, dailyRequestLimit: 2000, dailyTokenLimit: 40_000_000 }).record;
+  const k2 = keys.create({ name: "脚本 · 批量任务", fingerprintMode: "passthrough", quotaEnabled: true, dailyRequestLimit: 500 }).record;
+  const k3 = keys.create({ name: "已停用", fingerprintMode: "claude_code" }).record;
   keys.update(k3.id, { enabled: false });
 
   void k1; void k2;
@@ -135,6 +137,25 @@ function seed(): void {
       cacheReadTokens: stream ? 1500 : 0,
       errorMessage: outcome === "error" ? "upstream 529 overloaded_error" : null,
       userAgent: "claude-cli/2.1.293 (external, cli)"
+    });
+  }
+
+  /* ---------- 内存桶样本（概览曲线与链路拓扑的演示数据） ---------- */
+  const acctPool = [a1, a4, a6].map((a) => a.label);
+  /* 铺到最近 55 分钟里：只塞「现在」的话曲线只有一个点，看着像没数据 */
+  for (let i = 0; i < 180; i++) {
+    const ok = i % 7 !== 0;
+    const back = Math.floor(i / 3.4) * 60_000 + (i % 3) * 17_000;
+    runtime.ctx.metrics.record({
+      at: now - back,
+      key: i % 6 === 0 ? k2.name : k1.name,
+      account: acctPool[i % acctPool.length]!,
+      model: models[i % models.length]!,
+      status: ok ? 200 : 529,
+      tokensIn: 800 + ((i * 131) % 5200),
+      tokensOut: 120 + ((i * 57) % 900),
+      ms: 380 + ((i * 43) % 2400),
+      chain: ["guard", "stego", i % 3 === 0 ? "reqid" : "", i % 2 === 0 ? "stream" : ""].filter(Boolean)
     });
   }
 

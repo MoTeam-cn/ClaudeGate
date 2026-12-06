@@ -91,6 +91,7 @@ jobs:
         run: |
           bun apps/api/test/app.test.ts
           bun apps/api/test/sign.test.ts
+          bun apps/api/test/vm.test.ts
 
   # 镜像必须真能构建、真能起来。Dockerfile 换了基础镜像之后，
   # 只跑 bun test 是测不到 COPY 路径、权限、健康检查这些的。

@@ -106,13 +106,29 @@ eq(
   401
 );
 
-/* 签名脚本可下发 */
-const scriptRes = await fetch(base + "/api/sign.js", { headers: { authorization: "Bearer " + ticket } });
+/* 签名脚本：清单 + 带 hash 的地址 */
+const manRes = await fetch(base + "/api/preSign/manifest.json", { headers: { authorization: "Bearer " + ticket } });
+const man = (await manRes.json()) as { url: string; ts: number; hash: string };
+eq("清单 200", manRes.status, 200);
+ok("清单给出带时间戳与 hash 的地址", /^\/api\/preSign\/\d+\/[a-f0-9]{16}\.js$/.test(man.url));
+
+const scriptRes = await fetch(base + man.url, { headers: { authorization: "Bearer " + ticket } });
 const script = await scriptRes.text();
 eq("签名脚本 200", scriptRes.status, 200);
-ok("脚本不含明文密钥", !script.includes(ticket));
-ok("脚本引用编码表", script.includes("str("));
+ok("脚本不含明文票据", !script.includes(ticket));
+ok("脚本里没有明文 SHA 常量（0x428a2f98）", !script.toLowerCase().includes("428a2f98"));
 ok("脚本挂载 __cgSign", script.includes("__cgSign"));
+ok("脚本体积合理（>5KB，说明确实带了字节码）", script.length > 5000);
+
+const staleRes = await fetch(base + "/api/preSign/1/deadbeefdeadbeef.js", { headers: { authorization: "Bearer " + ticket } });
+eq("过期地址 404", staleRes.status, 404);
+
+/* pre.js 是固定入口 */
+const preRes = await fetch(base + "/_web/pre.js");
+const pre = await preRes.text();
+eq("pre.js 200（无需票据）", preRes.status, 200);
+ok("pre.js 会去取清单", pre.includes("/api/preSign/manifest.json"));
+ok("pre.js 暴露 __cgPreReady", pre.includes("__cgPreReady"));
 
 console.log("\nPASS " + pass + "   FAIL " + fail);
 await app.close();

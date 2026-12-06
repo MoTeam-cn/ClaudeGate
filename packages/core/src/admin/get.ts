@@ -87,7 +87,7 @@ export async function handleGet(
       sendJson(res, 200, {
         ok: true,
         data: accounts.list().map((a) => {
-          const base = publicAccount(a);
+          const base = publicAccount(a, deps.ctx);
           return shared ? { ...base, deviceId: shared, deviceIdShared: true } : base;
         })
       });

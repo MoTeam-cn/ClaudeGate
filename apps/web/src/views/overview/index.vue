@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NGi, NGrid, NIcon,
@@ -9,8 +9,7 @@ import { RefreshOutline } from "@vicons/ionicons5";
 
 import { useOverview } from "@/composables/useOverview";
 import ChartArea from "@/components/ChartArea.vue";
-import { NDataTable } from "naive-ui";
-import type { DataTableColumns } from "naive-ui";
+import TraceGraph from "./parts/TraceGraph.vue";
 import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
 import { countdown, fmtTime, timeAgo } from "@/utils/format";
@@ -32,20 +31,6 @@ onMounted(() => void refresh());
 const pool = computed(() => data.value?.pool ?? null);
 const metrics = computed(() => data.value?.metrics ?? null);
 const traceRows = computed(() => metrics.value?.traces ?? []);
-const traceColumns = computed<DataTableColumns<{ at: number; key: string; account: string; model: string; status: number; tokensIn: number; tokensOut: number; ms: number; chain: string[] }>>(() => [
-  { title: t("overview.trTime"), key: "at", width: 90, render: (r) => fmtTime(r.at) },
-  { title: t("overview.trKey"), key: "key", width: 110, ellipsis: { tooltip: true } },
-  { title: t("overview.trAccount"), key: "account", width: 130, ellipsis: { tooltip: true } },
-  { title: t("overview.trModel"), key: "model", width: 150, ellipsis: { tooltip: true } },
-  { title: t("overview.trStatus"), key: "status", width: 70,
-    render: (r) => h(NTag, { size: "tiny", bordered: false, type: r.status < 400 ? "success" : "error" }, { default: () => String(r.status) }) },
-  { title: "Token", key: "tokens", width: 110,
-    render: (r) => (r.tokensIn + r.tokensOut).toLocaleString() },
-  { title: t("overview.trMs"), key: "ms", width: 80,
-    render: (r) => (r.ms ? r.ms + "ms" : "—") },
-  { title: t("overview.trChain"), key: "chain",
-    render: (r) => r.chain.length ? r.chain.join(" → ") : "—" }
-]);
 const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
 
 const health = computed(() => {
@@ -316,22 +301,22 @@ const stuck = computed(() => {
       </n-space>
     </template>
     <template v-if="metrics && metrics.minute.length > 1">
-      <chart-area :data="metrics.minute.map(b => b.requests)" :height="90" color="#4c8dff" />
-      <div class="dim" style="font-size: 11.5px; margin-top: 4px">{{ t("overview.rpmHint") }}</div>
-      <chart-area :data="metrics.minute.map(b => b.tokensIn + b.tokensOut)" :height="90" color="#18a058" />
-      <div class="dim" style="font-size: 11.5px; margin-top: 4px">{{ t("overview.tpmHint") }}</div>
+      <chart-area :data="metrics.minute.map(b => b.requests)" :height="88" color="#4c8dff" :label="t('overview.rpmHint')" />
+      <chart-area
+        :data="metrics.minute.map(b => b.tokensIn + b.tokensOut)"
+        :height="88" color="#18a058" :label="t('overview.tpmHint')"
+        style="margin-top: 10px"
+      />
     </template>
     <n-skeleton v-else text :repeat="2" />
   </n-card>
 
-  <!-- 最近请求链路：每个请求走了哪个 key、进哪个账号、什么结果 -->
+  <!-- 请求链路拓扑：key → 账号 → 上游，悬停看单条链路 -->
   <n-card size="small" :title="t('overview.traces')">
-    <n-data-table
-      size="small"
-      :columns="traceColumns"
-      :data="traceRows"
-      :max-height="280"
-    />
+    <template #header-extra>
+      <span class="dim" style="font-size: 11.5px">{{ traceRows.length }} 条采样</span>
+    </template>
+    <trace-graph :traces="traceRows" :upstream="data?.upstreamBase" />
   </n-card>
     </template>
   </div>

@@ -12,7 +12,9 @@ import { VERSION } from "./version.ts";
 import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerSessionRoutes } from "./routes/session.ts";
-import { createSignGuard, signScript } from "./sign.ts";
+import { createSignGuard } from "./sign.ts";
+import { PRE_JS } from "./pre-js.ts";
+import { matchesScript, signManifest, signScript } from "./sign-script.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
 import { createSessions, createSettingsSessionStore, tokenFrom } from "./session.ts";
@@ -102,7 +104,8 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
      * 第二道闸：请求签名。票据被偷走后无法直接重放 —— 每个请求都要当场算一个
      * HMAC + 一次性 nonce（见 sign.ts）。签名脚本从 /api/sign.js 下发。
      */
-    if (url !== "/api/sign.js") {
+    /* 这两个端点是「签名的来源」，当然不能要求它们先有签名 */
+    if (!url.startsWith("/api/preSign/")) {
       if (!signGuard.check(req, reply, tokenFrom(req))) return;
     }
 
@@ -145,11 +148,37 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   }
 
   /* ===== 控制台接口 ===== */
-  /* 下发签名脚本：算法公开、票据为密钥。缓存 5 分钟，改算法后最迟 5 分钟生效 */
-  app.get("/api/sign.js", async (_req, reply) => {
+  /* pre.js：固定地址，前端只认它；它自己再去拿真正的签名脚本 */
+  app.get("/_web/pre.js", async (_req, reply) => {
     reply.header("content-type", "application/javascript; charset=utf-8");
-    reply.header("cache-control", "public, max-age=300");
-    return signScript();
+    reply.header("cache-control", "public, max-age=60");
+    return PRE_JS;
+  });
+
+  /* 清单：告诉 pre.js 当前脚本在哪 */
+  app.get("/api/preSign/manifest.json", async (_req, reply) => {
+    reply.header("cache-control", "no-store");
+    return signManifest();
+  });
+
+  /*
+   * 签名脚本本体：地址里带构建时间戳与内容 hash。
+   * hash 对不上就是过期产物（算法改过），直接 404 —— 旧地址不可能被悄悄复用。
+   * 因为地址本身就标识内容，可以放心让中间层长期缓存。
+   */
+  app.get("/api/preSign/:ts/:file", async (req: FastifyRequest<{ Params: { ts: string; file: string } }>, reply) => {
+    const file = req.params.file;
+    if (!file.endsWith(".js")) return reply.code(404).send({ code: "NOT_FOUND", data: null, msg: "没有这个文件", time: Date.now(), rid: "-" });
+    const hash = file.slice(0, -3);
+    if (!matchesScript(req.params.ts, hash)) {
+      /* 过期产物：明确告诉前端「刷新面板」，而不是让它在浏览器里报怪错 */
+      reply.header("cache-control", "no-store");
+      reply.header("content-type", "application/javascript; charset=utf-8");
+      return reply.code(404).send("throw new Error(" + JSON.stringify("签名脚本已更新，请刷新面板") + ");");
+    }
+    reply.header("cache-control", "public, max-age=86400, immutable");
+    reply.header("content-type", "application/javascript; charset=utf-8");
+    return signScript().code;
   });
 
   registerSessionRoutes(app, runtime, sessions, VERSION);

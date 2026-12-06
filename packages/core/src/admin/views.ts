@@ -8,7 +8,7 @@ export const SETTING_KEYS = [
 ];
 
 /** 面板可见的账号视图：绝不回传任何凭据原文 */
-export function publicAccount(a: Account): Record<string, unknown> {
+export function publicAccount(a: Account, ctx?: GatewayContext): Record<string, unknown> {
   /* 订阅号有 usage 接口；Console Key 只有响应头，用观察到的限流窗口顶上 */
   const windows = a.usage?.windows && Object.keys(a.usage.windows).length
     ? a.usage.windows
@@ -40,6 +40,8 @@ export function publicAccount(a: Account): Record<string, unknown> {
     email: a.email,
     /* 面板「设备指纹」列读的就是这个。之前没传，所以永远显示「待生成」 */
     deviceId: a.deviceId,
+    /* shared 模式下全池共用一个 device_id，面板上要打标 */
+    deviceIdShared: ctx?.cfg.deviceIdMode === "shared",
     accountUuid: a.accountUuid,
     mode: a.mode,
     scope: a.scope,

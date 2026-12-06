@@ -1,0 +1,101 @@
+
+/* ================= 请求链路拓扑（TraceGraph） ================= */
+.tg-wrap {
+  position: relative;
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 90% at 12% 0%, rgba(76, 141, 255, 0.08), transparent 60%),
+    radial-gradient(110% 80% at 88% 100%, rgba(34, 160, 107, 0.07), transparent 60%);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 6px 4px 2px;
+}
+.tg-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.tg-empty { padding: 28px 12px; text-align: center; font-size: 12.5px; }
+
+.tg-cap {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  fill: currentColor;
+  opacity: 0.35;
+}
+
+.tg-edge {
+  fill: none;
+  stroke: url(#tgFlow);
+  stroke-linecap: round;
+  opacity: 0.75;
+  transition: opacity 0.22s ease, stroke-width 0.22s ease;
+  stroke-dasharray: 5 6;
+  animation: tg-flow 1.1s linear infinite;
+}
+.tg-edge.bad { stroke: #c94b4b; stroke-opacity: 0.55; }
+.tg-edge.dim { opacity: 0.1; animation: none; }
+@keyframes tg-flow {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+}
+
+.tg-node { cursor: pointer; transition: opacity 0.22s ease; }
+.tg-node.dim { opacity: 0.28; }
+.tg-box {
+  fill: rgba(18, 22, 31, 0.92);
+  stroke-width: 1.2;
+  transition: fill 0.2s ease, stroke 0.2s ease, filter 0.25s ease;
+}
+.tg-box.kind-key { stroke: rgba(76, 141, 255, 0.6); }
+.tg-box.kind-acct { stroke: rgba(106, 208, 255, 0.55); }
+.tg-box.kind-up { stroke: rgba(34, 160, 107, 0.65); }
+.tg-node.active .tg-box,
+.tg-node:hover .tg-box {
+  fill: rgba(30, 38, 54, 0.98);
+  filter: url(#tgGlow);
+}
+.tg-node.active .tg-box.kind-key { stroke: #6aa8ff; }
+.tg-node.active .tg-box.kind-acct { stroke: #8fe2ff; }
+.tg-node.active .tg-box.kind-up { stroke: #46d69b; }
+
+.tg-label { font-size: 12.5px; font-weight: 600; fill: currentColor; opacity: 0.92; }
+.tg-sub { font-size: 10.5px; fill: currentColor; opacity: 0.42; }
+.tg-dot-bad { fill: #c94b4b; }
+
+.tg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 10px 10px;
+  font-size: 11.5px;
+  opacity: 0.62;
+}
+.tg-key { display: inline-flex; align-items: center; gap: 6px; }
+.lg-box {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1.4px solid rgba(76, 141, 255, 0.7);
+  background: rgba(18, 22, 31, 0.9);
+  display: inline-block;
+}
+.lg-box.kind-acct { border-color: rgba(106, 208, 255, 0.7); }
+.lg-box.kind-up { border-color: rgba(34, 160, 107, 0.75); }
+.lg-line { width: 22px; height: 0; border-top: 2px dashed #6ad0ff; display: inline-block; }
+.lg-bad { width: 9px; height: 9px; border-radius: 50%; background: #c94b4b; display: inline-block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-edge { animation: none; }
+}
+
+/* ---- 面积图（ChartArea） ---- */
+.cg-chart { position: relative; }
+.cg-svg { width: 100%; height: auto; display: block; }
+.cg-grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+.cg-peak { filter: drop-shadow(0 0 4px currentColor); }
+.cg-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  opacity: 0.5;
+  margin-top: 2px;
+}
+.cg-label { letter-spacing: 0.3px; }
+.cg-sum { font-variant-numeric: tabular-nums; }

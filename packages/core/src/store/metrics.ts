@@ -42,8 +42,18 @@ export interface MetricsSnapshot {
 }
 
 export interface Metrics {
-  record(input: { key: string; account: string; model: string; status: number;
-    tokensIn?: number; tokensOut?: number; ms?: number; chain?: string[] }): void;
+  record(input: {
+    key: string;
+    account: string;
+    model: string;
+    status: number;
+    tokensIn?: number;
+    tokensOut?: number;
+    ms?: number;
+    chain?: string[];
+    /** 可回填到历史时刻（演示数据 / 测试）；不传就是「现在」 */
+    at?: number;
+  }): void;
   snapshot(): MetricsSnapshot;
 }
 
@@ -56,8 +66,8 @@ export function createMetrics(): Metrics {
   const tenSec: BucketPoint[] = [];
   const traces: RequestTrace[] = [];
 
-  function bucketNow(list: BucketPoint[], sizeMs: number, max: number): BucketPoint {
-    const at = Math.floor(Date.now() / sizeMs) * sizeMs;
+  function bucketNow(list: BucketPoint[], sizeMs: number, max: number, when: number): BucketPoint {
+    const at = Math.floor(when / sizeMs) * sizeMs;
     let b = list[list.length - 1];
     if (!b || b.at !== at) {
       b = { at, requests: 0, tokensIn: 0, tokensOut: 0, errors: 0, statuses: {} };
@@ -69,8 +79,9 @@ export function createMetrics(): Metrics {
 
   return {
     record(input): void {
-      const m = bucketNow(minute, 60_000, MINUTE_BUCKETS);
-      const s = bucketNow(tenSec, 10_000, TENSEC_BUCKETS);
+      const at = input.at ?? Date.now();
+      const m = bucketNow(minute, 60_000, MINUTE_BUCKETS, at);
+      const s = bucketNow(tenSec, 10_000, TENSEC_BUCKETS, at);
       const tin = input.tokensIn ?? 0;
       const tout = input.tokensOut ?? 0;
       for (const b of [m, s]) {
@@ -82,7 +93,7 @@ export function createMetrics(): Metrics {
         b.statuses[k] = (b.statuses[k] ?? 0) + 1;
       }
       const trace: RequestTrace = {
-        at: Date.now(),
+        at,
         key: input.key,
         account: input.account,
         model: input.model,
