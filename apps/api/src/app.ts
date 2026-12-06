@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Readable } from "node:stream";
+
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fastifyStatic from "@fastify/static";
@@ -18,7 +20,7 @@ import { matchesScript, signManifest, signScript } from "./sign-script.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
 import { createSessions, createSettingsSessionStore, tokenFrom } from "./session.ts";
-import { fail, installErrorHandler, installRequestId, ok } from "./reply.ts";
+import { body, fail, installErrorHandler, installRequestId, ok } from "./reply.ts";
 
 /**
  * 把 core 的运行时挂到 Fastify 上。
@@ -71,6 +73,31 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     done(null, payload);
   });
 
+  /*
+   * ===== 管理接口的 body 缓存 =====
+   * 签名要覆盖请求体（防「签名对、body 被换掉」），可 onRequest 阶段 body 还没来，
+   * 处理器又是直接从 req.raw 读流。所以在 preParsing 这里接住：读成 Buffer 存一份，
+   * 再把内容原样包成新流交下去 —— 下游行为完全不变。
+   *
+   * 只对 /api/* 做：那是管理接口，body 都是小 JSON。转发面 /v1/* 一个字节都不碰
+   * （那边可能有几十 MB 的 prompt，缓冲会毁掉流式与内存）。
+   */
+  app.addHook("preParsing", async (req: FastifyRequest, _reply: FastifyReply, payload) => {
+    const path = (req.raw.url ?? "").split("?")[0] ?? "";
+    if (!path.startsWith("/api/")) return payload;
+    const chunks: Buffer[] = [];
+    try {
+      for await (const chunk of payload) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+      }
+    } catch {
+      /* 读失败当作空 body，交给签名那一层去报错 */
+    }
+    const buf = Buffer.concat(chunks);
+    (req as FastifyRequest & { rawBody?: Buffer }).rawBody = buf;
+    return Readable.from(buf) as typeof payload;
+  });
+
   /* 每个请求一个 rid，响应头 x-request-id 与响应体里的 rid 一致 */
   installRequestId(app);
   installErrorHandler(app);
@@ -104,10 +131,6 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
      * 第二道闸：请求签名。票据被偷走后无法直接重放 —— 每个请求都要当场算一个
      * HMAC + 一次性 nonce（见 sign.ts）。签名脚本从 /api/sign.js 下发。
      */
-    /* 这两个端点是「签名的来源」，当然不能要求它们先有签名 */
-    if (!url.startsWith("/api/preSign/")) {
-      if (!signGuard.check(req, reply, tokenFrom(req))) return;
-    }
 
     /*
      * 快到期就顺手换一张（滑动续期），新票据放在响应头里。
@@ -118,6 +141,22 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
       reply.header("x-cg-renew-token", issued.token);
       reply.header("x-cg-renew-expires", String(issued.expiresAt));
     }
+  });
+
+  /*
+   * 签名校验放在 preValidation：preParsing 已经把 /api/* 的 body 缓存在 req.rawBody，
+   * 这时才算得出 bodyHash。放在 onRequest 的话 body 还没到，签名永远对不上 ——
+   * 这就是「带 body 的 POST 一律 BAD_SIGNATURE」的根因。
+   */
+  app.addHook("preValidation", async (req: FastifyRequest, reply: FastifyReply) => {
+    const url = (req.raw.url ?? "").split("?")[0] ?? "";
+    if (!url.startsWith("/api/")) return;
+    if (url === "/api/session" || url === "/api/hello") return;
+    /* preSign 是「签名的来源」，当然不能要求它先有签名 */
+    if (url.startsWith("/api/preSign/")) return;
+    const raw = (req as FastifyRequest & { rawBody?: Buffer }).rawBody ?? Buffer.alloc(0);
+    /* 校验失败时 check 已经把 401 写进 reply，这里必须把 reply 返回去才不会继续跑处理器 */
+    if (!signGuard.check(req, reply, tokenFrom(req), raw)) return reply;
   });
 
   /**
@@ -146,6 +185,21 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   for (const r of runtime.routes.api) {
     app.route({ method: r.method as "POST", url: r.path, handler: bridge });
   }
+
+  /*
+   * 未知路由。
+   * /api/* 与 /v1/* 是「有契约的面」，回统一的 JSON 信封，客户端能读懂；
+   * 其它一律 404 且**不带 body** —— 没这条路就是没这条路，别回 Fastify 默认那段
+   * {"message":"Route GET:/xx not found","error":"Not Found","statusCode":404}，
+   * 那等于告诉扫描器「你猜对了框架」。
+   */
+  app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
+    const path = (req.raw.url ?? "").split("?")[0] ?? "";
+    const isApi = path.startsWith("/api/") || path === "/api";
+    const isV1 = path.startsWith("/v1/") || path === "/v1";
+    if (!isApi && !isV1) return reply.code(404).send();
+    void reply.code(404).send(body(req, "NOT_FOUND", null, isApi ? "接口不存在" : "路径不存在"));
+  });
 
   /* ===== 控制台接口 ===== */
   /* pre.js：固定地址，前端只认它；它自己再去拿真正的签名脚本 */

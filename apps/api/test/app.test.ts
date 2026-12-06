@@ -220,8 +220,9 @@ eq("/healthz 已删除", (await plain("/healthz")).status, 404);
 
 const missing = await plain("/no-such-route");
 eq("未知路径 404", missing.status, 404);
-ok("404 是 Fastify 回的（不是 core）", missing.text.includes("Route GET:/no-such-route not found"),
-  missing.text.slice(0, 120));
+/* 未知路径不再回 Fastify 那段 {"message":"Route GET:... not found"} ——
+   那等于告诉扫描器「你猜对了框架」。非 /api、/v1 一律 404 空 body。 */
+ok("未知路径 404 且不带 body", missing.text === "", missing.text.slice(0, 120));
 
 const hello = await plain("/api/hello");
 eq("api/hello 200", hello.status, 200);

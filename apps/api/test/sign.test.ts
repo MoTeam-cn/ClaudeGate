@@ -106,6 +106,47 @@ eq(
   401
 );
 
+/* body 进签名：带 body 的 POST 必须能过，改一个字节就必须过不了 */
+const tsB = String(Math.floor(Date.now() / 1000));
+const nonceB = "nonce-body-1";
+const bodyJson = JSON.stringify({ name: "签名用例", fingerprintMode: "claude_code" });
+eq(
+  "带 body 的 POST 签名通过",
+  (await fetch(base + "/api/keys", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + ticket,
+      "content-type": "application/json",
+      "x-sign": sign("POST", "/api/keys", tsB, nonceB, bodyJson),
+      "x-timestamp": tsB,
+      "x-nonce": nonceB
+    },
+    body: bodyJson
+  })).status,
+  200
+);
+
+const tsT = String(Math.floor(Date.now() / 1000));
+const nonceT = "nonce-body-2";
+eq(
+  "body 被篡改 → 401（签名覆盖请求体）",
+  (await fetch(base + "/api/keys", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + ticket,
+      "content-type": "application/json",
+      "x-sign": sign("POST", "/api/keys", tsT, nonceT, JSON.stringify({ name: "a" })),
+      "x-timestamp": tsT,
+      "x-nonce": nonceT
+    },
+    body: JSON.stringify({ name: "b" })
+  })).status,
+  401
+);
+
+/* 未知路由：/api 下给信封，其它 404 空 body */
+eq("未知 /api 路径 → 404 信封", (await fetch(base + "/api/nope", { headers: { authorization: "Bearer " + ticket, "x-sign": sign("GET", "/api/nope", String(Math.floor(Date.now() / 1000)), "nc-404") , "x-timestamp": String(Math.floor(Date.now() / 1000)), "x-nonce": "nc-404" } })).status, 404);
+
 /* 签名脚本：清单 + 带 hash 的地址 */
 const manRes = await fetch(base + "/api/preSign/manifest.json", { headers: { authorization: "Bearer " + ticket } });
 const man = (await manRes.json()) as { url: string; ts: number; hash: string };

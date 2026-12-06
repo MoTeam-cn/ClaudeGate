@@ -30,7 +30,7 @@
 | `CG_ENV_FILE` | 工作目录的 `.env` | 读哪个 .env。设成空字符串表示既不读也不写（测试用） |
 | `TOKEN_TTL_DAYS` | `365` | 自签网关令牌有效期 |
 | `PANEL_PATH` | `/panel` | 控制台挂载路径。改成一个猜不到的名字（`/x9k2m`）能挡掉扫路径的脚本，但真正的防线仍是登录密钥。开不开头斜杠都行，会自动补 |
-| `PANEL_ROOT_REDIRECT` | `true` | 访问 `/` 时要不要 302 到控制台。路径已经改隐蔽了就设 `0`，否则等于又把位置说出来了 |
+| `PANEL_ROOT_REDIRECT` | `false` | 访问 `/` 是否 302 到面板路径。默认关 —— 跳转等于把入口位置告诉扫描器 |
 
 > Windows 的 Git Bash / MSYS 会把 `PANEL_PATH=/x9k2m` 里的值当成路径自动转换，
 > 结果变成 `C:/Program Files/Git/x9k2m` 这种。写成 `PANEL_PATH=x9k2m`（不带前导斜杠）即可，

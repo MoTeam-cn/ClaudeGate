@@ -140,7 +140,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     secret: env.SECRET ?? "",
 
     panelPath: normalizePanelPath(env.PANEL_PATH),
-    panelRootRedirect: bool(env.PANEL_ROOT_REDIRECT, true),
+    panelRootRedirect: bool(env.PANEL_ROOT_REDIRECT, false),
 
     upstreamBase: stripSlash(env.UPSTREAM_BASE ?? PROD.BASE_API_URL),
     upstreamProxy: firstNonEmpty([
@@ -271,10 +271,10 @@ export function normalizePanelPath(raw: string | undefined): string {
 export function configWarnings(cfg: Config): string[] {
   const w: string[] = [];
   if (cfg.panelPath !== "/panel") {
-    w.push(
-      "控制台挂在 " + cfg.panelPath +
-      (cfg.panelRootRedirect ? "（/ 会 302 过去，等于又把位置说出来了；不想要就 PANEL_ROOT_REDIRECT=0）" : "（/ 不会跳转）")
-    );
+    w.push("控制台挂在 " + cfg.panelPath + "（/ 不跳转，位置不会自己暴露）");
+  }
+  if (cfg.panelRootRedirect) {
+    w.push("PANEL_ROOT_REDIRECT=on：访问 / 会 302 到 " + cfg.panelPath + "，等于公开入口位置");
   }
   if (cfg.guardMode === "off") w.push("GUARD_MODE=off：任何客户端都能调用，建议只在调试时使用");
   if (!cfg.publicUrl) w.push("PUBLIC_URL 未设置：首页展示的接入地址会退回本机端口");

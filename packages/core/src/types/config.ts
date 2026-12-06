@@ -80,7 +80,7 @@ export interface Config {
    * 真正的防线仍然是登录密钥。
    */
   panelPath: string;
-  /** 访问 / 时要不要 302 到控制台。把路径改隐蔽了还想留个便利入口就开着 */
+  /** 访问 / 是否 302 到面板路径。默认关：跳转等于把入口位置告诉扫描器 */
   panelRootRedirect: boolean;
 
   upstreamBase: string;

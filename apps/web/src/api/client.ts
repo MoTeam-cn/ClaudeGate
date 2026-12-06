@@ -146,6 +146,15 @@ http.interceptors.request.use(async (cfg) => {
           : typeof cfg.data === "string"
             ? cfg.data
             : JSON.stringify(cfg.data);
+      /*
+       * 把 body 固化下来：签名覆盖的是「实际发出去的字节」，所以先自己序列化，
+       * 再让 axios 直接发这个字符串 —— 否则 axios 的 transformRequest 与这里的
+       * JSON.stringify 万一对不上，后端算出的 bodyHash 就永远不一致。
+       */
+      if (body && cfg.data !== null && typeof cfg.data === "object") {
+        cfg.data = body;
+        cfg.headers.set("Content-Type", "application/json");
+      }
       /* 后端签的是完整请求路径（含 /api 前缀）；signHeaders 内部会补齐 */
       const fullPath = (cfg.baseURL ?? "") + cfg.url;
       const h = await signProvider(ticket, cfg.method ?? "get", fullPath, body);

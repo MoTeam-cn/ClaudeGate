@@ -251,8 +251,15 @@ async function bodyRequest(req: FastifyRequest, fromParams?: string[]): Promise<
   return fake;
 }
 
-/** 把原始请求体读成文本。已经被别人读过就返回空串，不要挂起 */
+/**
+ * 把原始请求体读成文本。
+ *
+ * 优先用 preParsing 缓存下来的 rawBody —— 那时为了算签名已经把流读成了 Buffer，
+ * 原始 req.raw 已 readableEnded，再去监听只会拿到空串（登录会因此报「参数不合法」）。
+ */
 function readRawText(req: FastifyRequest): Promise<string> {
+  const cached = (req as FastifyRequest & { rawBody?: Buffer }).rawBody;
+  if (cached && cached.length) return Promise.resolve(cached.toString("utf8"));
   const raw = req.raw as unknown as { readableEnded?: boolean };
   if (raw.readableEnded) return Promise.resolve("");
   return new Promise((resolve) => {
