@@ -1,5 +1,16 @@
 /* 简体中文 —— overview 域 */
 export default {
+    "throughput": "吞吐曲线（近 1 小时）",
+    "rpmHint": "每分钟请求数（RPM）",
+    "tpmHint": "每分钟 token 数（TPM，含输入与输出）",
+    "traces": "最近请求链路（key → 账号 → 上游）",
+    "trTime": "时间",
+    "trKey": "API Key",
+    "trAccount": "账号",
+    "trModel": "模型",
+    "trStatus": "状态",
+    "trMs": "耗时",
+    "trChain": "经过链路",
   
     "title": "概览",
     "subtitle": "号池与流量总览",

@@ -8,6 +8,8 @@ import type { SettingsStore } from "#core/store/settings";
 import type { Scheduler } from "#core/pool/scheduler";
 import type { CredentialManager } from "#core/pool/credentials";
 import type { TokenRefreshLoop } from "#core/pool/refresh-loop";
+import type { UsageLoop } from "../pool/usage-loop.ts";
+import type { Metrics } from "../store/metrics.ts";
 import type { QuotaGuard } from "#core/middleware/quota";
 import type { ModelCatalogHandle } from "#core/model-catalog";
 
@@ -115,6 +117,10 @@ export interface GatewayContext {
   credentials: CredentialManager;
   /** access_token 的后台巡检；请求路径上的 credentials.ensure 只是兜底 */
   tokenRefresh: TokenRefreshLoop;
+  /** 额度后台轮询 */
+  usageLoop: UsageLoop;
+  /** 内存请求桶：概览 RPM/TPM 曲线与请求链路 */
+  metrics: Metrics;
   quota: QuotaGuard;
   modelCatalog: ModelCatalogHandle;
 }

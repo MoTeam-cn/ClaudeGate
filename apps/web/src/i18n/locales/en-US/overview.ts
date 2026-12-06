@@ -1,5 +1,16 @@
 /* English — overview domain */
 export default {
+    "throughput": "Throughput (last hour)",
+    "rpmHint": "Requests per minute (RPM)",
+    "tpmHint": "Tokens per minute (TPM, input + output)",
+    "traces": "Recent request traces (key → account → upstream)",
+    "trTime": "Time",
+    "trKey": "API Key",
+    "trAccount": "Account",
+    "trModel": "Model",
+    "trStatus": "Status",
+    "trMs": "Took",
+    "trChain": "Chain",
   
     "title": "Overview",
     "subtitle": "Pool and traffic at a glance",

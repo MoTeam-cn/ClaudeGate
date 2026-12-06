@@ -1,0 +1,11 @@
+/**
+ * 运行日志视图样式。之前样式在 SFC 内嵌 style 里随 webpack 迁移丢失，
+ * 现在随路由异步加载（见 router/index.ts 的 VIEW_STYLES）。
+ */
+.log-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}

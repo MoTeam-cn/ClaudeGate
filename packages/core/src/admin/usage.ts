@@ -24,6 +24,7 @@ export function isPlaceholderLabel(label: string): boolean {
  */
 export function createRefreshUsage(ctx: GatewayContext) {
   const { cfg, accounts } = ctx;
+  /* 实际只用到这两个字段（log 经闭包转发）—— 见 server.ts 的提前装配 */
 
   return async function refreshUsage(acc: Account, timeoutMs = 15000): Promise<UsageRefresh> {
     const snap = await fetchOauthUsage(cfg, acc, timeoutMs);

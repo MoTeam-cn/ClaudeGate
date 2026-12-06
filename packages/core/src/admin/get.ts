@@ -52,7 +52,10 @@ function overview(deps: AdminDeps): Record<string, unknown> {
     stats: logs.stats(),
     today: keys.todayTotals(dayString()),
     /* 令牌巡检状态：上次跑的时间、刷了几个、有没有错 */
-    tokenRefresh: deps.ctx.tokenRefresh.state()
+    tokenRefresh: deps.ctx.tokenRefresh.state(),
+    /* 额度轮询与桶聚合（RPM/TPM/链路） */
+    usageLoop: deps.ctx.usageLoop.state(),
+    metrics: deps.ctx.metrics.snapshot()
   };
 }
 

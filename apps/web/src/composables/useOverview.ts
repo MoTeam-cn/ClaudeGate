@@ -54,6 +54,25 @@ export interface Overview {
   stats: { totalRequests: number; blocked: number; errors: number; last24h: number; runtimeEntries: number };
   today: { requests: number; tokens: number };
   tokenRefresh: TokenRefresh;
+  usageLoop: {
+    enabled: boolean;
+    intervalSec: number;
+    busy: boolean;
+    lastRunAt: number | null;
+    lastOkAt: number | null;
+    lastError: string | null;
+    lastScanned: number;
+    lastFailed: number;
+    totalRuns: number;
+    nextRunAt: number | null;
+  };
+  metrics: {
+    minute: Array<{ at: number; requests: number; tokensIn: number; tokensOut: number; errors: number }>;
+    tenSec: Array<{ at: number; requests: number; tokensIn: number; tokensOut: number; errors: number }>;
+    traces: Array<{ at: number; key: string; account: string; model: string; status: number; tokensIn: number; tokensOut: number; ms: number; chain: string[] }>;
+    rpm: number;
+    tpm: number;
+  };
 }
 
 const data = ref<Overview | null>(null);

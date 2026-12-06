@@ -9,6 +9,7 @@ import type {
   PublicRoute, QuotaGuard, RequestMeta, RequestTracker, Scheduler
 } from "#core/types";
 import { clientIpOf, isOpenaiPath, protocolOf, shouldLogRequest } from "./helpers.ts";
+import type { Metrics } from "../store/metrics.ts";
 
 /**
  * 请求分发器的依赖。
@@ -25,10 +26,11 @@ export interface DispatcherDeps {
   scheduler: Scheduler;
   publicIndex: Map<string, PublicRoute>;
   apiIndex: Map<string, ApiRoute>;
+  metrics: Metrics;
 }
 
 export function createDispatcher(deps: DispatcherDeps) {
-  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex } = deps;
+  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics } = deps;
 
 async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://" + (req.headers.host ?? "localhost"));
@@ -89,6 +91,23 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     } catch (e) {
       log.warn("quota commit failed: " + (e instanceof Error ? e.message : String(e)));
     }
+
+    /* 桶聚合 + 链路：面板概览的 RPM/TPM 曲线与「key → 账号 → 上游」可视化数据源 */
+    metrics.record({
+      key: authState?.apiKey?.name ?? authState?.apiKey?.id ?? "-",
+      account: tracker.accountLabel ?? tracker.accountId ?? "-",
+      model: tracker.model ?? "-",
+      status: tracker.status ?? (tracker.outcome === "blocked" ? 400 : 0),
+      tokensIn: tracker.promptTokens,
+      tokensOut: tracker.completionTokens,
+      ms: durationMs,
+      chain: [
+        cfg.guardMode !== "off" ? "guard" : "",
+        cfg.stegoMode !== "off" ? "stego" : "",
+        cfg.reqIdInResponse !== "off" ? "reqid" : "",
+        tracker.stream ? "stream" : ""
+      ].filter(Boolean)
+    });
 
     if (tracker.accountId) {
       const st = tracker.status ?? 0;

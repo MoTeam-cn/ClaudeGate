@@ -13,6 +13,8 @@ import { createScheduler } from "./pool/scheduler.ts";
 import { createCredentialManager } from "./pool/credentials.ts";
 import { createTokenRefreshLoop } from "./pool/refresh-loop.ts";
 import { createUsageLoop } from "./pool/usage-loop.ts";
+import { createMetrics } from "./store/metrics.ts";
+import type { Metrics } from "./store/metrics.ts";
 import type { UsageLoop } from "./pool/usage-loop.ts";
 import { createRefreshUsage } from "./admin/usage.ts";
 import { createModelCatalog } from "./model-catalog.ts";
@@ -78,6 +80,7 @@ export interface GatewayRuntime {
   /** access_token 后台巡检。start() 由入口在监听成功后调用，库使用者也可自行控制 */
   readonly tokenRefresh: TokenRefreshLoop;
   readonly usageLoop: UsageLoop;
+  readonly metrics: Metrics;
   readonly quota: QuotaGuard;
   readonly modelCatalog: ModelCatalogHandle;
   readonly adminKey: AdminKeyHandle;
@@ -197,9 +200,11 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   /* 必须在 cfg.proxy / cfg.agent 就绪之后建 —— 它自己要出网拉目录，
      早建一步就会绕过代理直连，正好踩中这个项目最想避免的坑 */
   const modelCatalog = createModelCatalog(cfg, log);
+  const metrics = createMetrics();
 
-  const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, quota, modelCatalog };
+  const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog };
   const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx));
+  ctx.usageLoop = usageLoop;
   /* 隐藏清单：部署级 env + 面板里勾掉的，取并集 */
   applyModelDisabled(ctx);
   /* 上下文限制：env 的 MODEL_LIMITS 是底座，面板里配的同名项覆盖它 */
@@ -249,7 +254,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
 
 
 
-  const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex });
+  const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics });
 
   const handler = (req: IncomingMessage, res: ServerResponse): Promise<void> => dispatch(req, res);
 
@@ -267,6 +272,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     credentials,
     tokenRefresh,
     usageLoop,
+    metrics,
     quota,
     modelCatalog,
     adminKey,

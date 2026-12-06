@@ -25,7 +25,9 @@ export function routerBase(): string {
 /* 视图样式：随视图 chunk 异步加载（scoped 语义由类名前缀保证 —— 见各 styles.scss 头注释） */
 const VIEW_STYLES: Record<string, () => Promise<unknown>> = {
   accounts: () => import("@/views/accounts/styles.scss"),
-  apiDocs: () => import("@/views/api-docs/styles.scss"),
+  api: () => import("@/views/api-docs/styles.scss"),
+  runtimeLogs: () => import("@/views/runtime-logs/styles.scss"),
+  requestLogs: () => import("@/views/request-logs/styles.scss"),
   db: () => import("@/views/db/styles.scss"),
   files: () => import("@/views/files/styles.scss"),
   settings: () => import("@/views/settings/styles.scss"),
