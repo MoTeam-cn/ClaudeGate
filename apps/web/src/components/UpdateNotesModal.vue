@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/** tag 可能带 v/vv 前缀（历史缓存/GitHub 返回），统一剥干净再显示 */
+function stripV(v: string | null | undefined): string {
+  return (v ?? "").replace(/^v+/i, "");
+}
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { NButton, NEmpty, NModal, NSkeleton, NSpace, NSpin, NTag } from "naive-ui";
@@ -73,7 +77,7 @@ defineExpose({ open });
     <div class="update-head">
       <n-tag size="small" :bordered="false">{{ t("update.currentVersion", { v: version || "—" }) }}</n-tag>
       <n-tag v-if="!fetching" size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
-        {{ t("update.latestVersion", { v: info?.latest ? "v" + info.latest : "—" }) }}
+        {{ t("update.latestVersion", { v: info?.latest ? stripV(info.latest) && "v" + stripV(info.latest) : "—" }) }}
       </n-tag>
       <n-tag v-else size="small" :bordered="false">{{ t("update.checking") }}</n-tag>
       <span class="cell-sub" style="font-size: 12px">{{ t("update.publishedAt") }}：{{ publishedText() }}</span>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/** tag 可能带 v/vv 前缀（历史缓存/GitHub 返回），统一剥干净再显示 */
+function stripV(v: string | null | undefined): string {
+  return (v ?? "").replace(/^v+/i, "");
+}
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { NButton, NSpace, NTag } from "naive-ui";
@@ -63,7 +67,7 @@ const { info: updateInfo, checking: updateChecking, hasUpdate, checkForUpdate } 
               <div class="about-item">
                 <div class="field-label">{{ t("update.latest") }}</div>
                 <div class="mono about-value">
-                  {{ updateInfo?.latest ? "v" + updateInfo.latest : t("update.never") }}
+                  {{ updateInfo?.latest ? "v" + stripV(updateInfo.latest) : t("update.never") }}
                 </div>
               </div>
               <div class="about-item">

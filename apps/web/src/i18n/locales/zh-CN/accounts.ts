@@ -1,5 +1,18 @@
 /* 简体中文 —— accounts 域 */
 export default {
+    "detailTitle": "账号详情",
+    "detailKind": "类型",
+    "detailEmail": "邮箱",
+    "detailExpires": "令牌到期",
+    "detailCooldown": "冷却至",
+    "detailExhausted": "封印至",
+    "detailRequests": "请求数",
+    "detailErrors": "错误数",
+    "detailKeyFile": "Key 预览",
+    "detailDevice": "设备 ID",
+    "detailLastError": "最近错误",
+    "detailWindows": "额度窗口",
+    "detailNoWindows": "还没有额度数据，点一次「查额度」就有",
   
     "title": "号池",
     "subtitle": "{n} 个账号",

@@ -1,0 +1,120 @@
+/**
+ * 额度后台轮询。
+ *
+ * 手动「查额度」只在你点按钮那一刻是对的 —— 5 小时窗口每分钟都在走，
+ * 面板开半小时后再看就是半小时前的旧数字。这里定时把全部 oauth 号查一遍落库，
+ * 让面板打开时看到的额度永远是最近的。
+ *
+ * 查额度是真实上游请求，默认 15 分钟一轮、可 env 关/调。
+ */
+import type { Account, AccountStore, Config, Logger } from "#core/types";
+import type { UsageRefresh } from "#core/admin/types";
+
+export interface UsageLoopState {
+  enabled: boolean;
+  intervalSec: number;
+  busy: boolean;
+  lastRunAt: number | null;
+  lastOkAt: number | null;
+  lastError: string | null;
+  /** 最后一轮查了几个号、失败几个 */
+  lastScanned: number;
+  lastFailed: number;
+  totalRuns: number;
+  nextRunAt: number | null;
+}
+
+export interface UsageLoop {
+  start(): void;
+  stop(): void;
+  state(): UsageLoopState;
+  /** 手动触发一轮（面板「立即刷新」也可以走它） */
+  sweep(): Promise<void>;
+}
+
+export function createUsageLoop(
+  cfg: Config,
+  log: Logger,
+  accounts: AccountStore,
+  refreshUsage: (acc: Account, timeoutMs?: number) => Promise<UsageRefresh>
+): UsageLoop {
+  let timer: NodeJS.Timeout | null = null;
+  let busy = false;
+  let lastRunAt: number | null = null;
+  let lastOkAt: number | null = null;
+  let lastError: string | null = null;
+  let lastScanned = 0;
+  let lastFailed = 0;
+  let totalRuns = 0;
+
+  const intervalSec = Math.max(60, cfg.usageRefreshIntervalSec);
+
+  async function sweep(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    lastRunAt = Date.now();
+    try {
+      /* 只有 oauth 号有可查的额度；Console Key 静态无窗口 */
+      const targets = accounts.list().filter((a) => a.kind === "oauth" && a.status !== "disabled");
+      let failed = 0;
+      for (const acc of targets) {
+        try {
+          await refreshUsage(acc, 15000);
+        } catch {
+          failed++;
+        }
+      }
+      lastScanned = targets.length;
+      lastFailed = failed;
+      lastOkAt = Date.now();
+      lastError = null;
+      totalRuns++;
+      log.info("额度轮询完成：" + targets.length + " 个号，失败 " + failed);
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
+      log.warn("额度轮询失败：" + lastError);
+    } finally {
+      busy = false;
+      if (timer) {
+        clearInterval(timer);
+        timer = setInterval(() => void sweep(), intervalSec * 1000);
+        (timer as unknown as { unref?: () => void }).unref?.();
+      }
+    }
+  }
+
+  return {
+    start(): void {
+      if (!cfg.usageAutoRefresh) {
+        log.info("额度轮询：off");
+        return;
+      }
+      log.info("额度轮询：on，间隔 " + intervalSec + "s");
+      /* 启动 30 秒后跑第一轮，错开令牌巡检 */
+      timer = setTimeout(() => {
+        void sweep();
+        timer = setInterval(() => void sweep(), intervalSec * 1000);
+        (timer as unknown as { unref?: () => void }).unref?.();
+      }, 30 * 1000);
+      (timer as unknown as { unref?: () => void }).unref?.();
+    },
+    stop(): void {
+      if (timer) { clearInterval(timer); timer = null; }
+    },
+    state(): UsageLoopState {
+      return {
+        enabled: cfg.usageAutoRefresh,
+        intervalSec,
+        busy,
+        lastRunAt,
+        lastOkAt,
+        lastError,
+        lastScanned,
+        lastFailed,
+        totalRuns,
+        nextRunAt: timer && lastOkAt ? lastOkAt + intervalSec * 1000 : null
+      };
+    },
+    sweep
+  };
+}

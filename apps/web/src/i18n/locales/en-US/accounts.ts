@@ -1,5 +1,18 @@
 /* English — accounts domain */
 export default {
+    "detailTitle": "Account details",
+    "detailKind": "Kind",
+    "detailEmail": "Email",
+    "detailExpires": "Token expires",
+    "detailCooldown": "Cooling until",
+    "detailExhausted": "Sealed until",
+    "detailRequests": "Requests",
+    "detailErrors": "Errors",
+    "detailKeyFile": "Key preview",
+    "detailDevice": "Device ID",
+    "detailLastError": "Last error",
+    "detailWindows": "Usage windows",
+    "detailNoWindows": "No usage data yet — run one usage query",
   
     "title": "Accounts",
     "subtitle": "{n} accounts",

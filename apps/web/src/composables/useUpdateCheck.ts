@@ -59,6 +59,7 @@ function readCache(): UpdateInfo | null {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UpdateInfo;
+    parsed.latest = (parsed.latest ?? "").replace(/^v+/i, "") || null;
     return parsed && typeof parsed.checkedAt === "number" ? parsed : null;
   } catch {
     return null;
@@ -107,12 +108,12 @@ async function fromBrowser(): Promise<Partial<UpdateInfo>> {
     if (!tags.ok) throw new Error("github tags HTTP " + tags.status);
     const list = (await tags.json()) as Array<{ name: string }>;
     const tag = list[0]?.name ?? null;
-    return { latest: tag, tag, url: "https://github.com/" + REPO + "/releases", publishedAt: null, notes: null, via: "browser" };
+    return { latest: (tag ?? "").replace(/^v+/i, "") || null, tag, url: "https://github.com/" + REPO + "/releases", publishedAt: null, notes: null, via: "browser" };
   }
   if (!res.ok) throw new Error("github HTTP " + res.status);
   const rel = (await res.json()) as Record<string, unknown>;
   return {
-    latest: String(rel.tag_name ?? rel.name ?? "").replace(/^v/i, "") || null,
+    latest: String(rel.tag_name ?? rel.name ?? "").replace(/^v+/i, "") || null,
     tag: (rel.tag_name as string) ?? null,
     url: (rel.html_url as string) ?? null,
     publishedAt: (rel.published_at as string) ?? null,

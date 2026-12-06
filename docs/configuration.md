@@ -144,6 +144,8 @@ OAuth 账号的 `access_token` 由网关**后台自动维护**：每隔 `TOKEN_R
 | `TOKEN_AUTO_REFRESH` | `on` | 关掉就只剩请求路径上的兜底 |
 | `TOKEN_REFRESH_INTERVAL_SEC` | `60` | 巡检间隔，最小 15 |
 | `TOKEN_REFRESH_LEAD_SEC` | `600` | 提前量，最小 60 |
+| `USAGE_AUTO_REFRESH` | `on` | 额度后台轮询开关（`off` 关闭）。开启后面板里的额度永远是最近的，不用手动点刷新 |
+| `USAGE_REFRESH_INTERVAL_SEC` | `900` | 额度轮询间隔（秒），最小 60。查额度是真实上游请求，调太快会自己吃自己的额度 |
 
 **为什么不再「请求来了才刷」**：原来的 `credentials.ensure()` 是请求路径上的检查 ——
 请求到了发现快过期才去换。问题是换的过程中那个请求已经压在路上了，上游一旦在

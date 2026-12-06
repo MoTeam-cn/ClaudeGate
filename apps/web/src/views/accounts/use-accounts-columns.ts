@@ -33,11 +33,12 @@ export interface ColumnsContext {
   moreOptions: (a: Account) => any[];
   onMore: (a: Account, key: string) => void;
   openRelogin: (a: Account) => void;
+  openDetail: (a: Account) => void;
 }
 
 export function buildAccountsColumns(ctx: ColumnsContext) {
   const { t, now, isBusy, wide, isMobile, displayStatus, countdownOf,
-    op, shareDevice, toggleStatus, remove, openRename, moreOptions, onMore, openRelogin } = ctx;
+    op, shareDevice, toggleStatus, remove, openRename, moreOptions, onMore, openRelogin, openDetail } = ctx;
 const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colAccount"),
@@ -185,6 +186,10 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
     fixed: "right" as const,
     render: (a) => {
       const primary = [
+        h(NButton, {
+          size: "tiny",
+          onClick: () => ctx.openDetail(a)
+        }, { default: () => t("accounts.detailTitle") }),
         h(NButton, {
           size: "tiny",
           loading: isBusy("usage:" + a.id),

@@ -105,6 +105,10 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
   const tokenRefreshIntervalSec = Math.max(15, Math.min(3600, num(env.TOKEN_REFRESH_INTERVAL_SEC, 60)));
   const tokenRefreshLeadSec = Math.max(60, Math.min(24 * 3600, num(env.TOKEN_REFRESH_LEAD_SEC, 600)));
 
+  /* 额度轮询：默认开、15 分钟一轮。查额度是真实上游请求，间隔太密会自己吃自己的额度 */
+  const usageAutoRefresh = String(env.USAGE_AUTO_REFRESH ?? "on").toLowerCase() !== "off";
+  const usageRefreshIntervalSec = Math.max(60, Math.min(24 * 3600, num(env.USAGE_REFRESH_INTERVAL_SEC, 900)));
+
   const rawIdentity = String(env.IDENTITY_MODE ?? "block").toLowerCase();
   const identityMode: Config["identityMode"] = (IDENTITY_MODES as readonly string[]).includes(rawIdentity)
     ? (rawIdentity as Config["identityMode"])
@@ -124,6 +128,8 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     tokenAutoRefresh,
     tokenRefreshIntervalSec,
     tokenRefreshLeadSec,
+    usageAutoRefresh,
+    usageRefreshIntervalSec,
     imageMaxTokens: Math.max(1, num(env.IMAGE_MAX_TOKENS, 1600)),
     dataDir: path.resolve(env.DATA_DIR ?? "./data"),
     secret: env.SECRET ?? "",

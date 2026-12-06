@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const addShow = ref(false);
+const detailShow = ref(false);
+const detailTarget = ref<Account | null>(null);
 const batchShow = ref(false);
 const reloginShow = ref(false);
 /** 要重新授权的目标号；ReloginModal 打开时读取 */
@@ -29,6 +31,7 @@ import { extractOAuth } from "./logic";
 import { buildAccountsColumns } from "./use-accounts-columns";
 import type { Account } from "./types";
 import RenameAccountModal from "./parts/RenameAccountModal.vue";
+import AccountDetailModal from "./parts/AccountDetailModal.vue";
 import AddAccountModal from "./parts/AddAccountModal.vue";
 import BatchImportModal from "./parts/BatchImportModal.vue";
 import ReloginModal from "./parts/ReloginModal.vue";
@@ -196,7 +199,11 @@ function moreOptions(a: Account) {
 }
 
 function onMore(a: Account, key: string): void {
-  if (key === "share") void shareDevice(a);
+  if (key === "detail") {
+    detailTarget.value = a;
+    detailShow.value = true;
+  }
+  else if (key === "share") void shareDevice(a);
   else if (key === "token") void op(a, "token", "accounts.tokenDone");
   else if (key === "relogin") {
     reloginTarget.value = a;
@@ -219,6 +226,10 @@ const { allColumns, columns, scrollX } = buildAccountsColumns({
   t, now, isBusy, wide, isMobile,
   op, shareDevice, toggleStatus, remove, openRename,
   displayStatus, countdownOf, moreOptions, onMore,
+  openDetail: (a: Account) => {
+    detailTarget.value = a;
+    detailShow.value = true;
+  },
   openRelogin: (a: Account) => {
     reloginTarget.value = a;
     reloginShow.value = true;
@@ -275,7 +286,8 @@ onMounted(() => void load());
         <relogin-modal v-model:show="reloginShow" :account="reloginTarget" @done="load(true)" />
 
     <!-- 改备注名 -->
-        <rename-account-modal
+        <account-detail-modal v-model:show="detailShow" :account="detailTarget" />
+    <rename-account-modal
       v-model:show="rename.show"
       v-model:value="rename.value"
       :account="rename.target"

@@ -12,6 +12,9 @@ import { createSettingsStore } from "./store/settings.ts";
 import { createScheduler } from "./pool/scheduler.ts";
 import { createCredentialManager } from "./pool/credentials.ts";
 import { createTokenRefreshLoop } from "./pool/refresh-loop.ts";
+import { createUsageLoop } from "./pool/usage-loop.ts";
+import type { UsageLoop } from "./pool/usage-loop.ts";
+import { createRefreshUsage } from "./admin/usage.ts";
 import { createModelCatalog } from "./model-catalog.ts";
 import { applyModelDisabled, applyModelLimits } from "./models.ts";
 import type { ModelCatalogHandle } from "./model-catalog.ts";
@@ -74,6 +77,7 @@ export interface GatewayRuntime {
   readonly credentials: CredentialManager;
   /** access_token 后台巡检。start() 由入口在监听成功后调用，库使用者也可自行控制 */
   readonly tokenRefresh: TokenRefreshLoop;
+  readonly usageLoop: UsageLoop;
   readonly quota: QuotaGuard;
   readonly modelCatalog: ModelCatalogHandle;
   readonly adminKey: AdminKeyHandle;
@@ -195,6 +199,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const modelCatalog = createModelCatalog(cfg, log);
 
   const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, quota, modelCatalog };
+  const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx));
   /* 隐藏清单：部署级 env + 面板里勾掉的，取并集 */
   applyModelDisabled(ctx);
   /* 上下文限制：env 的 MODEL_LIMITS 是底座，面板里配的同名项覆盖它 */
@@ -261,6 +266,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     scheduler,
     credentials,
     tokenRefresh,
+    usageLoop,
     quota,
     modelCatalog,
     adminKey,
@@ -270,6 +276,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     async close(): Promise<void> {
       scheduler.stop();
       tokenRefresh.stop();
+      usageLoop.stop();
       quota.stop();
       logs.close();
       db.close();
@@ -318,6 +325,7 @@ export function createGateway(env: Record<string, string | undefined> = process.
       return new Promise((resolve) => {
         rt.scheduler.stop();
         rt.tokenRefresh.stop();
+        rt.usageLoop.stop();
         rt.quota.stop();
         rt.logs.close();
         server.close(() => {
