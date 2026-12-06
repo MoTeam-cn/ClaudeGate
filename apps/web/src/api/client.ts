@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { signHeaders } from "./sign";
+import { signHeaders } from "./sign.ts";
 import { reactive } from "vue";
 
 /*

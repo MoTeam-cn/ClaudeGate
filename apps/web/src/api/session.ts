@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 
 import { get, post, del, getTicket, setTicket } from "./client";
-import { resetSigner } from "./sign";
+import { resetSigner } from "./sign.ts";
 
 /**
  * 登录态。

@@ -108,6 +108,7 @@ jobs:
           docker run -d --name cg -p 8800:8800 \
             -e ADMIN_TOKEN=ci-admin-token \
             -e SECRET=ci-secret-ci-secret-ci-secret \
+            -e SIGN_MODE=off \
             claudegate:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8800/api/hello > /dev/null; then
