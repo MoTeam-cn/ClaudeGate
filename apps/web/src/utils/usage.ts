@@ -58,3 +58,15 @@ export function usageLabel(key: string, w?: UsageWindowLike): string {
 export function usagePct(w?: UsageWindowLike): number {
   return Math.min(100, Math.round((w?.utilization ?? 0) * 100));
 }
+
+/**
+ * 用量配色：60–80 黄，80 以上红，其余绿。
+ *
+ * 只在这里定义一份 —— 列表的 UsageBars 和详情弹窗的进度条以前各写一套阈值
+ * （95/80 vs 85/60），同一份数据在两个地方颜色不一样。
+ */
+export function usageTone(pct: number): "success" | "warning" | "error" {
+  if (pct >= 80) return "error";
+  if (pct >= 60) return "warning";
+  return "success";
+}

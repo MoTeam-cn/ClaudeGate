@@ -6,7 +6,7 @@ import { NDescriptions, NDescriptionsItem, NModal, NProgress, NSpace, NTag } fro
 import StatusTag from "@/components/StatusTag.vue";
 
 import { fmtTime, remainingText } from "@/utils/format";
-import { usageLabel, usagePct } from "@/utils/usage";
+import { usageLabel, usagePct, usageTone } from "@/utils/usage";
 import { useNow } from "@/composables/useNow";
 import type { Account } from "../types";
 
@@ -37,13 +37,6 @@ const errorRate = computed(() => {
 function pct(w: { name: string }): number {
   const v = usagePct(w as never);
   return Math.max(0, Math.min(100, v));
-}
-
-/** 用量越高越该盯：85% 以上按错误色，60% 以上按警告色，其余正常 */
-function progressStatus(v: number): "success" | "warning" | "error" {
-  if (v >= 85) return "error";
-  if (v >= 60) return "warning";
-  return "success";
 }
 
 function resetText(sec: number | null | undefined): string {
@@ -108,7 +101,7 @@ function resetText(sec: number | null | undefined): string {
         </div>
         <n-progress
           :percentage="pct(w)"
-          :status="progressStatus(pct(w))"
+          :status="usageTone(pct(w))"
           :height="6"
           :show-indicator="false"
           :border-radius="3"

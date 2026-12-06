@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { NProgress, NText } from "naive-ui";
-import { usageLabel, usagePct } from "@/utils/usage";
+import { usageLabel, usagePct, usageTone } from "@/utils/usage";
 
 /**
  * 额度窗口进度条。
@@ -31,11 +31,7 @@ const list = computed(() =>
     }))
 );
 
-function st(pct: number): "success" | "warning" | "error" {
-  if (pct >= 95) return "error";
-  if (pct >= 80) return "warning";
-  return "success";
-}
+
 </script>
 
 <template>
@@ -46,7 +42,7 @@ function st(pct: number): "success" | "warning" | "error" {
         style="font-size: 11px; width: 60px; flex: 0 0 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
         :title="x.label"
       >{{ x.label }}</n-text>
-      <n-progress type="line" :percentage="x.pct" :height="6" :show-indicator="false" :status="st(x.pct)" style="flex: 1;" />
+      <n-progress type="line" :percentage="x.pct" :height="6" :show-indicator="false" :status="usageTone(x.pct)" style="flex: 1;" />
       <n-text depth="3" style="font-size: 11px; width: 34px; flex: 0 0 34px; text-align: right;">{{ x.pct }}%</n-text>
     </div>
   </div>
