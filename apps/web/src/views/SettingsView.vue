@@ -152,17 +152,49 @@ const reqIdOptions = computed(() => [
 ]);
 
 /* ---------- 出口检测 ---------- */
-interface Probe { ip: string | null; error: string | null; ms: number }
+interface Probe {
+  ok: boolean;
+  ip: string | null;
+  /** Cloudflare 判定的地区 / 边缘机房 / TLS —— 这就是 Anthropic 实际看到的 */
+  loc: string | null;
+  colo: string | null;
+  tls: string | null;
+  warp: string | null;
+  error: string | null;
+  ms: number;
+}
 interface Egress {
   proxyConfigured: boolean;
   proxy: string | null;
   proxyIgnored: boolean;
   conclusive: boolean;
+  /** ok / warn / fatal / unknown */
+  verdict: string;
+  /** 逐条风险 */
+  issues: string[];
   summary: string;
+  url: string;
   direct: Probe;
   proxied: Probe;
 }
 const egress = ref<Egress | null>(null);
+
+/** 出口判定 → 徽标样式与文案（跟「检查更新」那套一致：一眼看出好坏） */
+const egressVerdict = computed(() => {
+  const v = egress.value?.verdict ?? "unknown";
+  if (v === "ok") return { type: "success" as const, text: t("settings.egressOk") };
+  if (v === "warn") return { type: "warning" as const, text: t("settings.egressWarn") };
+  if (v === "fatal") return { type: "error" as const, text: t("settings.egressFatal") };
+  return { type: "default" as const, text: t("settings.egressUnknown") };
+});
+
+/** Anthropic 侧看到的出口，一行说清：IP · 地区 · 机房 · TLS */
+const egressWhere = computed(() => {
+  const p = egress.value?.proxied;
+  if (!p?.ip) return t("settings.egressNoData");
+  return [p.ip, p.loc, p.colo, p.tls].filter(Boolean).join(" · ");
+});
+
 
 async function runEgress(): Promise<void> {
   const r = await exec("egress", () => post<Egress>("/net/ipcheck"));
@@ -438,22 +470,29 @@ onMounted(() => {
               <n-button size="small" :loading="isBusy('egress')" @click="runEgress">{{ t("settings.egressRun") }}</n-button>
               <span class="dim" style="font-size: 12px">{{ t("settings.egressHint") }}</span>
             </div>
+            <!-- 照「检查更新」的样子：状态徽标打头，一行说清上游看到的出口，风险逐条列 -->
             <template v-if="egress">
-              <n-alert :type="egress.proxyConfigured && !egress.proxyIgnored ? 'success' : 'warning'" :bordered="false">
-                {{ egress.summary }}
+              <div class="egress-head">
+                <n-tag size="small" :bordered="false" :type="egressVerdict.type">{{ egressVerdict.text }}</n-tag>
+                <span class="mono egress-where">{{ egressWhere }}</span>
+                <div class="spacer" />
+                <n-button size="tiny" quaternary :loading="isBusy('egress')" @click="runEgress">
+                  {{ t("settings.egressRun") }}
+                </n-button>
+              </div>
+              <div class="egress-meta">
+                <span class="dim">{{ t("settings.egressVia") }}</span>
+                <span class="mono">{{ egress.proxy ?? t("settings.egressNone") }}</span>
+                <span class="dim">·</span>
+                <span class="dim">{{ t("settings.egressDirect") }}</span>
+                <span class="mono">{{ egress.direct?.ip ?? t("settings.egressNoData") }}</span>
+              </div>
+              <n-alert v-if="egress.issues && egress.issues.length" type="warning" :bordered="false">
+                <div v-for="(it, i) in egress.issues" :key="i">{{ it }}</div>
               </n-alert>
-              <n-descriptions :column="1" label-placement="left" size="small" bordered>
-                <n-descriptions-item :label="t('settings.egressProxy')">
-                  <span class="mono">{{ egress.proxy ?? t("settings.egressNone") }}</span>
-                </n-descriptions-item>
-                <n-descriptions-item :label="t('settings.egressProxied')">
-                  <span class="mono">{{ egress.proxied?.ip ?? "—" }}</span>
-                </n-descriptions-item>
-                <n-descriptions-item :label="t('settings.egressDirect')">
-                  <span class="mono">{{ egress.direct?.ip ?? "—" }}</span>
-                </n-descriptions-item>
-              </n-descriptions>
+              <div class="dim" style="font-size: 12px">{{ egress.summary }}</div>
             </template>
+            <n-skeleton v-else-if="isBusy('egress')" text :repeat="3" />
           </n-space>
         </n-collapse-item>
 
@@ -604,6 +643,24 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* 出口状态：徽标 + 一行出口信息，排布与「检查更新」一致 */
+.egress-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.egress-where {
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.egress-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
 /* 「关于」信息块：两列自适应，窄屏自动变一列 */
 .about-grid {
   display: grid;

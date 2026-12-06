@@ -1,67 +1,82 @@
 /**
- * 出口自检。
+ * 出口自检：直接问 Anthropic 自己的 Cloudflare「你看到我从哪来」。
  *
- * 要防的坑：配置里写着代理，实际请求却没走代理（代理挂了被静默忽略、环境变量没生效、
- * 容器里网络策略绕开等）。这时候流量从本机直出，对 Anthropic 来说是完全不同的来源，
- * 既容易被风控，也让「固定出口」这个前提失效。
+ * 为什么不再用 ipinfo 那类第三方回显：它们只说明「我能上网」，不说明**上游看到的是谁**。
+ * Anthropic 全站套在 Cloudflare 后面，每个域名都带 /cdn-cgi/trace —— 一次 GET 就拿到
+ * 你这条连接在边缘上的真实视角：ip / 地区 / 边缘机房 / TLS 版本 / SNI / 是否 WARP。
+ * 这是唯一能证明「流量确实从预期出口到 Anthropic」的办法（codex 反代也是这么判的）。
  *
- * 判据很直接：
- *   带代理查一次 IP，不带代理查一次 IP。
- *   两次一样 -> 说明代理根本没生效 -> 报错。
- *
- * 拿不到结论的情况（比如内网机器压根没有直连出口，不带代理那次直接失败）不算失败，
- * 只如实报告「无法判定」，不能因为查不出来就拦着不让启动。
- *
- * 还有一类最容易被忽略的：**压根没解析出代理**。这时候也谈不上「代理失效」，
- * 但直连出去的后果一样严重 —— 所以结论里会点明「这次是直连出去的」，
- * 并把该设哪些环境变量、以及「Docker 不会自动传宿主环境变量」这条写清楚。
+ * 判据（从强到弱）：
+ *   1. 带代理与不带代理看到的 IP 相同   -> 代理没生效，实际是直连出去的 -> fatal
+ *   2. 出口地区落在高风险地区            -> fatal
+ *   3. 走了 WARP                         -> warn（会改 TLS/出口行为）
+ *   4. 出口 IP 与上次不同                -> warn（上游看到「同一台机器换 IP」正是风控关注的）
+ *   5. 拿不到 trace                      -> unknown（不能因为查不出来就拦着不让跑）
  */
 import { requestRaw } from "./request.ts";
 import { describeProxy } from "./proxy.ts";
 import type { Config } from "#core/types";
 
 export interface EgressProbe {
+  ok: boolean;
   ip: string | null;
-  error: string | null;
+  /** Cloudflare 判定的国家/地区码，如 US / JP / HK */
+  loc: string | null;
+  /** 落地边缘机房，如 LAX / NRT */
+  colo: string | null;
+  /** TLS 版本，如 TLSv1.3 */
+  tls: string | null;
+  /** 边缘收到的 SNI */
+  sni: string | null;
+  /** Cloudflare WARP 是否开启（on/off） */
+  warp: string | null;
   ms: number;
+  error: string | null;
 }
 
+export type EgressVerdict = "ok" | "warn" | "fatal" | "unknown";
+
 export interface EgressCheck {
-  /** 检查本身是否跑成功（两条都拿到了 IP 才算有结论） */
+  /** 是否拿到了能下结论的数据 */
   conclusive: boolean;
-  /** 判定结果：true = 代理没生效 */
+  /** 代理配了但没生效 */
   proxyIgnored: boolean;
-  /** 配置里到底有没有解析出代理 */
   proxyConfigured: boolean;
-  /** 解析出来的代理（已抹掉密码），没配就是 null */
   proxy: string | null;
-  direct: EgressProbe;
-  proxied: EgressProbe;
   url: string;
+  /** 不带代理那一次（内网机器常常直接失败，属正常） */
+  direct: EgressProbe;
+  /** 带代理那一次 —— 这就是 Anthropic 实际看到的 */
+  proxied: EgressProbe;
+  verdict: EgressVerdict;
+  /** 逐条风险，面板直接列 */
+  issues: string[];
   summary: string;
+  at: number;
 }
+
+/** 高风险地区默认表；要用别的口径就设 EGRESS_RISKY_REGIONS */
+const DEFAULT_RISKY = ["CN", "RU", "IR", "KP", "SY", "CU"];
 
 /** 该设哪个环境变量 —— 报错文案与文档共用一份 */
 export const PROXY_ENV_HINT =
   "UPSTREAM_PROXY（也认 ALL_PROXY / HTTPS_PROXY / HTTP_PROXY / SOCKS5_PROXY）";
 
-/** 从各种 IP 回显服务的响应里抠出 IP */
-function extractIp(text: string): string | null {
-  const t = text.trim();
-  /* 纯文本形态，比如 api.ipify.org 不带 format=json */
-  if (/^[0-9a-fA-F:.]{3,45}$/.test(t)) return t;
-  try {
-    const j = JSON.parse(t) as Record<string, unknown>;
-    for (const k of ["ip", "query", "origin", "address", "YourFuckingIPAddress"]) {
-      const v = j[k];
-      if (typeof v === "string" && v.trim()) return v.trim();
-    }
-  } catch {
-    /* 不是 JSON 就按纯文本再试一次：取第一行 */
-    const first = t.split(/\s+/)[0];
-    if (first && /^[0-9a-fA-F:.]{3,45}$/.test(first)) return first;
+/** cdn-cgi/trace 返回的是 key=value 每行一条 */
+export function parseTrace(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const i = line.indexOf("=");
+    if (i <= 0) continue;
+    const k = line.slice(0, i).trim();
+    const v = line.slice(i + 1).trim();
+    if (k) out[k] = v;
   }
-  return null;
+  return out;
+}
+
+function emptyProbe(error: string, ms = 0): EgressProbe {
+  return { ok: false, ip: null, loc: null, colo: null, tls: null, sni: null, warp: null, ms, error };
 }
 
 async function probe(cfg: Config, url: string, noProxy: boolean, timeoutMs: number): Promise<EgressProbe> {
@@ -71,85 +86,120 @@ async function probe(cfg: Config, url: string, noProxy: boolean, timeoutMs: numb
       cfg,
       method: "GET",
       noProxy,
-      headers: { accept: "application/json, text/plain, */*" },
+      headers: { accept: "text/plain, */*" },
       timeoutMs
     });
-    const ip = res.ok ? extractIp(res.text) : null;
+    if (!res.ok) return emptyProbe("HTTP " + res.status + " " + res.text.slice(0, 120), Date.now() - t0);
+    const t = parseTrace(res.text);
+    if (!t.ip) return emptyProbe("响应里没有 ip 字段（可能不是 Cloudflare 的 trace）：" + res.text.slice(0, 120), Date.now() - t0);
     return {
-      ip,
-      error: ip ? null : "HTTP " + res.status + " " + res.text.slice(0, 120),
-      ms: Date.now() - t0
+      ok: true,
+      ip: t.ip,
+      loc: t.loc ?? null,
+      colo: t.colo ?? null,
+      tls: t.tls ?? null,
+      sni: t.sni ?? null,
+      warp: t.warp ?? null,
+      ms: Date.now() - t0,
+      error: null
     };
   } catch (e) {
-    return { ip: null, error: e instanceof Error ? e.message : String(e), ms: Date.now() - t0 };
+    return emptyProbe(e instanceof Error ? e.message : String(e), Date.now() - t0);
   }
 }
 
 /**
- * 跑一次出口自检。两条请求并发，所以最坏也就是一个 timeout 的时间。
+ * 跑一次出口自检。两条请求并发，最坏也就是一个 timeout。
+ * lastIp 是上次记录到的出口（用于发现 IP 漂移），没有就传 null。
  */
-export async function checkEgress(cfg: Config, timeoutMs = 8000): Promise<EgressCheck> {
+export async function checkEgress(cfg: Config, timeoutMs = 8000, lastIp: string | null = null): Promise<EgressCheck> {
   const url = cfg.ipCheckUrl;
   const proxyConfigured = !!cfg.proxy;
   const proxy = cfg.proxy ? describeProxy(cfg.proxy) : null;
-  const base = { proxyConfigured, proxy, url };
 
   const [proxied, direct] = await Promise.all([
-    cfg.proxy
-      ? probe(cfg, url, false, timeoutMs)
-      : Promise.resolve<EgressProbe>({ ip: null, error: "没有配置出站代理", ms: 0 }),
+    cfg.proxy ? probe(cfg, url, false, timeoutMs) : Promise.resolve(emptyProbe("没有配置出站代理")),
     probe(cfg, url, true, timeoutMs)
   ]);
 
+  const base = {
+    proxyConfigured,
+    proxy,
+    url,
+    direct,
+    proxied,
+    at: Math.floor(Date.now() / 1000)
+  };
+
+  /*
+   * 「Anthropic 看到的是谁」= 有代理且探通了就用代理那次；否则用直连那次。
+   * 没配代理不代表查不了 —— 恰恰相反，这种情况最需要看清楚（直连出去的就是真实出口）。
+   */
+  const observed = proxied.ok ? proxied : direct;
+
+  if (!observed.ok) {
+    return {
+      ...base,
+      conclusive: false,
+      proxyIgnored: false,
+      verdict: "unknown",
+      issues: ["拿不到 Anthropic 侧的出口视角：" + (observed.error ?? "未知")],
+      summary:
+        "无法判定：问不到 Anthropic 的 " + url + "（" + (observed.error ?? "未知") + "）。" +
+        (proxyConfigured ? "配置的代理是 " + proxy + "。" : "而且没配出站代理，流量是直连出去的。")
+    };
+  }
+
+  const issues: string[] = [];
+  let verdict: EgressVerdict = "ok";
+
+  const proxyIgnored = !!(direct.ok && proxied.ip && direct.ip === proxied.ip);
+  if (proxyIgnored) {
+    verdict = "fatal";
+    issues.push("代理没生效：带与不带代理看到的都是 " + proxied.ip + "，请求实际直连出去了");
+  }
+
+  const risky = (process.env.EGRESS_RISKY_REGIONS ?? DEFAULT_RISKY.join(","))
+    .split(/[,\s]+/)
+    .map((x) => x.trim().toUpperCase())
+    .filter(Boolean);
+  if (observed.loc && risky.includes(observed.loc.toUpperCase())) {
+    verdict = "fatal";
+    issues.push("出口地区是 " + observed.loc + "，属于高风险地区（EGRESS_RISKY_REGIONS 可改这张表）");
+  }
+
   if (!proxyConfigured) {
-    return {
-      ...base,
-      conclusive: false,
-      proxyIgnored: false,
-      direct,
-      proxied,
-      summary:
-        "没有配置出站代理，这次是直连出去的，出口就是 " + (direct.ip ?? "（取不到）") + "。" +
-        "如果这台机器在国内，等于把真实 IP 交给上游。要配就设 " + PROXY_ENV_HINT + "；" +
-        "注意 Docker 不会自动把宿主机的环境变量传进容器，得用 -e 或 env_file。"
-    };
+    if (verdict === "ok") verdict = "warn";
+    issues.push("没有配置出站代理，流量是直连出去的 —— 上面这个 IP 就是本机真实出口");
   }
 
-  /* 直连那次失败是很正常的：内网机器本来就没有直连出口。这时没有结论 */
-  if (!direct.ip) {
-    return {
-      ...base,
-      conclusive: false,
-      proxyIgnored: false,
-      direct,
-      proxied,
-      summary:
-        "无法判定：不带代理那次拿不到出口 IP（" + (direct.error ?? "未知") + "）。" +
-        "带代理的出口是 " + (proxied.ip ?? "也拿不到（" + (proxied.error ?? "未知") + "）") +
-        "（配置的是 " + proxy + "）"
-    };
+  if (observed.warp === "on") {
+    if (verdict === "ok") verdict = "warn";
+    issues.push("出口走了 Cloudflare WARP —— 它会改变 TLS 与出口行为，指纹上和家用宽带不是一回事");
   }
 
-  if (!proxied.ip) {
-    return {
-      ...base,
-      conclusive: false,
-      proxyIgnored: false,
-      direct,
-      proxied,
-      summary: "代理那条查不到出口 IP：" + (proxied.error ?? "未知") + "（配置的是 " + proxy + "）"
-    };
+  if (lastIp && observed.ip && lastIp !== observed.ip) {
+    if (verdict === "ok") verdict = "warn";
+    issues.push("出口 IP 变了：" + lastIp + " → " + observed.ip + "（同一台机器频繁换 IP 正是上游会盯的行为）");
   }
 
-  const same = direct.ip === proxied.ip;
+  const where =
+    (observed.ip ?? "?") +
+    (observed.loc ? " · " + observed.loc : "") +
+    (observed.colo ? " · " + observed.colo : "") +
+    (observed.tls ? " · " + observed.tls : "");
+
+  const summary =
+    verdict === "ok"
+      ? "出口正常：Anthropic 看到 " + where + (proxyConfigured ? "（经代理 " + proxy + "）" : "（直连）")
+      : issues.join("；") + "。当前出口 " + where;
+
   return {
     ...base,
     conclusive: true,
-    proxyIgnored: same,
-    direct,
-    proxied,
-    summary: same
-      ? "代理没生效：带与不带代理的出口 IP 都是 " + proxied.ip + "，说明请求根本没走代理（配置的是 " + proxy + "）"
-      : "出口正常：直连 " + direct.ip + "，经代理 " + proxied.ip + "（配置的是 " + proxy + "）"
+    proxyIgnored,
+    verdict,
+    issues,
+    summary
   };
 }

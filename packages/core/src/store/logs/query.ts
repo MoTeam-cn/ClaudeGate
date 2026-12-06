@@ -85,6 +85,20 @@ export function queryRuntime(db: Database, q: RuntimeLogQuery, flush: () => void
     where.push("level = ?");
     params.push(q.level);
   }
+  /*
+   * minLevel：面板默认只要 info 及以上。
+   * 每个请求都会写几条 debug（user_id 改写、流式完成字节数），
+   * 不挡掉的话运行日志页永远被它们刷屏，真正要紧的 warn/error 反而滚没了。
+   */
+  if (q.minLevel) {
+    const order = ["debug", "info", "warn", "error"];
+    const from = order.indexOf(q.minLevel);
+    if (from >= 0) {
+      const keep = order.slice(from);
+      where.push("level IN (" + keep.map(() => "?").join(",") + ")");
+      params.push(...keep);
+    }
+  }
   if (q.scope) {
     where.push("scope = ?");
     params.push(q.scope);

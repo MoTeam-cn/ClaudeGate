@@ -68,6 +68,8 @@ export function createClassifierSniffer() {
 
 export interface ClassifierLog {
   info(message: string): void;
+  /** 可选：往返完好这种每轮都发生的事只写 debug */
+  debug?(message: string): void;
   warn(message: string): void;
 }
 
@@ -78,7 +80,8 @@ export interface ClassifierLog {
 export function logClassifier(log: ClassifierLog, id: string, asked: boolean, answered: boolean): void {
   if (!asked) return;
   if (answered) {
-    log.info("[" + id + "] 服务端分类器：请求带了 safeguards，响应回了 safeguard_results（往返完好）");
+    /* 往返完好是每轮都发生的事，info 会把运行日志刷满；只在出问题时才值得一条 warn */
+    log.debug?.("[" + id + "] 服务端分类器：请求带了 safeguards，响应回了 safeguard_results（往返完好）");
     return;
   }
   log.warn(

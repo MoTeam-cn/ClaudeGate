@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { NButton, NEmpty, NModal, NSpace, NSpin, NTag } from "naive-ui";
+import { NButton, NEmpty, NModal, NSkeleton, NSpace, NSpin, NTag } from "naive-ui";
 
 import { useUpdateCheck } from "@/composables/useUpdateCheck";
 import { fmtTime } from "@/utils/format";
@@ -23,6 +23,14 @@ const { info, hasUpdate, checkForUpdate } = useUpdateCheck();
 const show = ref(false);
 const html = ref("");
 const rendering = ref(false);
+/*
+ * fetching：请求后端/接口还没回来。
+ *
+ * 之前只有 rendering（渲染 markdown 那一下），网络这一段是空窗 ——
+ * 弹窗先画出来，notes 还是空，于是先显示「没有更新内容」，数据到了才换成正文。
+ * 用户看到的就是「先报错再纠正」。现在这一段也给他一个加载态。
+ */
+const fetching = ref(false);
 
 function publishedText(): string {
   const iso = info.value?.publishedAt;
@@ -33,7 +41,13 @@ function publishedText(): string {
 
 async function open(): Promise<void> {
   show.value = true;
-  await checkForUpdate(props.version, true);
+  html.value = "";
+  fetching.value = true;
+  try {
+    await checkForUpdate(props.version, true);
+  } finally {
+    fetching.value = false;
+  }
   const md = info.value?.notes ?? "";
   if (!md) {
     html.value = "";
@@ -58,13 +72,16 @@ defineExpose({ open });
   <n-modal v-model:show="show" preset="card" :title="t('update.modalTitle')" style="max-width: 680px">
     <div class="update-head">
       <n-tag size="small" :bordered="false">{{ t("update.currentVersion", { v: version || "—" }) }}</n-tag>
-      <n-tag size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
+      <n-tag v-if="!fetching" size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
         {{ t("update.latestVersion", { v: info?.latest ? "v" + info.latest : "—" }) }}
       </n-tag>
+      <n-tag v-else size="small" :bordered="false">{{ t("update.checking") }}</n-tag>
       <span class="cell-sub" style="font-size: 12px">{{ t("update.publishedAt") }}：{{ publishedText() }}</span>
     </div>
 
-    <n-spin v-if="rendering" size="small" />
+    <!-- 加载顺序：拉数据 → 渲染 markdown → 有内容 / 真没有 -->
+    <n-skeleton v-if="fetching" text :repeat="6" />
+    <n-spin v-else-if="rendering" size="small" />
     <div v-else-if="html" class="update-notes" v-html="html"></div>
     <n-empty v-else :description="info?.error || t('update.noNotes')" />
 

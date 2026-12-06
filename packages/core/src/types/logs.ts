@@ -39,6 +39,8 @@ export interface RequestLogQuery {
 }
 
 export interface RuntimeLogQuery {
+  /** 只要这个级别及以上（debug/info/warn/error） */
+  minLevel?: string;
   limit?: number;
   offset?: number;
   level?: string;

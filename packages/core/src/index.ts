@@ -3,7 +3,7 @@ import { createGateway } from "./server.ts";
 import { L } from "#core/i18n/log";
 import { effectiveTransport } from "./upstream.ts";
 import { isBun } from "./net/fetch.ts";
-import { checkEgress } from "./net/ipcheck.ts";
+import { createEgressGuard } from "./net/egress-guard.ts";
 import { printLoginKey } from "./boot-banner.ts";
 
 const gw = createGateway(process.env);
@@ -14,19 +14,23 @@ const gw = createGateway(process.env);
  * 默认 block，IP_CHECK=warn 只警告，IP_CHECK=off 跳过。
  */
 async function boot(): Promise<void> {
+  /*
+   * 出口守卫：启动先查一次（判定 fatal 且 IP_CHECK=block 就不起），然后后台每 5 分钟复查。
+   * 复查的意义在于「跑起来之后代理才挂」——启动时查过不代表十分钟后还正常。
+   */
   if (gw.cfg.ipCheckMode !== "off") {
-    const chk = await checkEgress(gw.cfg, 8000);
-    if (chk.conclusive && chk.proxyIgnored) {
-      const msg = "出口自检失败 —— " + chk.summary + "（IP_CHECK=" + gw.cfg.ipCheckMode + "）";
+    const guard = createEgressGuard(gw.cfg, gw.log);
+    const chk = await guard.refresh();
+    if (chk.verdict === "fatal") {
+      const msg = "出口异常 —— " + chk.summary + "（IP_CHECK=" + gw.cfg.ipCheckMode + "）";
       if (gw.cfg.ipCheckMode === "block") {
         gw.log.error(msg);
         gw.log.error("修好代理再启动，或用 IP_CHECK=off 显式跳过这项检查");
         process.exit(1);
       }
       gw.log.warn(msg);
-    } else {
-      gw.log.info("出口自检：" + chk.summary);
     }
+    guard.start();
   }
   const addr = await gw.listen();
   /* 令牌巡检放在监听之后 —— 它要出网换 token，出口自检已经通过了 */

@@ -8,7 +8,12 @@ export const PROD = {
   API_KEY_URL: "https://api.anthropic.com/api/oauth/claude_cli/create_api_key",
   ROLES_URL: "https://api.anthropic.com/api/oauth/claude_cli/roles",
   PROFILE_URL: "https://api.anthropic.com/api/oauth/profile",
-  IP_CHECK_URL: "https://ipinfo.io/json",
+  /*
+   * 出口自检直接问 Anthropic 的 Cloudflare：
+   * api.anthropic.com 套在 Cloudflare 后面，/cdn-cgi/trace 回的是**上游实际看到**的
+   * ip / loc / colo / tls / sni / warp。比任何第三方 IP 回显都有说服力。
+   */
+  IP_CHECK_URL: "https://api.anthropic.com/cdn-cgi/trace",
   /* Claude Code 的模型目录。catalog.json 是数据，schema.json 是形状定义 */
   MODEL_CATALOG_URL: "https://downloads.claude.ai/model-catalog/v1/catalog.json",
   MANUAL_REDIRECT_URL: "https://platform.claude.com/oauth/code/callback",

@@ -24,10 +24,18 @@ const page = ref(1);
 const pageSize = ref(100);
 const level = ref<string | null>(null);
 const search = ref("");
+/*
+ * 默认不要 debug。
+ *
+ * 每个请求都会写几条 debug（user_id 改写、流式完成字节数、分类器往返），
+ * 不挡掉的话这一页永远被它们刷屏，真正要紧的 warn / error 反而要往下翻。
+ */
+const showDebug = ref(false);
 
 const { data, loading, error, run } = useAsync(() => {
   const q: Record<string, unknown> = { limit: pageSize.value, offset: (page.value - 1) * pageSize.value };
   if (level.value) q.level = level.value;
+  q.minLevel = showDebug.value ? "debug" : "info";
   if (search.value.trim()) q.search = search.value.trim();
   return get<{ rows: Row[]; total: number }>("/logs/runtime", q);
 });
@@ -37,7 +45,8 @@ const rows = computed(() => data.value?.rows ?? []);
 const total = computed(() => data.value?.total ?? 0);
 
 /* ---------- 自动刷新 ---------- */
-const auto = ref(false);
+/* 默认开 5 秒自动刷新：运行日志就是拿来看「刚刚发生了什么」的 */
+const auto = ref(true);
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function stopAuto(): void {
@@ -52,6 +61,10 @@ watch(auto, (on) => {
   if (on) timer = setInterval(() => void load(true), 5000);
 });
 onBeforeUnmount(stopAuto);
+/* 挂载时就按当前开关状态把定时器支起来（默认是开的） */
+onMounted(() => {
+  if (auto.value) timer = setInterval(() => void load(true), 5000);
+});
 
 function requery(): void {
   page.value = 1;
@@ -156,8 +169,13 @@ onMounted(() => void load());
 <template>
   <div class="page">
     <n-card size="small">
-      <template #header-extra>
-        <n-space align="center" :size="8">
+      <!--
+        筛选与刷新放在卡片正文里，不要放 #header-extra：
+        这张卡没有 title，naive 就不会渲染卡片头，放在里面的控件等于消失
+        （之前「查询按钮和自动刷新开关都看不到」就是这么来的）。
+      -->
+      <div class="log-bar">
+        <n-space align="center" :size="8" :wrap="true">
           <n-select
         v-model:value="level"
         style="width: 130px"
@@ -177,6 +195,16 @@ onMounted(() => void load());
         @clear="requery"
       />
       <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
+          <n-button size="small" quaternary :loading="loading" @click="load(true)">{{ t("common.refresh") }}</n-button>
+          <n-tooltip>
+            <template #trigger>
+              <n-space align="center" :size="6">
+                <n-switch v-model:value="showDebug" size="small" @update:value="requery" />
+                <span class="dim" style="font-size: 12.5px;">{{ t("runtimeLogs.showDebug") }}</span>
+              </n-space>
+            </template>
+            {{ t("runtimeLogs.showDebugHint") }}
+          </n-tooltip>
           <n-tooltip>
             <template #trigger>
               <n-space align="center" :size="6">
@@ -187,7 +215,7 @@ onMounted(() => void load());
             {{ t("runtimeLogs.autoHint") }}
           </n-tooltip>
         </n-space>
-      </template>
+      </div>
 
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 

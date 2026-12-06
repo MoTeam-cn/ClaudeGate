@@ -19,6 +19,7 @@ import { checkContext } from "#core/model-limits";
 import { checkIdentity, systemDigest, systemTexts } from "#core/security/identity";
 import { withBeta } from "#core/constants";
 import { noteUpstream, noteUpstreamError } from "#core/pool/observe";
+import { egressBlockedReason } from "#core/net/egress-guard";
 import { isUpstreamError } from "#core/types";
 import type { UpstreamOk, AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -91,10 +92,18 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
        * 把客户端实际发的 system 摘出来记日志 —— 判据失配时唯一的排查依据。
        * 只在日志里，绝不回给客户端。
        */
-      log.warn(
+      /*
+       * 两个坑：
+       * 1. 摘要以前写的是 systemTexts(body) —— 传了**整个请求体**而不是 body.system，
+       *    取不到任何文本，日志永远显示「(system 为空)」，把排查方向带偏。
+       * 2. identityMode=log 时什么都不拦，还按 warn 记，等于每个非 Claude Code 请求都刷一条 ——
+       *    这种模式下降成 debug；只有真会 403 的 block 模式才 warn。
+       */
+      const detail =
         "[" + (requestIdOf(res) ?? "-") + "] 身份校验失败：" + icheck.reason +
-        " 实际收到 " + systemDigest(systemTexts(body))
-      );
+        " 实际收到 " + systemDigest(systemTexts((body as Record<string, unknown>).system));
+      if (ctx.cfg.identityMode === "block") log.warn(detail);
+      else log.debug(detail);
       if (ctx.cfg.identityMode === "block") {
         if (tracker) {
           tracker.outcome = "blocked";
@@ -137,6 +146,29 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
         return;
       }
     }
+  }
+
+  /*
+   * 出口闸：后台自检判定「出口不对」（代理没生效 / 高风险地区）且 IP_CHECK=block 时，
+   * 一个字节都不发给上游。宁可让客户端看到 503，也不要带着错误出口去撞 Anthropic ——
+   * 后者招来的就是封号。
+   */
+  const egressWhy = egressBlockedReason();
+  if (egressWhy) {
+    if (tracker) {
+      tracker.outcome = "blocked";
+      tracker.blockReason = "egress_blocked";
+      tracker.blockDetail = egressWhy;
+    }
+    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    anthropicError(
+      res,
+      503,
+      "网关出口异常，已停止转发：" + egressWhy + "。修好出口后会自动恢复。",
+      "api_error",
+      "egress_blocked"
+    );
+    return;
   }
 
   let up;

@@ -35,23 +35,33 @@ function eq(name: string, a: unknown, b: unknown): void {
 const watchdog = setTimeout(() => { console.log("\n!! 超时"); process.exit(3); }, 60000);
 
 /* ============ mock：IP 回显服务 + CONNECT 代理 ============ */
-let ipMode: "different" | "same" | "always-json-ip" = "different";
+/**
+ * mock 现在返回 **Cloudflare trace 的格式**（key=value 每行一条），
+ * 因为出口自检改成直接问 Anthropic 的 /cdn-cgi/trace —— 上游看到什么才作数。
+ */
+let ipMode: "different" | "same" | "risky" | "not-trace" = "different";
 let ipCalls = 0;
 const seenIps: string[] = [];
+
+function traceText(ip: string, loc = "US", warp = "off"): string {
+  return ["fl=abc123", "h=api.anthropic.com", "ip=" + ip, "ts=1796000000.000", "visit_scheme=https", "uag=curl", "colo=LAX", "sliver=none", "http=http/2", "loc=" + loc, "tls=TLSv1.3", "sni=plaintext", "warp=" + warp, ""].join("\n");
+}
 
 const ipSvc = http.createServer((req, res) => {
   ipCalls++;
   let body: string;
-  if (ipMode === "always-json-ip") {
+  if (ipMode === "not-trace") {
+    /* 不是 Cloudflare：回一段 JSON，模拟「这个地址压根没有 trace」 */
     body = JSON.stringify({ ip: "9.9.9.9", city: "X" });
   } else if (ipMode === "same") {
-    body = JSON.stringify({ ip: "1.2.3.4" });
+    body = traceText("1.2.3.4");
+  } else if (ipMode === "risky") {
+    body = traceText("1.2.3.4", "CN");
   } else {
-    const ip = ipCalls % 2 === 1 ? "1.2.3.4" : "5.6.7.8";
-    body = JSON.stringify({ ip });
+    body = traceText(ipCalls % 2 === 1 ? "1.2.3.4" : "5.6.7.8");
   }
   seenIps.push(body);
-  res.writeHead(200, { "content-type": "application/json" });
+  res.writeHead(200, { "content-type": "text/plain" });
   res.end(body);
 });
 
@@ -89,16 +99,19 @@ function boot(over: Record<string, string> = {}) {
   } as never);
 }
 
-console.log("\n=== A. 没有配代理：不判定，也不该出网 ===");
+console.log("\n=== A. 没有配代理：仍然要报出「直连出口是什么」 ===");
 {
-  const before = ipCalls;
+  ipMode = "same";
   const gw = boot();
   const r = await checkEgress(gw.cfg, 3000);
-  eq("没有结论", r.conclusive, false);
+  /* 没配代理时 observed 用直连那次：这正是「直连出去的真实 IP」，最该让人看见 */
+  eq("有结论", r.conclusive, true);
   eq("不判为代理失效", r.proxyIgnored, false);
-  ok("说明是没配代理", r.summary.includes("没有配置出站代理"), r.summary);
+  eq("判为需要注意（直连）", r.verdict, "warn");
+  ok("读到了直连出口 IP", !!r.direct.ip, JSON.stringify(r.direct));
+  ok("点明没配代理", r.issues.join().includes("没有配置出站代理"), r.issues.join("；"));
+  ok("地区/机房/TLS 都解析出来了", r.direct.loc === "US" && r.direct.colo === "LAX" && r.direct.tls === "TLSv1.3", JSON.stringify(r.direct));
   await gw.close();
-  void before;
 }
 
 console.log("\n=== B. 两条路出口不同：判定正常 ===");
@@ -114,7 +127,10 @@ console.log("\n=== B. 两条路出口不同：判定正常 ===");
   ok("经代理那次拿到了 IP", !!r.proxied.ip, JSON.stringify(r.proxied));
   ok("两个 IP 不同", r.direct.ip !== r.proxied.ip, r.direct.ip + " vs " + r.proxied.ip);
   ok("请求确实穿过了代理", proxyHits > before, "proxyHits=" + proxyHits);
-  ok("结论里带上了两个 IP", r.summary.includes(String(r.direct.ip)) && r.summary.includes(String(r.proxied.ip)), r.summary);
+  /* summary 现在以「上游看到的出口」为主（observed = 代理那次），直连 IP 不进正文 */
+  ok("结论里带上了出口 IP", r.summary.includes(String(r.proxied.ip)), r.summary);
+  eq("判定为 ok", r.verdict, "ok");
+  eq("没有风险条目", r.issues.length, 0);
   await gw.close();
 }
 
@@ -126,6 +142,7 @@ console.log("\n=== C. 两条路出口一样：判为代理没生效 ===");
   eq("有结论", r.conclusive, true);
   eq("判为代理没生效", r.proxyIgnored, true);
   eq("直连与经代理同 IP", r.direct.ip, r.proxied.ip);
+  eq("判定为 fatal", r.verdict, "fatal");
   ok("结论说清楚了", r.summary.includes("代理没生效"), r.summary);
   await gw.close();
 }
@@ -133,7 +150,7 @@ console.log("\n=== C. 两条路出口一样：判为代理没生效 ===");
 console.log("\n=== D. 直连拿不到（内网无出口）：不判定，不能冤枉代理 ===");
 {
   /* 指到一个没人监听的端口，直连那条必然失败 */
-  const dead = "http://127.0.0.1:1/json";
+  const dead = "http://127.0.0.1:1/cdn-cgi/trace";
   const gw = boot({ UPSTREAM_PROXY: proxyUrl, IP_CHECK_URL: dead });
   const r = await checkEgress(gw.cfg, 3000);
   eq("没有结论", r.conclusive, false);
@@ -142,13 +159,26 @@ console.log("\n=== D. 直连拿不到（内网无出口）：不判定，不能�
   await gw.close();
 }
 
-console.log("\n=== E. 各种 IP 回显格式都要认 ===");
+console.log("\n=== E. 地址不是 Cloudflare trace：如实报无法判定 ===");
 {
-  ipMode = "always-json-ip";
+  ipMode = "not-trace";
   const gw = boot({ UPSTREAM_PROXY: proxyUrl });
   const r = await checkEgress(gw.cfg, 5000);
-  eq("从 {ip:...} 里读出来了", r.proxied.ip, "9.9.9.9");
-  eq("两边一样所以判为代理没生效", r.proxyIgnored, true);
+  eq("没有结论", r.conclusive, false);
+  eq("判定为 unknown", r.verdict, "unknown");
+  ok("说明拿不到 trace", r.summary.includes("无法判定"), r.summary);
+  await gw.close();
+}
+
+console.log("\n=== F. 出口落在高风险地区：判 fatal ===");
+{
+  ipMode = "risky";
+  const gw = boot({ UPSTREAM_PROXY: proxyUrl });
+  const r = await checkEgress(gw.cfg, 5000);
+  eq("有结论", r.conclusive, true);
+  eq("判定为 fatal", r.verdict, "fatal");
+  ok("点了地区", r.issues.join().includes("高风险地区"), r.issues.join("；"));
+  eq("读到了 loc", r.proxied.loc, "CN");
   await gw.close();
   ipMode = "different";
 }

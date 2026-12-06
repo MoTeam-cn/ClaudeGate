@@ -158,6 +158,7 @@ export async function handleGet(
         limit: clampInt(url.searchParams.get("limit"), 100, 1, 500),
         offset: clampInt(url.searchParams.get("offset"), 0, 0, 1_000_000),
         level: url.searchParams.get("level") ?? undefined,
+        minLevel: url.searchParams.get("minLevel") ?? undefined,
         scope: url.searchParams.get("scope") ?? undefined,
         search: url.searchParams.get("search") ?? undefined,
         since: url.searchParams.get("since") ? Number(url.searchParams.get("since")) : undefined
