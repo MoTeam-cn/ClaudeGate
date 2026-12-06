@@ -37,7 +37,16 @@ export interface RateLimitObservation {
   fiveHourUtilization: number | null;
   sevenDayUtilization: number | null;
   overageDisabledReason: string | null;
-  dimensions: Record<string, { limit: number | null; remaining: number | null; reset: number | null }>;
+  /**
+   * 上游用这个头指名「当前真正约束住请求的是哪个窗口」：
+   * anthropic-ratelimit-unified-representative-claim（取值如 five_hour / seven_day）。
+   * 429 的响应头经常不带利用率，这时候它是唯一能确定窗口的线索。
+   */
+  representativeClaim: string | null;
+  /** 每个窗口自己的状态（allowed / rejected），比 unified-status 精确 */
+  fiveHourStatus: string | null;
+  sevenDayStatus: string | null;
+  dimensions: Record<string, { limit: number | null; remaining: number | null; reset: number | null; status?: string | null }>;
 }
 
 export interface Account {

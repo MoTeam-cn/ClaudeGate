@@ -13,7 +13,7 @@ import { checkContext } from "#core/model-limits";
 import { bool, safeJson } from "#core/utils";
 import { withBeta } from "#core/constants";
 import { isUpstreamError } from "#core/types";
-import type { AnthropicResponse, AuthState, GatewayContext, OpenAIChatRequest } from "#core/types";
+import type { UpstreamOk, AnthropicResponse, AuthState, GatewayContext, OpenAIChatRequest } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 export function createOpenaiRoutes(ctx: GatewayContext) {
@@ -152,7 +152,7 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
     if (up.status >= 400) {
       const buf = await collect(decodeStream(up.raw, up.headers["content-encoding"]), 8 * 1024 * 1024).catch(() => Buffer.alloc(0));
       const text = buf.toString("utf8");
-      const note = tracker ? noteUpstreamError(tracker, up, text) : null;
+      const note = tracker ? noteUpstreamError(tracker, up, text, (up as UpstreamOk).account?.usage ?? null) : null;
       /* 上游报错要进运行日志：请求日志只留一列，塞不下完整响应体 */
       log.warn("[" + (requestIdOf(res) ?? "-") + "] 上游 " + up.status + "：" + (note?.message ?? ""));
       openaiError(

@@ -1,4 +1,4 @@
-import type { RateLimitObservation } from "#core/types";
+import type { RateLimitObservation, UsageSnapshot } from "#core/types";
 
 export interface ExhaustionVerdict {
   exhausted: boolean;
@@ -48,6 +48,86 @@ function asPercent(v: number): number {
   return v <= 1 ? v * 100 : v;
 }
 
+/** 窗口 key → 人话。上游的 key 形如 five_hour / seven_day / seven_day_opus */
+const WINDOW_LABELS: Record<string, string> = {
+  five_hour: "5 小时窗口",
+  seven_day: "7 天窗口",
+  seven_day_opus: "7 天窗口（Opus）",
+  seven_day_sonnet: "7 天窗口（Sonnet）",
+  seven_day_oauth_apps: "7 天窗口（OAuth 应用）"
+};
+
+function windowLabel(key: string): string {
+  if (WINDOW_LABELS[key]) return WINDOW_LABELS[key];
+  if (key.startsWith("dim:")) return key.slice(4) + " 维度";
+  return key;
+}
+
+/**
+ * 上游用 representative-claim 头指名「当前真正约束住请求的是哪个窗口」。
+ * 没有百分比的时候，这是唯一能确定窗口的线索。
+ */
+function claimWindowKey(claim: string | null): string | null {
+  if (!claim) return null;
+  const c = claim.trim().toLowerCase();
+  if (!c) return null;
+  if (c.startsWith("five_hour")) return "five_hour";
+  if (c.startsWith("seven_day")) return c;
+  return null;
+}
+
+/** 一个窗口的信号：百分比、重置时刻、是否被上游明确标成 rejected */
+interface WindowSignal {
+  key: string;
+  pct: number | null;
+  reset: number | null;
+  rejected: boolean;
+}
+
+/**
+ * 把「响应头」和「最近一次用量快照」合成一组窗口信号。
+ *
+ * 为什么要合并：429 的响应头经常只带 unified-status 和 reset，**不带利用率**，
+ * 这时候只靠响应头根本判断不出是哪个窗口满了 —— 之前的实现就退化成「按最早重置试探」，
+ * 于是 7 天窗口明明打满，却只封 5 小时，面板上写「重置 5 小时」，看着像 5 小时窗口的锅。
+ * 而账号里通常存着上一次查到的用量（7 天 100%），拿它一补就清楚了。
+ * 响应头的值优先，用量快照只补空缺。
+ */
+function collectWindows(rl: RateLimitObservation | null, usage: UsageSnapshot | null): WindowSignal[] {
+  const map = new Map<string, WindowSignal>();
+
+  const put = (key: string, pct: number | null, reset: number | null, rejected: boolean): void => {
+    const cur = map.get(key) ?? { key, pct: null, reset: null, rejected: false };
+    map.set(key, {
+      key,
+      pct: cur.pct ?? pct,
+      reset: cur.reset ?? reset,
+      rejected: cur.rejected || rejected
+    });
+  };
+
+  if (rl) {
+    put("five_hour", rl.fiveHourUtilization, rl.fiveHourReset, rl.fiveHourStatus === "rejected");
+    put("seven_day", rl.sevenDayUtilization, rl.sevenDayReset, rl.sevenDayStatus === "rejected");
+    for (const dim of Object.keys(rl.dimensions)) {
+      const d = rl.dimensions[dim];
+      const pct = d.limit !== null && d.limit > 0 && d.remaining !== null ? ((d.limit - d.remaining) / d.limit) * 100 : null;
+      put("dim:" + dim, pct, d.reset, d.status === "rejected");
+    }
+  }
+
+  const windows = usage?.windows ?? null;
+  if (windows) {
+    for (const key of Object.keys(windows)) {
+      const w = windows[key];
+      /* 用量快照里的 utilization 是 0-1 的小数（见 ratelimit.ts 里的说明），asPercent 会归一 */
+      put(key, w.utilization === null || w.utilization === undefined ? null : w.utilization, w.resetsAt ?? null, w.status === "rejected");
+    }
+  }
+
+  return [...map.values()];
+}
+
 /**
  * 判断一次上游失败是不是「账号额度耗尽」。
  *
@@ -62,6 +142,8 @@ export function detectExhaustion(input: {
   errorType?: string | null;
   message?: string | null;
   rateLimit?: RateLimitObservation | null;
+  /** 账号最近一次用量快照：响应头不带利用率时靠它认窗口 */
+  usage?: UsageSnapshot | null;
   nowSec?: number;
 }): ExhaustionVerdict {
   const now = input.nowSec ?? Math.floor(Date.now() / 1000);
@@ -95,26 +177,28 @@ export function detectExhaustion(input: {
   }
 
   /*
-   * 决定封到什么时候。
+   * 决定封到什么时候。三条依据，从强到弱：
    *
-   * 关键是**别把没打满的窗口当成依据**：7 天窗口 100%、5 小时窗口才 22% 时，
-   * 拿 5 小时的重置时刻去封，等于 3 小时后放出来又立刻撞墙。
+   * 1. **谁被打满**：百分比 >= 99.5 或上游把这个窗口标成 rejected。
+   *    取其中**最晚**的重置（打满的窗口里最后恢复的那个才是真正的约束）。
+   * 2. **上游指名的约束窗口**（representative-claim）。没有百分比时的唯一线索。
+   * 3. 什么都不知道：取最早的重置当试探点，封顶 6 小时，并在原因里老实说明。
    *
-   * 所以先看响应头里的百分比，把「确实打满」的窗口挑出来，
-   * 取其中**最晚**的重置时刻（打满的窗口里最后恢复的那个才是真正的约束）。
-   * 百分比读不到时退回到「所有窗口里最早的重置」—— 那时候只能靠试探。
+   * 之前只有第 1 条 + 第 3 条，而 429 的响应头经常**不带利用率**，
+   * 于是就掉进第 3 条：7 天窗口打满却按 5 小时的重置封，面板写着「重置 5 小时」。
    */
-  const windows: Array<{ name: string; pct: number | null; reset: number | null }> = [
-    { name: "5 小时窗口", pct: rl?.fiveHourUtilization ?? null, reset: rl?.fiveHourReset ?? null },
-    { name: "7 天窗口", pct: rl?.sevenDayUtilization ?? null, reset: rl?.sevenDayReset ?? null }
-  ];
+  const signals = collectWindows(rl, input.usage ?? null);
 
-  const full = windows.filter((w) => w.pct !== null && asPercent(w.pct) >= FULL_PCT);
-  const usable = full.filter((w) => w.reset !== null && (w.reset as number) > now);
+  const pinned = signals.filter(
+    (w) => (w.pct !== null && asPercent(w.pct) >= FULL_PCT) || w.rejected
+  );
+  const usable = pinned.filter((w) => w.reset !== null && (w.reset as number) > now);
 
   if (usable.length) {
     const latest = Math.max(...usable.map((w) => w.reset as number));
-    const names = usable.map((w) => w.name + " " + Math.round(asPercent(w.pct as number)) + "%").join("、");
+    const names = usable
+      .map((w) => windowLabel(w.key) + (w.pct === null ? "" : " " + Math.round(asPercent(w.pct)) + "%"))
+      .join("、");
     return {
       exhausted: true,
       reason: hit + "（" + names + " 已打满）",
@@ -122,11 +206,25 @@ export function detectExhaustion(input: {
     };
   }
 
+  const claimKey = claimWindowKey(rl?.representativeClaim ?? null);
+  const claimWin = claimKey ? signals.find((w) => w.key === claimKey) ?? null : null;
+  if (claimWin && claimWin.reset !== null && claimWin.reset > now) {
+    return {
+      exhausted: true,
+      reason: hit + "（上游把约束窗口标成了" + windowLabel(claimWin.key) + "）",
+      resetAt: Math.min(claimWin.reset, now + MAX_WINDOW_DISABLE_SEC)
+    };
+  }
+
   /* 认不出是哪个窗口 → 取最早的重置当试探点，并封顶 6 小时 */
-  const candidates: number[] = [];
-  if (rl?.fiveHourReset && rl.fiveHourReset > now) candidates.push(rl.fiveHourReset);
-  if (rl?.sevenDayReset && rl.sevenDayReset > now) candidates.push(rl.sevenDayReset);
+  const candidates = signals
+    .map((w) => w.reset)
+    .filter((r): r is number => r !== null && r > now);
   const earliest = candidates.length ? Math.min(...candidates) : now + DEFAULT_DISABLE_SEC;
 
-  return { exhausted: true, reason: hit, resetAt: Math.min(earliest, now + MAX_DISABLE_SEC) };
+  return {
+    exhausted: true,
+    reason: hit + "（上游没给窗口利用率，按最早恢复的时刻试探）",
+    resetAt: Math.min(earliest, now + MAX_DISABLE_SEC)
+  };
 }

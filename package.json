@@ -1,6 +1,6 @@
 {
   "name": "claude-gateway",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "private": true,
   "description": "Anthropic 稳定性网关：一键 OAuth 登录 + Claude Code 头守卫 + Anthropic/OpenAI 双协议转发",
   "engines": {

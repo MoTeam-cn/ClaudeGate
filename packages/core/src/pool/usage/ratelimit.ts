@@ -41,9 +41,20 @@ export function observeRateLimit(headers: Record<string, unknown>): RateLimitObs
   const fiveHourUtilization = num("anthropic-ratelimit-unified-5h-utilization");
   const sevenDayUtilization = num("anthropic-ratelimit-unified-7d-utilization");
   const overageDisabledReason = h["anthropic-ratelimit-unified-overage-disabled-reason"] ?? null;
+  /*
+   * 这两个头是「哪个窗口才是当前约束」的关键：
+   *   anthropic-ratelimit-unified-representative-claim: five_hour / seven_day
+   *   anthropic-ratelimit-unified-5h-status / -7d-status:       allowed / rejected
+   * 429 时响应头常常只带 unified-status + reset，没有 utilization；
+   * 有了 claim 和 per-window status，才不至于把 7 天打满误判成 5 小时的锅。
+   */
+  const representativeClaim = h["anthropic-ratelimit-unified-representative-claim"] ?? null;
+  const fiveHourStatus = h["anthropic-ratelimit-unified-5h-status"] ?? null;
+  const sevenDayStatus = h["anthropic-ratelimit-unified-7d-status"] ?? null;
 
   if (
     !unifiedStatus &&
+    !representativeClaim &&
     fiveHourReset === null &&
     sevenDayReset === null &&
     fiveHourUtilization === null &&
@@ -60,6 +71,9 @@ export function observeRateLimit(headers: Record<string, unknown>): RateLimitObs
     fiveHourUtilization,
     sevenDayUtilization,
     overageDisabledReason,
+    representativeClaim,
+    fiveHourStatus,
+    sevenDayStatus,
     dimensions
   };
 }
@@ -81,18 +95,19 @@ export function windowsFromRateLimit(rl: RateLimitObservation | null): Record<st
    * 所以这里**原样用**。以前写成除以 100，凡走响应头这条路的账号都会少 100 倍。
    */
   const frac = (v: number | null): number | null => (v === null || !Number.isFinite(v) ? null : v);
+  /* per-window 状态优先：unified-status 只说「整体过不去」，说不出是哪个窗口 */
   if (rl.fiveHourReset !== null || rl.fiveHourUtilization !== null) {
     out.five_hour = {
       utilization: frac(rl.fiveHourUtilization),
       resetsAt: rl.fiveHourReset,
-      status: rl.unifiedStatus ?? undefined
+      status: rl.fiveHourStatus ?? rl.unifiedStatus ?? undefined
     };
   }
   if (rl.sevenDayReset !== null || rl.sevenDayUtilization !== null) {
     out.seven_day = {
       utilization: frac(rl.sevenDayUtilization),
       resetsAt: rl.sevenDayReset,
-      status: rl.unifiedStatus ?? undefined
+      status: rl.sevenDayStatus ?? rl.unifiedStatus ?? undefined
     };
   }
 

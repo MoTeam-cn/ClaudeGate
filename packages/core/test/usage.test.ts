@@ -62,6 +62,7 @@ const rlRejected: RateLimitObservation = {
   fiveHourReset: NOW + 900,
   sevenDayReset: NOW + 86400 * 3,
   fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: "out_of_credits",
+  representativeClaim: null, fiveHourStatus: null, sevenDayStatus: null,
   dimensions: {}
 };
 
@@ -88,7 +89,7 @@ const a6 = detectExhaustion({
   status: 429,
   errorType: "rate_limit_error",
   message: "Rate limited",
-  rateLimit: { unifiedStatus: "allowed_warning", fiveHourReset: NOW + 600, sevenDayReset: null, fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: null, dimensions: {} }
+  rateLimit: { unifiedStatus: "allowed_warning", fiveHourReset: NOW + 600, sevenDayReset: null, fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: null, representativeClaim: null, fiveHourStatus: null, sevenDayStatus: null, dimensions: {} }
 });
 eq("普通 429 不算耗尽", a6.exhausted, false);
 
@@ -99,7 +100,7 @@ const a8 = detectExhaustion({
   status: 429,
   errorType: "rate_limit_error",
   message: "Rate limited",
-  rateLimit: { unifiedStatus: "rejected", fiveHourReset: NOW + 86400 * 10, sevenDayReset: null, fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: null, dimensions: {} }
+  rateLimit: { unifiedStatus: "rejected", fiveHourReset: NOW + 86400 * 10, sevenDayReset: null, fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: null, representativeClaim: null, fiveHourStatus: null, sevenDayStatus: null, dimensions: {} }
 });
 ok("禁用时长封顶 6 小时", a8.resetAt !== null && a8.resetAt <= NOW + 6 * 3600 + 2, String(a8.resetAt));
 ok("溢出不可用原因带进说明", a1.reason.includes("out_of_credits"), a1.reason);
@@ -518,6 +519,7 @@ gw.scheduler.observeRateLimit(acc2.id, {
   fiveHourReset: Math.floor(Date.now() / 1000) + 600,
   sevenDayReset: null,
   fiveHourUtilization: null, sevenDayUtilization: null, overageDisabledReason: null,
+  representativeClaim: null, fiveHourStatus: null, sevenDayStatus: null,
   dimensions: { requests: { limit: 100, remaining: 90, reset: Math.floor(Date.now() / 1000) + 60 } }
 });
 gw.scheduler.stop();

@@ -1,7 +1,14 @@
 import { observeRateLimit } from "./usage.ts";
 import { detectExhaustion } from "./exhaustion.ts";
 import { safeJson } from "#core/utils";
-import type { GatewayContext, RateLimitObservation, RequestTracker, UpstreamOk, UpstreamResponse } from "#core/types";
+import type {
+  GatewayContext,
+  RateLimitObservation,
+  RequestTracker,
+  UpstreamOk,
+  UpstreamResponse,
+  UsageSnapshot
+} from "#core/types";
 
 /** 记录这次用的是哪个号，并把响应头里的限流观测交给调度器 */
 export function noteUpstream(ctx: GatewayContext, tracker: RequestTracker, up: UpstreamOk | UpstreamResponse): void {
@@ -33,9 +40,10 @@ export interface ErrorNote {
 export function noteUpstreamError(
   tracker: RequestTracker,
   up: UpstreamResponse,
-  bodyText: string
+  bodyText: string,
+  usage: UsageSnapshot | null = null
 ): ErrorNote {
-  const note = classifyUpstreamError(up, bodyText);
+  const note = classifyUpstreamError(up, bodyText, usage);
   tracker.outcome = "error";
   tracker.errorType = note.errorType;
   tracker.errorMessage = note.message.slice(0, 500);
@@ -51,7 +59,11 @@ export function noteUpstreamError(
  * 所以换号重试放弃某个号时也能用同一套判定 —— 否则被放弃的号只会被记成普通失败，
  * 「额度耗尽」这种要封印到重置的状态就丢了。
  */
-export function classifyUpstreamError(up: UpstreamResponse, bodyText: string): ErrorNote {
+export function classifyUpstreamError(
+  up: UpstreamResponse,
+  bodyText: string,
+  usage: UsageSnapshot | null = null
+): ErrorNote {
   const parsed = safeJson<{ error?: { type?: string; message?: string } }>(bodyText);
   const errorType = typeof parsed.error?.type === "string" ? parsed.error.type : null;
   const parsedMsg = typeof parsed.error?.message === "string" ? parsed.error.message.trim() : "";
@@ -75,7 +87,9 @@ export function classifyUpstreamError(up: UpstreamResponse, bodyText: string): E
     status: up.status,
     errorType,
     message: bodyText,
-    rateLimit: rl
+    rateLimit: rl,
+    /* 响应头不带利用率时，用账号上一次查到的用量认窗口 —— 否则 7 天打满会被当成 5 小时的锅 */
+    usage
   });
 
   return {

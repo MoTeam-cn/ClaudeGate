@@ -8,7 +8,7 @@
  */
 
 import { detectExhaustion } from "#core/pool/exhaustion";
-import type { RateLimitObservation } from "#core/types";
+import type { RateLimitObservation, UsageSnapshot } from "#core/types";
 
 let pass = 0;
 let fail = 0;
@@ -42,6 +42,9 @@ function rl(patch: Partial<RateLimitObservation>): RateLimitObservation {
     fiveHourUtilization: 22,
     sevenDayUtilization: 100,
     overageDisabledReason: null,
+    representativeClaim: null,
+    fiveHourStatus: null,
+    sevenDayStatus: null,
     dimensions: {},
     ...patch
   };
@@ -134,6 +137,115 @@ console.log("=== 额度耗尽：封到哪个窗口的重置 ===");
   const v = detectExhaustion({ status: 400, errorType: "billing_error", message: "x", rateLimit: null, nowSec: NOW });
   eq("billing_error 判为耗尽", v.exhausted, true);
   eq("没有限流头时按 5 小时兜底", v.resetAt, NOW + 5 * H);
+}
+
+/* ------------------------------------------------------------------
+ * 8) 真机回归：429 的响应头**不带利用率**
+ *
+ * 现场：周额度（7d）满了，面板却写「额度耗尽 · 重置 5 小时」——
+ * 因为响应头只有 unified-status=rejected 和两个 reset，拿不到百分比，
+ * 旧逻辑退化成「取最早的重置」，于是按 5 小时窗口封，看着像 5 小时的锅。
+ * ------------------------------------------------------------------ */
+function usageSnapshot(fivePct: number, sevenPct: number, fiveReset: number | null, sevenReset: number | null): UsageSnapshot {
+  return {
+    ok: true,
+    source: "headers",
+    windows: {
+      five_hour: { utilization: fivePct / 100, resetsAt: fiveReset },
+      seven_day: { utilization: sevenPct / 100, resetsAt: sevenReset }
+    },
+    fetchedAt: NOW
+  };
+}
+
+/* 只有 unified-status + reset，没有任何利用率 */
+const bare = rl({ fiveHourUtilization: null, sevenDayUtilization: null });
+
+{
+  /* 账号上一次查到的用量：7 天 100% */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: bare,
+    usage: usageSnapshot(22, 100, FIVE_H_RESET, SEVEN_D_RESET),
+    nowSec: NOW
+  });
+  eq("无利用率 + 用量快照 7d=100%：封到 7 天窗口", v.resetAt, SEVEN_D_RESET);
+  ok("原因里点名 7 天窗口", /7 天窗口/.test(v.reason), v.reason);
+  ok("原因里不再只写「已打满」而没窗口名", /100%/.test(v.reason), v.reason);
+}
+
+{
+  /* 用量快照说 5 天窗口才是满的 */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: bare,
+    usage: usageSnapshot(100, 40, FIVE_H_RESET, SEVEN_D_RESET),
+    nowSec: NOW
+  });
+  eq("无利用率 + 用量快照 5h=100%：封到 5 小时窗口", v.resetAt, FIVE_H_RESET);
+}
+
+{
+  /* 快照里 7 天的重置已经过期，响应头里也没给 7d 的重置 → 这个窗口封不了，只能试探 */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: rl({ fiveHourUtilization: null, sevenDayUtilization: null, sevenDayReset: null }),
+    usage: usageSnapshot(22, 100, FIVE_H_RESET, NOW - 60),
+    nowSec: NOW
+  });
+  ok("过期的 7d 重置不参与封号", v.resetAt !== NOW - 60, String(v.resetAt));
+  eq("退回到最早重置 + 6 小时封顶", v.resetAt, FIVE_H_RESET);
+}
+
+{
+  /* 响应头给了 7d 的重置、快照说 7d 满 → 以响应头的重置为准（这是最常见的情况） */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: bare,
+    usage: usageSnapshot(22, 100, FIVE_H_RESET, NOW - 60),
+    nowSec: NOW
+  });
+  eq("快照说满 + 响应头给重置：按响应头的 7d 重置封", v.resetAt, SEVEN_D_RESET);
+}
+
+{
+  /* per-window 状态：上游直接标了 7d rejected */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: rl({ fiveHourUtilization: null, sevenDayUtilization: null, fiveHourStatus: "allowed", sevenDayStatus: "rejected" }),
+    nowSec: NOW
+  });
+  eq("7d 状态 rejected：封到 7 天窗口", v.resetAt, SEVEN_D_RESET);
+  ok("原因提到 7 天窗口", /7 天窗口/.test(v.reason), v.reason);
+}
+
+{
+  /* 只有 representative-claim 指明 7d */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: rl({ fiveHourUtilization: null, sevenDayUtilization: null, representativeClaim: "seven_day" }),
+    nowSec: NOW
+  });
+  eq("claim=seven_day：封到 7 天窗口", v.resetAt, SEVEN_D_RESET);
+  ok("原因说明是上游指名的窗口", /约束窗口/.test(v.reason), v.reason);
+}
+
+{
+  /* 什么线索都没有 → 试探，并且原因里要老实说 */
+  const v = detectExhaustion({
+    status: 429,
+    message: "Rate limited",
+    rateLimit: bare,
+    nowSec: NOW
+  });
+  eq("无任何窗口线索：按最早重置试探", v.resetAt, FIVE_H_RESET);
+  ok("原因里说明是试探", /试探/.test(v.reason), v.reason);
 }
 
 console.log("\n" + (fail === 0 ? "PASS " + pass + "   FAIL 0" : "PASS " + pass + "   FAIL " + fail));

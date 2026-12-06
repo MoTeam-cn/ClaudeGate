@@ -129,7 +129,8 @@ async function penalize(ctx: GatewayContext, accountId: string, up: UpstreamOk):
   let note = null;
   try {
     const buf = await collect(decodeStream(up.raw, up.headers["content-encoding"]), 256 * 1024);
-    note = classifyUpstreamError(up, buf.toString("utf8"));
+    /* 带上这个号最近的用量：响应头常常不带利用率，靠它才能认准是哪个窗口满了 */
+    note = classifyUpstreamError(up, buf.toString("utf8"), up.account?.usage ?? null);
   } catch {
     /* 读不出来就当普通失败，至少别把它漏掉 */
   } finally {
