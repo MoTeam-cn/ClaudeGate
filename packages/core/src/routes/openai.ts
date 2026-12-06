@@ -6,6 +6,7 @@ import { requestIdOf, getTracker } from "#core/http/context";
 import { inspectPayload } from "#core/security/inspect";
 import { checkKeyPolicy, sessionKeyOf } from "#core/middleware/auth";
 import { noteUpstream, noteUpstreamError } from "#core/pool/observe";
+import { egressBlockedReason } from "#core/net/egress-guard";
 import { openaiToAnthropic } from "#core/translate/openai-in";
 import { anthropicToOpenai, streamAnthropicToOpenai } from "#core/translate/openai-out";
 import { listModels, checkModelAllowed } from "#core/models";
@@ -108,6 +109,28 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
         }
       }
     }
+
+  /*
+   * 出口闸：后台自检判定出口异常（IP_CHECK=block）时拒绝转发。
+   * 不做「这次转发时顺手查一下出口」—— 那会拖慢每个请求；靠的是后台 5 分钟一次的巡检 + 请求前的快照判断。
+   */
+  const egressWhy = egressBlockedReason();
+  if (egressWhy) {
+    if (tracker) {
+      tracker.outcome = "blocked";
+      tracker.blockReason = "egress_blocked";
+      tracker.blockDetail = egressWhy;
+    }
+    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    openaiError(
+      res,
+      503,
+      "网关出口异常，已停止转发：" + egressWhy + "。修好出口后会自动恢复。",
+      "api_error",
+      "egress_blocked"
+    );
+    return;
+  }
 
     let up;
     try {

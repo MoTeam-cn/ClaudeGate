@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import {
+import { NSkeleton,
   NButton, NCard, NDataTable, NEmpty, NGi, NGrid, NInput, NSelect, NSpace, NSpin, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
@@ -235,7 +235,8 @@ onMounted(() => void load());
 
       <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
 
-      <n-spin v-if="loading && !rows.length" style="display: block; margin: 30px auto" />
+      <n-skeleton v-if="loading && !rows.length" text :repeat="5" style="margin-top: 6px;" />
+      <n-spin v-else-if="loading && !rows.length" style="display: block; margin: 30px auto" />
       <n-empty v-else-if="!rows.length" :description="t('requestLogs.empty')" style="padding: 30px 0" />
 
       <n-data-table

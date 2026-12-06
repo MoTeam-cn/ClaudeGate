@@ -19,6 +19,7 @@ import { checkContext } from "#core/model-limits";
 import { checkIdentity, systemDigest, systemTexts } from "#core/security/identity";
 import { withBeta } from "#core/constants";
 import { noteUpstream, noteUpstreamError } from "#core/pool/observe";
+import { egressBlockedReason } from "#core/net/egress-guard";
 import { isUpstreamError } from "#core/types";
 import type { AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -54,6 +55,25 @@ async function countTokens(req: IncomingMessage, res: ServerResponse, auth: Auth
       tracker.blockDetail = policy.reason ?? null;
     }
     rejectPolicy(res, policy.code ?? "policy_rejected", policy.reason ?? "rejected");
+    return;
+  }
+
+  /* 出口闸：与 /v1/messages 同一套 —— 出口异常（IP_CHECK=block）时一个字节都不发上游 */
+  const egressWhy = egressBlockedReason();
+  if (egressWhy) {
+    if (tracker) {
+      tracker.outcome = "blocked";
+      tracker.blockReason = "egress_blocked";
+      tracker.blockDetail = egressWhy;
+    }
+    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    anthropicError(
+      res,
+      503,
+      "网关出口异常，已停止转发：" + egressWhy + "。修好出口后会自动恢复。",
+      "api_error",
+      "egress_blocked"
+    );
     return;
   }
 

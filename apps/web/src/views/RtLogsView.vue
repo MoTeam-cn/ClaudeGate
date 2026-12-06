@@ -40,6 +40,19 @@ const { data, loading, error, run } = useAsync(() => {
   return get<{ rows: Row[]; total: number }>("/logs/runtime", q);
 });
 const load = (silent = false): Promise<unknown> => run({ silent });
+/**
+ * 静默刷新（自动刷新那一路）也要有个看得见的状态，不然用户不知道活着没有。
+ * 用一个独立的小标记：请求在飞就亮，回来就灭 —— 表格数据不闪，只有这颗点会呼吸。
+ */
+const syncing = ref(false);
+const loadQuiet = async (): Promise<unknown> => {
+  syncing.value = true;
+  try {
+    return await load(true);
+  } finally {
+    syncing.value = false;
+  }
+};
 
 const rows = computed(() => data.value?.rows ?? []);
 const total = computed(() => data.value?.total ?? 0);
@@ -58,12 +71,12 @@ function stopAuto(): void {
 
 watch(auto, (on) => {
   stopAuto();
-  if (on) timer = setInterval(() => void load(true), 5000);
+  if (on) timer = setInterval(() => void loadQuiet(), 5000);
 });
 onBeforeUnmount(stopAuto);
 /* 挂载时就按当前开关状态把定时器支起来（默认是开的） */
 onMounted(() => {
-  if (auto.value) timer = setInterval(() => void load(true), 5000);
+  if (auto.value) timer = setInterval(() => void loadQuiet(), 5000);
 });
 
 function requery(): void {
@@ -196,6 +209,8 @@ onMounted(() => void load());
       />
       <n-button size="small" :loading="loading" @click="requery">{{ t("common.query") }}</n-button>
           <n-button size="small" quaternary :loading="loading" @click="load(true)">{{ t("common.refresh") }}</n-button>
+          <!-- 自动刷新进行中：一颗会呼吸的点，表格数据不闪 -->
+          <span v-if="syncing" class="sync-dot" title="syncing" />
           <n-tooltip>
             <template #trigger>
               <n-space align="center" :size="6">
@@ -217,7 +232,8 @@ onMounted(() => void load());
         </n-space>
       </div>
 
-      <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px;">{{ error }}</n-alert>
+      <!-- 网络错误这类 alert 与筛选条之间留出呼吸空间 -->
+      <n-alert v-if="error" type="error" :bordered="false" style="margin-top: 4px; margin-bottom: 12px;">{{ error }}</n-alert>
 
       <n-data-table
         remote
