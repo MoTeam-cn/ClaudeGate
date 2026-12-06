@@ -1,7 +1,12 @@
 import { computed, ref } from "vue";
 
 import { get, post, del, getTicket, setTicket } from "./client";
-import { resetSigner } from "./sign.ts";
+/** 登录成功后的清理钩子（入口注入：重置签名脚本缓存） */
+let afterLogin: (() => void) | null = null;
+
+export function setAfterLogin(fn: (() => void) | null): void {
+  afterLogin = fn;
+}
 
 /**
  * 登录态。
@@ -43,7 +48,7 @@ export async function ensureSession(force = false): Promise<boolean> {
 
 /** 唯一一次传管理员密钥的地方 */
 export async function login(key: string): Promise<void> {
-  resetSigner();
+  afterLogin?.();
   const r = await post<{ token: string; expiresAt: number; version?: string }>("/session", { key });
   setTicket(r.token);
   authed.value = true;

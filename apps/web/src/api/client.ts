@@ -1,6 +1,21 @@
 import axios from "axios";
 
-import { signHeaders } from "./sign.ts";
+/**
+ * 签名提供者由入口注入（main.ts）。这样 client.ts 本身不依赖签名实现 ——
+ * Node 里跑的单测只 import 这个文件，不会把浏览器专属的签名脚本逻辑拉进来。
+ */
+export type SignProvider = (
+  ticket: string,
+  method: string,
+  url: string,
+  body: string
+) => Promise<Record<string, string>>;
+
+let signProvider: SignProvider | null = null;
+
+export function setSignProvider(fn: SignProvider | null): void {
+  signProvider = fn;
+}
 import { reactive } from "vue";
 
 /*
@@ -123,7 +138,7 @@ http.interceptors.request.use(async (cfg) => {
    * 签名失败不阻断请求：让服务端决定（SIGN_MODE=warn 时照样能过），
    * 否则脚本加载抖动会把整个面板锁死。
    */
-  if (ticket && cfg.url) {
+  if (ticket && cfg.url && signProvider) {
     try {
       const body =
         cfg.data === undefined || cfg.data === null
@@ -133,7 +148,7 @@ http.interceptors.request.use(async (cfg) => {
             : JSON.stringify(cfg.data);
       /* 后端签的是完整请求路径（含 /api 前缀）；signHeaders 内部会补齐 */
       const fullPath = (cfg.baseURL ?? "") + cfg.url;
-      const h = await signHeaders(ticket, cfg.method ?? "get", fullPath, body);
+      const h = await signProvider(ticket, cfg.method ?? "get", fullPath, body);
       for (const [k, v] of Object.entries(h)) cfg.headers.set(k, v);
     } catch (e) {
       /* 拿不到签名脚本就先不签；服务端会回 401 BAD_SIGNATURE 并说明原因。
