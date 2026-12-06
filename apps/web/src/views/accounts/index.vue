@@ -1,4 +1,9 @@
 <script setup lang="ts">
+const addShow = ref(false);
+const batchShow = ref(false);
+const reloginShow = ref(false);
+/** 要重新授权的目标号；ReloginModal 打开时读取 */
+const reloginTarget = ref<{ id: string; label: string; kind: "oauth" | "apikey" } | null>(null);
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
@@ -21,6 +26,12 @@ import { lines, tip } from "@/utils/tooltip";
 import { usageLabel, usagePct } from "@/utils/usage";
 import { get, post, patch, del } from "@/api/client";
 import { extractOAuth } from "./logic";
+import type { Account } from "./types";
+import RenameAccountModal from "./parts/RenameAccountModal.vue";
+import AddAccountModal from "./parts/AddAccountModal.vue";
+import BatchImportModal from "./parts/BatchImportModal.vue";
+import ReloginModal from "./parts/ReloginModal.vue";
+import { useTemplateRef } from "vue";
 
 interface UsageWindow {
   utilization: number | null;
@@ -28,30 +39,7 @@ interface UsageWindow {
   scopeLabel?: string;
 }
 
-interface Account {
-  id: string;
-  label: string;
-  kind: "oauth" | "apikey";
-  status: string;
-  exhaustedUntil: number | null;
-  usage: { ok: boolean; source: string; windows: Record<string, UsageWindow> };
-  usageAt: number | null;
-  email: string | null;
-  expiresAt: number | null;
-  errorCount: number;
-  requestCount: number;
-  lastError: string | null;
-  cooldownUntil: number | null;
-  apiKeyPreview: string | null;
-  hasRefreshToken: boolean;
-  /** 这个号专属的 device_id（64 位十六进制）；首次转发时生成并落库，之后固定 */
-  deviceId: string | null;
-  /** OAuth 号的 account_uuid，full 模式下写进 metadata.user_id */
-  accountUuid: string | null;
-  /** 后端在 DEVICE_ID_MODE=shared 时置 true：这一行显示的是全池共用那个 */
-  deviceIdShared?: boolean;
-  createdAt: number | null;
-}
+
 
 /**
  * 号池。
@@ -89,20 +77,12 @@ function remove(a: Account): void {
   });
 }
 
-const rename = ref({ show: false, id: "", value: "" });
+const rename = ref({ show: false, id: "", value: "" , target: null as { id: string; label: string } | null });
 
 function openRename(a: Account): void {
-  rename.value = { show: true, id: a.id, value: a.label };
+  rename.value = { show: true, id: a.id, value: a.label, target: { id: a.id, label: a.label } };
 }
 
-async function submitRename(): Promise<void> {
-  const r = await exec("rename:" + rename.value.id, () =>
-    patch("/accounts/" + rename.value.id, { label: rename.value.value.trim() }), { success: "common.saved" });
-  if (r.ok) {
-    rename.value.show = false;
-    await load(true);
-  }
-}
 
 /* ---------- 批量 ---------- */
 async function bulk(kind: "usage" | "token"): Promise<void> {
@@ -133,101 +113,17 @@ async function exportAccounts(): Promise<void> {
 }
 
 interface BatchResult { created: number; failed: number; errors: string[] }
-const batch = ref({ show: false, kind: "apikey" as "apikey" | "oauth", lines: "", result: null as BatchResult | null });
 
-function openBatch(): void {
-  batch.value = { show: true, kind: "apikey", lines: "", result: null };
-}
 
-async function submitBatch(): Promise<void> {
-  const r = await exec("batch", () =>
-    post<BatchResult>("/accounts/batch", { kind: batch.value.kind, lines: batch.value.lines }));
-  if (!r.ok || !r.value) return;
-  batch.value.result = r.value;
-  await load(true);
-}
 
 /* ---------- 添加（抽屉，比弹窗更适合分步） ---------- */
-const add = ref({ show: false, tab: "oauth", label: "", secret: "", state: "", url: "", code: "" });
 
-function openAdd(): void {
-  add.value = { show: true, tab: "oauth", label: "", secret: "", state: "", url: "", code: "" };
-}
 
-/**
- * 从粘贴的内容里取 code / state —— 纯正则抠参数，不解析 URL。
- *
- * 用户粘的可能是整条回调地址、只带查询串的片段，也可能就是 code 本身。
- * 正则对这三种一视同仁：有 code= 就取它后面的值，没有就把整段当 code。
- * 不用 new URL() 是因为它要求输入是合法绝对地址，用户少粘一个 http:// 就白屏。
- */
 
-/* 粘进来的东西解析出了什么，用来在界面上给个即时反馈 */
-const addPicked = computed(() => extractOAuth(add.value.code));
-const reloginPicked = computed(() => extractOAuth(relogin.value.code));
-
-async function startOAuth(): Promise<void> {
-  const r = await exec("oauth-start", () => post<{ state: string; authorizeUrl: string }>("/oauth/start"));
-  if (!r.ok || !r.value) return;
-  add.value.state = r.value.state;
-  add.value.url = r.value.authorizeUrl;
-}
-
-async function finishOAuth(): Promise<void> {
-  const picked = extractOAuth(add.value.code);
-  const code = picked.code;
-  const state = picked.state || add.value.state;
-  if (!code || !state) return;
-  const r = await exec("oauth-finish", () =>
-    post("/oauth/finish", { state, code }), { success: "accounts.added" });
-  if (r.ok) {
-    add.value.show = false;
-    await load();
-  }
-}
-
-async function addBySecret(): Promise<void> {
-  const secret = add.value.secret.trim();
-  if (!secret) return;
-  const r = await exec("add", () => post("/accounts", {
-    kind: add.value.tab === "refresh" ? "oauth" : "apikey",
-    secret,
-    label: add.value.label.trim()
-  }), { success: "accounts.added" });
-  if (r.ok) {
-    add.value.show = false;
-    await load();
-  }
-}
 
 /* ---------- 重新授权 ---------- */
-const relogin = ref({ show: false, target: null as Account | null, state: "", url: "", code: "" });
 
-async function openRelogin(a: Account): Promise<void> {
-  relogin.value = { show: true, target: a, state: "", url: "", code: "" };
-  const r = await exec("relogin-start:" + a.id, () =>
-    post<{ state: string; authorizeUrl: string }>("/oauth/relogin/start", { id: a.id }));
-  if (!r.ok || !r.value) {
-    relogin.value.show = false;
-    return;
-  }
-  relogin.value.state = r.value.state;
-  relogin.value.url = r.value.authorizeUrl;
-}
 
-async function finishRelogin(): Promise<void> {
-  const picked = extractOAuth(relogin.value.code);
-  const code = picked.code;
-  const state = picked.state || relogin.value.state;
-  if (!code || !state) return;
-  const r = await exec("relogin-finish", () =>
-    post("/oauth/relogin/finish", { state, code }),
-    { success: "accounts.relogined" });
-  if (r.ok) {
-    relogin.value.show = false;
-    await load();
-  }
-}
 
 /* ---------- 展示转换 ---------- */
 
@@ -301,8 +197,10 @@ function moreOptions(a: Account) {
 function onMore(a: Account, key: string): void {
   if (key === "share") void shareDevice(a);
   else if (key === "token") void op(a, "token", "accounts.tokenDone");
-  else if (key === "relogin") void openRelogin(a);
-  else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
+  else if (key === "relogin") {
+    reloginTarget.value = a;
+    reloginShow.value = true;
+  } else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
   else if (key === "status") void toggleStatus(a);
   else if (key === "reset") void op(a, "reset", "accounts.resetDone");
   else if (key === "rename") openRename(a);
@@ -477,7 +375,10 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
         h(NButton, {
           size: "tiny",
           disabled: a.kind !== "oauth",
-          onClick: () => openRelogin(a)
+          onClick: () => {
+            reloginTarget.value = a;
+            reloginShow.value = true;
+          }
         }, { default: () => t("accounts.relogin") }),
         h(NButton, {
           size: "tiny",
@@ -565,8 +466,8 @@ onMounted(() => void load());
     <n-card size="small" :title="t('accounts.subtitle', { n: rows.length })">
       <template #header-extra>
         <n-space align="center" :size="8">
-          <n-button size="small" type="primary" @click="openAdd">{{ t("accounts.add") }}</n-button>
-          <n-button size="small" @click="openBatch">{{ t("accounts.batchImport") }}</n-button>
+          <n-button size="small" type="primary" @click="addShow = true">{{ t("accounts.add") }}</n-button>
+          <n-button size="small" @click="batchShow = true">{{ t("accounts.batchImport") }}</n-button>
           <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
             {{ t("accounts.usageAll") }}
           </n-button>
@@ -598,165 +499,21 @@ onMounted(() => void load());
     </n-card>
 
     <!-- 添加账号：弹窗而不是抽屉 —— 这是一次性操作，弹窗能把注意力收拢 -->
-    <n-modal v-model:show="add.show" preset="card" :title="t('accounts.addTitle')" style="width: 540px" :bordered="false">
-      <n-alert type="info" :bordered="false" style="margin-bottom: 14px;">{{ t("accounts.addHint") }}</n-alert>
-      <n-tabs v-model:value="add.tab" type="line" animated>
-        <n-tab-pane name="oauth" :tab="t('accounts.tabOAuth')">
-          <div class="stack">
-            <n-alert type="info" :bordered="false">{{ t("accounts.oauthHint") }}</n-alert>
-            <n-button type="primary" :loading="isBusy('oauth-start')" @click="startOAuth">
-              {{ t("accounts.startAuth") }}
-            </n-button>
-
-            <template v-if="add.url">
-              <div class="field-label">{{ t("accounts.oauthUrlHint") }}</div>
-              <copy-field :value="add.url" />
-              <n-input
-                v-model:value="add.code"
-                type="textarea"
-                :autosize="{ minRows: 2, maxRows: 4 }"
-                :placeholder="t('accounts.callbackPlaceholder')"
-              />
-              <!-- 粘完立刻告诉用户抓到了什么，省得点了提交才发现粘错 -->
-              <n-space v-if="addPicked.code" :size="6">
-                <n-tag size="small" :bordered="false" type="success">
-                  code {{ addPicked.code.slice(0, 8) }}…
-                </n-tag>
-                <n-tag size="small" :bordered="false" :type="addPicked.state || add.state ? 'success' : 'warning'">
-                  state {{ (addPicked.state || add.state).slice(0, 8) }}…
-                </n-tag>
-              </n-space>
-              <div class="row">
-                <div class="spacer" />
-                <n-button
-                  type="primary"
-                  :loading="isBusy('oauth-finish')"
-                  :disabled="!addPicked.code || !(addPicked.state || add.state)"
-                  @click="finishOAuth"
-                >
-                  {{ t("accounts.finishAdd") }}
-                </n-button>
-              </div>
-            </template>
-          </div>
-        </n-tab-pane>
-
-        <n-tab-pane name="refresh" :tab="t('accounts.tabRefresh')">
-          <div class="stack">
-            <n-form label-placement="top" :show-feedback="false">
-              <n-form-item :label="t('accounts.label')">
-                <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
-              </n-form-item>
-              <n-form-item :label="t('accounts.refreshToken')">
-                <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
-              </n-form-item>
-            </n-form>
-            <div class="row">
-              <div class="spacer" />
-              <n-button @click="add.show = false">{{ t("common.cancel") }}</n-button>
-              <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t("accounts.add") }}</n-button>
-            </div>
-          </div>
-        </n-tab-pane>
-
-        <n-tab-pane name="key" :tab="t('accounts.tabKey')">
-          <div class="stack">
-            <n-form label-placement="top" :show-feedback="false">
-              <n-form-item :label="t('accounts.label')">
-                <n-input v-model:value="add.label" :placeholder="t('accounts.labelPlaceholder')" />
-              </n-form-item>
-              <n-form-item :label="t('accounts.apiKey')">
-                <n-input v-model:value="add.secret" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" />
-              </n-form-item>
-            </n-form>
-            <div class="row">
-              <div class="spacer" />
-              <n-button @click="add.show = false">{{ t("common.cancel") }}</n-button>
-              <n-button type="primary" :loading="isBusy('add')" @click="addBySecret">{{ t("accounts.add") }}</n-button>
-            </div>
-          </div>
-        </n-tab-pane>
-      </n-tabs>
-    </n-modal>
+        <add-account-modal v-model:show="addShow" @done="load(true)" />
 
     <!-- 批量导入 -->
-    <n-modal v-model:show="batch.show" preset="card" :title="t('accounts.batchImport')" style="width: 560px" :bordered="false">
-      <n-space vertical :size="12">
-        <n-alert type="info" :bordered="false">{{ t("accounts.batchHint") }}</n-alert>
-        <n-radio-group v-model:value="batch.kind" size="small">
-          <n-space>
-            <n-radio-button value="apikey">{{ t("accounts.kindKey") }}</n-radio-button>
-            <n-radio-button value="oauth">{{ t("accounts.kindOauth") }}</n-radio-button>
-          </n-space>
-        </n-radio-group>
-        <n-input
-          v-model:value="batch.lines"
-          type="textarea"
-          :autosize="{ minRows: 6, maxRows: 14 }"
-          :placeholder="t('accounts.batchPlaceholder')"
-        />
-        <n-alert v-if="batch.result" :type="batch.result.failed ? 'warning' : 'success'" :bordered="false">
-          {{ t("accounts.batchResult", { ok: batch.result.created, bad: batch.result.failed }) }}
-          <div v-for="(e, i) in batch.result.errors" :key="i" class="mono" style="margin-top: 4px;">{{ e }}</div>
-        </n-alert>
-        <div class="row">
-          <div class="spacer" />
-          <n-button @click="batch.show = false">{{ t("common.close") }}</n-button>
-          <n-button type="primary" :loading="isBusy('batch')" :disabled="!batch.lines.trim()" @click="submitBatch">
-            {{ t("accounts.batchStart") }}
-          </n-button>
-        </div>
-      </n-space>
-    </n-modal>
+        <batch-import-modal v-model:show="batchShow" @done="load(true)" />
 
     <!-- 重新授权 -->
-    <n-modal v-model:show="relogin.show" preset="card" :title="t('accounts.reloginTitle')" style="width: 540px" :bordered="false">
-      <n-spin :show="isBusy('relogin-start:' + (relogin.target?.id ?? ''))">
-        <n-space vertical :size="12">
-          <n-alert type="info" :bordered="false">{{ t("accounts.reloginHint") }}</n-alert>
-          <template v-if="relogin.url">
-            <div class="field-label">{{ t("accounts.oauthUrlHint") }}</div>
-            <copy-field :value="relogin.url" />
-            <n-input
-              v-model:value="relogin.code"
-              type="textarea"
-              :autosize="{ minRows: 2, maxRows: 4 }"
-              :placeholder="t('accounts.callbackPlaceholder')"
-            />
-            <n-space v-if="reloginPicked.code" :size="6">
-              <n-tag size="small" :bordered="false" type="success">code {{ reloginPicked.code.slice(0, 8) }}…</n-tag>
-              <n-tag size="small" :bordered="false" :type="reloginPicked.state || relogin.state ? 'success' : 'warning'">
-                state {{ (reloginPicked.state || relogin.state).slice(0, 8) }}…
-              </n-tag>
-            </n-space>
-          </template>
-          <div class="row">
-            <div class="spacer" />
-            <n-button @click="relogin.show = false">{{ t("common.cancel") }}</n-button>
-            <n-button
-              type="primary"
-              :loading="isBusy('relogin-finish')"
-              :disabled="!reloginPicked.code || !(reloginPicked.state || relogin.state)"
-              @click="finishRelogin"
-            >
-              {{ t("accounts.finishRelogin") }}
-            </n-button>
-          </div>
-        </n-space>
-      </n-spin>
-    </n-modal>
+        <relogin-modal v-model:show="reloginShow" :account="reloginTarget" @done="load(true)" />
 
     <!-- 改备注名 -->
-    <n-modal v-model:show="rename.show" preset="card" :title="t('accounts.renameTitle')" style="width: 440px" :bordered="false">
-      <n-input v-model:value="rename.value" :placeholder="t('accounts.renamePlaceholder')" @keyup.enter="submitRename" />
-      <div class="row" style="margin-top: 14px;">
-        <div class="spacer" />
-        <n-button @click="rename.show = false">{{ t("common.cancel") }}</n-button>
-        <n-button type="primary" :loading="isBusy('rename:' + rename.id)" @click="submitRename">
-          {{ t("common.save") }}
-        </n-button>
-      </div>
-    </n-modal>
+        <rename-account-modal
+      v-model:show="rename.show"
+      v-model:value="rename.value"
+      :account="rename.target"
+      @done="load(true)"
+    />
   </div>
 </template>
 <style scoped>
