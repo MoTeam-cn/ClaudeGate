@@ -21,7 +21,8 @@ module.exports = (env, argv) => {
     entry: { main: "./src/main.ts" },
     output: {
       path: path.resolve(__dirname, "dist"),
-      publicPath: "auto",
+      /* 显式 "./"：产物里的 src="assets/…" 变成 src="./assets/…"，模板挂任意目录语义不变，且与旧断言一致 */
+      publicPath: isProd ? "./" : "auto",
       filename: isProd ? "assets/[name].[contenthash:8].js" : "assets/[name].js",
       clean: true
     },
