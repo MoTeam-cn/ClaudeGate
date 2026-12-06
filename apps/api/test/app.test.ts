@@ -255,7 +255,7 @@ if (fs.existsSync(webIndex)) {
   }
 
   /* 自托管字体必须真的打进了产物，否则中文会掉回系统字体 */
-  const css = (shell.text.match(/href="(\.\/assets\/[A-Za-z0-9_.-]+\.css)"/) ?? [])[1];
+  const css = (shell.text.match(/href="(\.\/(?:assets\/)?[A-Za-z0-9_.-]+\.css)"/) ?? [])[1];
   ok("样式也走相对路径", !!css, shell.text.slice(0, 300));
   if (css) {
     const cssBody = await plain("/panel/" + css.replace("./", ""));

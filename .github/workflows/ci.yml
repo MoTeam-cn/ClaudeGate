@@ -133,7 +133,7 @@ jobs:
           test -n "$ASSET"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$LOC$ASSET")" = "200"
           # 自托管字体必须真的进了产物，否则中文会掉回系统字体
-          CSS=$(curl -fsS "$LOC" | grep -oE 'href="\./assets/[^"]+\.css"' | head -1 | sed 's|href="\./||; s|"$||')
+          CSS=$(curl -fsS "$LOC" | grep -oE 'href="\./(assets/)?[^"]+\.css"' | head -1 | sed 's|href="\./||; s|"$||')
           test -n "$CSS"
           curl -fsS "$LOC$CSS" | grep -q "@font-face"
           # 旧的 /t/<id>/ 路径必须彻底没了
