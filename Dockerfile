@@ -28,7 +28,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY apps/web ./apps/web
-RUN cd apps/web && bunx vite build
+# 构建链已迁到 webpack（vite 移除）。bunx webpack --mode production。
+# ts-loader 编译 TS 慢于 vite 的 esbuild，镜像构建时间会多一点，可接受。
+RUN cd apps/web && bunx webpack --mode production
 
 # ---------- 运行时 ----------
 FROM oven/bun:1-alpine AS runtime
