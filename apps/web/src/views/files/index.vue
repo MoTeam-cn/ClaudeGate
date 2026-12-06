@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sizeText } from "./logic";
 import { computed, h, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -54,11 +55,6 @@ const loading = ref(false);
 const tableMaxH = useTableHeight(430);
 
 /* ---------- 格式化 ---------- */
-function sizeText(n: number): string {
-  if (n < 1024) return n + " B";
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
-  return (n / 1024 / 1024).toFixed(2) + " MB";
-}
 function timeText(sec: number): string {
   return new Date(sec * 1000).toLocaleString(locale.value === "en-US" ? "en-US" : "zh-CN", { hour12: false });
 }
@@ -289,89 +285,5 @@ const columns = computed(() => [
 </template>
 
 <style scoped>
-.files-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-@media (max-width: 1100px) {
-  .files-layout {
-    /* 同上：minmax(0, 1fr) 才有资格被压窄 */
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.files-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.files-crumbs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-  flex-wrap: wrap;
-}
-.files-text {
-  margin: 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: rgba(127, 127, 127, 0.1);
-  max-height: 62vh;
-  overflow: auto;
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.files-json {
-  max-height: 62vh;
-  overflow: auto;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: rgba(127, 127, 127, 0.08);
-  font-size: 12px;
-}
-.files-img {
-  max-width: 100%;
-  max-height: 62vh;
-  border-radius: 8px;
-}
-.files-md {
-  max-height: 62vh;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.65;
-}
-.files-md :deep(pre) {
-  background: rgba(127, 127, 127, 0.12);
-  padding: 10px;
-  border-radius: 8px;
-  overflow: auto;
-}
-.files-md :deep(a) {
-  color: #6ba1ff;
-  text-decoration: none;
-  word-break: break-all;
-}
-.files-md :deep(a:hover) {
-  color: #8cbaff;
-  text-decoration: underline;
-}
-.files-md :deep(blockquote) {
-  margin: 8px 0;
-  padding: 4px 10px;
-  border-left: 3px solid rgba(127, 127, 127, 0.35);
-  color: rgba(255, 255, 255, 0.72);
-}
-.files-md :deep(table) {
-  border-collapse: collapse;
-}
-.files-md :deep(th),
-.files-md :deep(td) {
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  padding: 4px 8px;
-}
+@use "./styles.scss";
 </style>

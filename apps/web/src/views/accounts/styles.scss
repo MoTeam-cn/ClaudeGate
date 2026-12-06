@@ -1,0 +1,8 @@
+/* AccountsView 的样式，从 SFC 抽出。scoped 语义由 SFC 侧的 <style scoped> 保留 */
+/* 表格自己滚（n-data-table 内部），这里只负责量宽度，绝不再产生第二条横向滚动条 */
+.table-holder {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}

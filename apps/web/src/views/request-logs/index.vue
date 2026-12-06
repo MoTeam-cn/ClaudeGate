@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { outcomeType, statusType } from "./logic";
 import { computed, h, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { NSkeleton,
@@ -83,19 +84,6 @@ function outcomeText(o: string): string {
   if (o === "blocked") return t("requestLogs.outcomeBlocked");
   if (o === "error") return t("requestLogs.outcomeError");
   return o || "—";
-}
-
-function outcomeType(o: string): "success" | "warning" | "error" | "default" {
-  if (o === "ok") return "success";
-  if (o === "blocked") return "warning";
-  if (o === "error") return "error";
-  return "default";
-}
-function statusType(s: number | null): "success" | "warning" | "error" | "default" {
-  if (!s) return "default";
-  if (s < 300) return "success";
-  if (s < 500) return "warning";
-  return "error";
 }
 
 const columns = computed<DataTableColumns<Row>>(() => [

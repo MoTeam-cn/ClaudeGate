@@ -6,7 +6,7 @@ import App from "./App.vue";
 import { router } from "./router";
 import { i18n } from "./i18n";
 import claudeIcon from "./assets/claude.svg";
-import "./styles.css";
+import "./styles.scss";
 
 /**
  * 把地址栏收敛成 <面板路径>/#/<页面>。

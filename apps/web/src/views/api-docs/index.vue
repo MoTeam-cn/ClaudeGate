@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { jsonOf, keyOf, baseUrl } from "./logic";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { NAlert, NButton, NCard, NEmpty, NSkeleton, NTag } from "naive-ui";
@@ -86,23 +87,12 @@ const grouped = computed(() => {
     .sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
 });
 
-function keyOf(r: Row): string {
-  return r.method + " " + r.path;
-}
 function toggle(r: Row): void {
   const k = keyOf(r);
   const next = new Set(open.value);
   if (next.has(k)) next.delete(k);
   else next.add(k);
   open.value = next;
-}
-
-function jsonOf(v: unknown): string {
-  try {
-    return JSON.stringify(v, null, 2);
-  } catch {
-    return String(v);
-  }
 }
 
 function reqExample(r: Row): string {
@@ -120,10 +110,6 @@ function curlOf(r: Row): string {
   const parts = ["curl -X " + r.method + " '" + baseUrl() + r.path + "'", "-H 'Authorization: Bearer <ticket>'"];
   if (body) parts.push("-H 'Content-Type: application/json'", "-d '" + body.replace(/\n\s*/g, " ") + "'");
   return parts.join(" \\\n  ");
-}
-
-function baseUrl(): string {
-  return typeof location === "undefined" ? "" : location.origin;
 }
 
 const rawUrl = computed(() => baseUrl() + "/api/openapi.json");
@@ -230,89 +216,5 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.api-group + .api-group {
-  margin-top: 12px;
-}
-.api-item {
-  border-bottom: 1px solid rgba(127, 127, 127, 0.12);
-}
-.api-item:last-child {
-  border-bottom: none;
-}
-.api-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 0;
-  cursor: pointer;
-}
-.api-row:hover {
-  background: rgba(127, 127, 127, 0.06);
-}
-.api-method {
-  flex: 0 0 58px;
-  text-align: center;
-  font-size: 10.5px;
-}
-.api-path {
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-.api-summary {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.api-caret {
-  flex: 0 0 12px;
-  font-size: 10px;
-  color: rgba(127, 127, 127, 0.8);
-  transition: transform 0.15s;
-}
-.api-caret.is-open {
-  transform: rotate(180deg);
-}
-.api-detail {
-  padding: 2px 0 12px 68px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.api-note {
-  font-size: 12px;
-  line-height: 1.6;
-}
-.api-block-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.api-code {
-  margin: 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: rgba(127, 127, 127, 0.12);
-  font-size: 11.5px;
-  line-height: 1.55;
-  max-height: 260px;
-  overflow: auto;
-  white-space: pre;
-}
-.api-params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-}
-.api-param {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: rgba(127, 127, 127, 0.12);
-}
+@use "./styles.scss";
 </style>

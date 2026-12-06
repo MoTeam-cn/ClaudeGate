@@ -20,6 +20,7 @@ import { fmtTime, leftText, remainingText } from "@/utils/format";
 import { lines, tip } from "@/utils/tooltip";
 import { usageLabel, usagePct } from "@/utils/usage";
 import { get, post, patch, del } from "@/api/client";
+import { extractOAuth } from "./logic";
 
 interface UsageWindow {
   utilization: number | null;
@@ -160,19 +161,6 @@ function openAdd(): void {
  * 正则对这三种一视同仁：有 code= 就取它后面的值，没有就把整段当 code。
  * 不用 new URL() 是因为它要求输入是合法绝对地址，用户少粘一个 http:// 就白屏。
  */
-function extractOAuth(input: string): { code: string; state: string } {
-  const s = input.trim();
-  if (!s) return { code: "", state: "" };
-  const grab = (name: string): string => {
-    /* 允许整段就以 code= 开头（用户可能只粘了查询串） */
-    const m = new RegExp("(?:^|[?&#])" + name + "=([^&#\\s]+)").exec(s);
-    return m ? decodeURIComponent(m[1]) : "";
-  };
-  const code = grab("code");
-  const state = grab("state");
-  /* 没有 code= 参数，说明用户直接贴的就是 code 本身 */
-  return { code: code || s, state };
-}
 
 /* 粘进来的东西解析出了什么，用来在界面上给个即时反馈 */
 const addPicked = computed(() => extractOAuth(add.value.code));
@@ -772,11 +760,5 @@ onMounted(() => void load());
   </div>
 </template>
 <style scoped>
-/* 表格自己滚（n-data-table 内部），这里只负责量宽度，绝不再产生第二条横向滚动条 */
-.table-holder {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-}
+@use "./styles.scss";
 </style>

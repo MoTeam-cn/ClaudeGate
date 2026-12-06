@@ -12,6 +12,14 @@ import vue from "@vitejs/plugin-vue";
  */
 export default defineConfig({
   base: "./",
+  css: {
+    preprocessorOptions: {
+      scss: {
+        /* 每个 <style lang="scss"> 自动拿到共享变量与混合，不用手写 @use */
+        additionalData: '@use "@/styles/scss/variables" as *;\n'
+      }
+    }
+  },
   plugins: [vue()],
   resolve: {
     /* 源码里一律 `@/xxx`，不要 `../../../xxx` —— 目录一挪就全烂 */

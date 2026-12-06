@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { looksLikeWrite } from "./logic";
 import { computed, h, onMounted, onUnmounted, ref } from "vue";
 import type { VNodeChild } from "vue";
 import { useI18n } from "vue-i18n";
@@ -112,9 +113,6 @@ onUnmounted(() => {
 /* ---------------- 执行 ---------------- */
 
 /** 只看首关键字判断「这条可能有副作用」，用来决定要不要弹确认框 */
-function looksLikeWrite(s: string): boolean {
-  return /^\s*(insert|update|delete|replace)\b/i.test(s.replace(/\/\*[\s\S]*?\*\//g, " "));
-}
 
 async function runQuery(confirm = false): Promise<void> {
   const statement = text().trim();
@@ -276,52 +274,5 @@ const scrollX = computed(() => tableScrollX(columns.value as never, 640));
 </template>
 
 <style scoped>
-.db-layout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .db-layout {
-    /* 窄屏堆成一列。必须是 minmax(0, 1fr)：纯 1fr 有 min-content 下限，
-       里面的宽表会把整页撑出横向滚动条 */
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.db-list {
-  max-height: 60vh;
-  overflow: auto;
-}
-.db-item {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 12.5px;
-}
-.db-item:hover {
-  background: rgba(127, 127, 127, 0.12);
-}
-.db-item.active {
-  background: rgba(76, 141, 255, 0.18);
-}
-.db-editor {
-  border: 1px solid rgba(127, 127, 127, 0.24);
-  border-radius: 8px;
-  padding: 2px 6px;
-  min-height: 76px;
-}
-.db-sql {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(127, 127, 127, 0.12);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 200px;
-  overflow: auto;
-}
+@use "./styles.scss";
 </style>

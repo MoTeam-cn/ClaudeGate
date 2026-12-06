@@ -643,36 +643,5 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* 出口状态：徽标 + 一行出口信息，排布与「检查更新」一致 */
-.egress-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.egress-where {
-  font-size: 12.5px;
-  word-break: break-all;
-}
-.egress-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  flex-wrap: wrap;
-}
-/* 「关于」信息块：两列自适应，窄屏自动变一列 */
-.about-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px 18px;
-}
-.about-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.about-value {
-  font-size: 13px;
-}
+@use "./styles.scss";
 </style>

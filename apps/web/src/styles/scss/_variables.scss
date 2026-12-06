@@ -1,0 +1,37 @@
+// 共享变量。只放「真的会被多处用」的值，别把所有颜色都搬进来 ——
+// 变量表一旦变成长清单，改一个颜色要在 40 个名字里挑。
+$brand: #4c8dff;
+$danger: #e5484d;
+$warn: #e8b339;
+$success: #46a758;
+
+$line: rgba(127, 127, 127, 0.12);
+$line-strong: rgba(127, 127, 127, 0.24);
+$dim: #8b95a9;
+
+$radius: 8px;
+$radius-sm: 6px;
+
+// 代码块（API 文档 / curl / 预览）
+@mixin code-block($max-h: 260px) {
+  margin: 0;
+  padding: 10px;
+  border-radius: $radius;
+  background: rgba(127, 127, 127, 0.12);
+  font-size: 11.5px;
+  line-height: 1.55;
+  max-height: $max-h;
+  overflow: auto;
+  white-space: pre;
+}
+
+// 表格行 / 列表行通用分隔
+@mixin row-sep {
+  border-bottom: 1px solid $line;
+  &:last-child { border-bottom: none; }
+}
+
+// 移动端断点。全局只有这一个口径，别再出现 640 / 720 / 900 / 1100 各写各的
+@mixin mobile {
+  @media (max-width: 720px) { @content; }
+}

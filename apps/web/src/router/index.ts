@@ -23,20 +23,20 @@ export function routerBase(): string {
 }
 
 const VIEWS: Record<string, () => Promise<unknown>> = {
-  overview: () => import("@/views/OverviewView.vue"),
-  accounts: () => import("@/views/AccountsView.vue"),
-  keys: () => import("@/views/KeysView.vue"),
-  requestLogs: () => import("@/views/ReqLogsView.vue"),
-  runtimeLogs: () => import("@/views/RtLogsView.vue"),
-  templates: () => import("@/views/TemplatesView.vue"),
-  db: () => import("@/views/DbView.vue"),
-  files: () => import("@/views/FilesView.vue"),
-  api: () => import("@/views/ApiView.vue"),
-  settings: () => import("@/views/SettingsView.vue")
+  overview: () => import("@/views/overview/index.vue"),
+  accounts: () => import("@/views/accounts/index.vue"),
+  keys: () => import("@/views/keys/index.vue"),
+  requestLogs: () => import("@/views/request-logs/index.vue"),
+  runtimeLogs: () => import("@/views/runtime-logs/index.vue"),
+  templates: () => import("@/views/templates/index.vue"),
+  db: () => import("@/views/db/index.vue"),
+  files: () => import("@/views/files/index.vue"),
+  api: () => import("@/views/api-docs/index.vue"),
+  settings: () => import("@/views/settings/index.vue")
 };
 
 const routes: RouteRecordRaw[] = [
-  { path: "/login", name: "login", component: () => import("@/views/LoginView.vue"), meta: { public: true } },
+  { path: "/login", name: "login", component: () => import("@/views/login/index.vue"), meta: { public: true } },
   { path: "/", redirect: HOME },
   ...(NAV.map((n) => ({
     path: n.path,
