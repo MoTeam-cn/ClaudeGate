@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { getRefresh, saveSession, type Envelope } from "./client";
+import { getRefresh, reloadTokens, saveSession, type Envelope } from "./client";
 
 /**
  * 静默刷新。
@@ -13,24 +13,38 @@ import { getRefresh, saveSession, type Envelope } from "./client";
  */
 let inflight: Promise<boolean> | null = null;
 
+async function exchange(rt: string): Promise<boolean> {
+  try {
+    const res = await axios.post<Envelope<{ token: string; expiresAt: number; refreshToken?: string }>>(
+      "/api/session/refresh",
+      { refreshToken: rt },
+      { timeout: 15000 }
+    );
+    const d = res.data?.data;
+    if (!d?.token) return false;
+    saveSession(d);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function refreshSession(): Promise<boolean> {
   if (inflight) return inflight;
   inflight = (async () => {
     const rt = getRefresh();
     if (!rt) return false;
-    try {
-      const res = await axios.post<Envelope<{ token: string; expiresAt: number; refreshToken?: string }>>(
-        "/api/session/refresh",
-        { refreshToken: rt },
-        { timeout: 15000 }
-      );
-      const d = res.data?.data;
-      if (!d?.token) return false;
-      saveSession(d);
-      return true;
-    } catch {
-      return false;
-    }
+    if (await exchange(rt)) return true;
+
+    /*
+     * 失败后重读一次 localStorage：refresh 是一次性的，另一个标签页可能刚用它
+     * 换过新票并写回了存储。这时我们手里的还是旧的那张（第二次用必然 401），
+     * 换成存储里的新票再试一次即可，用户不会感觉到掉线。
+     */
+    reloadTokens();
+    const fresh = getRefresh();
+    if (fresh && fresh !== rt) return exchange(fresh);
+    return false;
   })().finally(() => {
     inflight = null;
   });

@@ -73,6 +73,15 @@ export interface Issued {
 export interface SessionStore {
   gen(): number;
   bump(): number;
+  /** 当前唯一有效的 refresh 的 jti（空串 = 没有） */
+  refreshJti(): string;
+  /** 换成新的 jti（登记新 refresh 时用） */
+  setRefreshJti(jti: string): void;
+  /**
+   * 一次性消费：jti 与登记的一致就把它清掉并返回 true，否则 false。
+   * 单进程内是同步的，不存在竞态 —— 这就是「refresh 只能用一次」的落点。
+   */
+  consumeRefreshJti(jti: string): boolean;
 }
 
 export function createSettingsSessionStore(settings: {
@@ -80,6 +89,7 @@ export function createSettingsSessionStore(settings: {
   set(key: string, value: string): void;
 }): SessionStore {
   const KEY = "sessionGen";
+  const JTI = "sessionRefreshJti";
   const read = (): number => {
     const raw = Number(settings.get(KEY, "1") ?? "1");
     return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1;
@@ -90,13 +100,27 @@ export function createSettingsSessionStore(settings: {
       const next = read() + 1;
       settings.set(KEY, String(next));
       return next;
+    },
+    refreshJti(): string {
+      return settings.get(JTI, "") ?? "";
+    },
+    setRefreshJti(jti: string): void {
+      settings.set(JTI, jti);
+    },
+    consumeRefreshJti(jti: string): boolean {
+      const current = settings.get(JTI, "") ?? "";
+      if (!jti || !current || current !== jti) return false;
+      settings.set(JTI, "");
+      return true;
     }
   };
 }
 
 export interface Sessions {
-  /** 发一张新票据 */
+  /** 发一组新票（access + refresh），并让之前的 refresh 失效 */
   issue(): Issued;
+  /** 只续 access，不动 refresh —— 多标签页共用一个 refresh 时不会互相踢 */
+  renewAccess(): { token: string; expiresAt: number };
   /** 这个请求带的有效票据（没有就 null），顺便拿到过期时刻 */
   read(req: FastifyRequest): Payload | null;
   /** 票据还有效吗 */
@@ -145,7 +169,7 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
 
   const key = "cg-session" + String.fromCharCode(0) + secret;
 
-  function mint(prefix: string, typ: "access" | "refresh", ttl: number): { token: string; exp: number } {
+  function mint(prefix: string, typ: "access" | "refresh", ttl: number): { token: string; exp: number; jti: string } {
     const iat = nowSec();
     const exp = iat + ttl;
     const payload: Payload = {
@@ -158,12 +182,14 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
       n: crypto.randomBytes(9).toString("base64url")
     };
     const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
-    return { token: prefix + "." + body + "." + sign(key, body), exp };
+    return { token: prefix + "." + body + "." + sign(key, body), exp, jti: payload.n! };
   }
 
+  /** 发一组新票，并把 refresh 的 jti 登记为「当前唯一有效」 */
   function issue(): Issued {
     const a = mint(PREFIX, "access", TTL_SEC);
     const r = mint(PREFIX_REFRESH, "refresh", REFRESH_TTL_SEC);
+    store.setRefreshJti(r.jti);
     return {
       token: a.token,
       expiresAt: a.exp,
@@ -200,9 +226,19 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     }
   }
 
+  /**
+   * 用 refresh 换一组新票 —— **旧 refresh 当场作废**。
+   *
+   * 做法是「登记唯一 jti」：登录时把 refresh 的 jti 写进 settings，
+   * 换票时比对并立刻清空，再登记新票的 jti。于是同一张 refresh 第二次来
+   * 就对不上了。不这么做的话 refresh 成了 30 天可无限重放的长期凭证 ——
+   * 一次泄露等于永久后门。
+   */
   function refresh(raw: string): Issued | null {
     const p = parse(raw, "refresh");
-    return p ? issue() : null;
+    if (!p) return null;
+    if (!store.consumeRefreshJti(p.n ?? "")) return null;
+    return issue();
   }
 
   function read(req: FastifyRequest): Payload | null {
@@ -221,9 +257,15 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
 
   function revokeAll(): void {
     store.bump();
+    store.setRefreshJti("");
   }
 
-  return { issue, read, verify, shouldRenew, refresh, revokeAll };
+  function renewAccess(): { token: string; expiresAt: number } {
+    const a = mint(PREFIX, "access", TTL_SEC);
+    return { token: a.token, expiresAt: a.exp };
+  }
+
+  return { issue, renewAccess, read, verify, shouldRenew, refresh, revokeAll };
 }
 
 /** 供前端显示的 TTL（秒） */

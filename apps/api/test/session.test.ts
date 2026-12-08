@@ -84,6 +84,19 @@ eq(
   200
 );
 
+/* 一次性：同一张 refresh 第二次必须失败 */
+eq(
+  "旧 refresh 第二次使用 → 401（一次性）",
+  (
+    await fetch(base + "/api/session/refresh", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ refreshToken: refresh })
+    })
+  ).status,
+  401
+);
+
 eq(
   "refresh 不能当 access 用",
   (await fetch(base + "/api/overview", { headers: { authorization: "Bearer " + refresh } })).status,

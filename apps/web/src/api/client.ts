@@ -1,31 +1,23 @@
 import axios from "axios";
 
 /** 签名提供者由入口注入（main.ts）—— client.ts 不依赖签名实现，Node 单测才能只 import 它 */
-export type SignProvider = (
-  ticket: string,
-  method: string,
-  url: string,
-  body: string
-) => Promise<Record<string, string>>;
+export type SignProvider = (ticket: string, method: string, url: string, body: string) => Promise<Record<string, string>>;
 
 let signProvider: SignProvider | null = null;
-
 export function setSignProvider(fn: SignProvider | null): void {
   signProvider = fn;
 }
 import { reactive } from "vue";
 
-/* ===== 令牌存取 =====
- * 双令牌：access（每请求带，短）+ refresh（换 access 用，长）。
- * 就放这里不拆文件 —— Node 的单测直接跑这个文件，拆出去要解决
- * 「Node 要 .ts 后缀、vue-tsc 不许 .ts 后缀」的分歧，不值当。 */
+/* 令牌存取：access（每请求带）+ refresh（换 access 用）。
+   放在这里不拆文件 —— Node 单测直接跑本文件，拆出去要处理 .ts 后缀的分歧 */
 const K_ACCESS = "cg_ticket";
 const K_REFRESH = "cg_refresh";
 const K_EXP = "cg_exp";
 let accessMemo: string | null = null;
 let refreshMemo: string | null = null;
 
-/** localStorage 读写包一层：隐私模式下会抛异常 */
+/** 隐私模式下 localStorage 会抛，包一层 */
 function ls(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -79,6 +71,12 @@ export function saveSession(s: {
   }
 }
 
+/** 丢掉内存缓存，下次读取走 localStorage —— 别的标签页可能刚换过票 */
+export function reloadTokens(): void {
+  accessMemo = null;
+  refreshMemo = null;
+}
+
 /** 全清 */
 export function clearTokens(): void {
   setTicket("");
@@ -94,10 +92,7 @@ export function clearTokens(): void {
  * 快过期时拦截器拿 refresh 静默换新，401 时也先换再重放原请求 —— 用户永远不用重登。
  * 不用 Cookie：面板常跑在 http 上，Secure Cookie 发不出去。
  */
-export const http = axios.create({
-  baseURL: "/api",
-  timeout: 30000
-});
+export const http = axios.create({ baseURL: "/api", timeout: 30000 });
 
 /* 统一信封 { code, data, msg, time, rid }：code 查词条，msg 兜底，rid 用于定位 */
 export interface Envelope<T> {
@@ -108,10 +103,10 @@ export interface Envelope<T> {
   rid: string;
 }
 
-/** 业务错误。视图层用 code 查 i18n，msg 只做兜底 */
+/** 业务错误：视图层用 code 查 i18n */
 export class ApiError extends Error {
   readonly code: string;
-  /** 后端按 Accept-Language 出的原话，只在没有对应词条时兜底 */
+  /** 后端出的原话，只做兜底 */
   readonly msg: string;
   readonly rid: string;
   readonly status: number;
@@ -138,18 +133,12 @@ export interface RequestState {
   pending: number;
   total: number;
   label: string;
-  /** 累计失败次数，只增不清（谁要判断「刚才是不是失败了」就自己记上次的值） */
+  /** 累计失败次数，只增不清 */
   errorSeq: number;
   lastMs: number;
 }
 
-export const requestState = reactive<RequestState>({
-  pending: 0,
-  total: 0,
-  label: "",
-  errorSeq: 0,
-  lastMs: 0
-});
+export const requestState = reactive<RequestState>({ pending: 0, total: 0, label: "", errorSeq: 0, lastMs: 0 });
 
 const startedAt = new WeakMap<object, number>();
 
@@ -215,9 +204,10 @@ function settle(cfg: object | undefined, failed: boolean): void {
   if (failed) requestState.errorSeq += 1;
   const t0 = cfg ? startedAt.get(cfg) : undefined;
   if (t0) requestState.lastMs = Date.now() - t0;
-  if (requestState.pending === 0) requestState.total = 0;
+  if (!requestState.pending) requestState.total = 0;
 }
 
+/** 是不是登录/探活请求 —— 它们的 401 由登录流程自己处理 */
 function isSessionProbe(rawUrl: string): boolean {
   let p = rawUrl;
   if (rawUrl.includes("://")) {

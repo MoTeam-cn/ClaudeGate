@@ -71,18 +71,14 @@ export function registerSessionRoutes(
     const p = sessions.read(req);
     if (!p) return fail(req, reply, "UNAUTHORIZED", 401);
 
-    /* 快到期就顺手换一张，用户感觉不到 */
+    /*
+     * 快到期就顺手续个 access。
+     * 这里**不换 refresh** —— refresh 是一次性的，多个标签页共用一个，
+     * 谁先续期谁就把别人的作废了，表现为「另一个标签页莫名其妙被登出」。
+     */
     if (sessions.shouldRenew(req)) {
-      const issued = sessions.issue();
-      return ok(req, {
-        authed: true,
-        renewed: true,
-        token: issued.token,
-        expiresAt: issued.expiresAt,
-        refreshToken: issued.refreshToken,
-        refreshExpiresAt: issued.refreshExpiresAt,
-        version
-      });
+      const a = sessions.renewAccess();
+      return ok(req, { authed: true, renewed: true, token: a.token, expiresAt: a.expiresAt, version });
     }
     return ok(req, { authed: true, renewed: false, expiresAt: p.exp, version });
   });
