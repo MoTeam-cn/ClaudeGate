@@ -160,6 +160,11 @@ const ROUTES: Mapping[] = [
   { method: "GET", url: "/api/usage/insight/one", action: "usage.insight.one" },
   { method: "GET", url: "/api/probe/egress", action: "probe.egress" },
 
+  /* 备份 */
+  { method: "GET", url: "/api/backup", action: "backup" },
+  { method: "POST", url: "/api/backup/run", action: "backup.run" },
+  { method: "POST", url: "/api/backup/save", action: "backup.save" },
+
   /* 会话粘性调度板 */
   { method: "GET", url: "/api/scheduler/sticky", action: "scheduler.sticky" },
   { method: "POST", url: "/api/scheduler/sticky/pin", action: "sticky.pin" },

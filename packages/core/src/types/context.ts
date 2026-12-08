@@ -6,6 +6,7 @@ import type { ApiKeyStore } from "#core/store/apikeys";
 import type { LogStore } from "#core/store/logs";
 import type { Pricing } from "#core/pricing/index";
 import type { AlertEngine } from "#core/alerts/engine";
+import type { BackupLoop } from "#core/backup/index";
 import type { EgressGuard } from "#core/net/egress-guard";
 import type { SettingsStore } from "#core/store/settings";
 import type { Scheduler } from "#core/pool/scheduler";
@@ -130,6 +131,8 @@ export interface GatewayContext {
   pricing: Pricing;
   /** 告警规则引擎 */
   alerts: AlertEngine;
+  /** 自动备份 */
+  backup: BackupLoop;
   /** 出口守卫（IP_CHECK 关时是 null） */
   egress: EgressGuard | null;
 }

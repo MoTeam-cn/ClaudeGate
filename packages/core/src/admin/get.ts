@@ -10,6 +10,7 @@ import { dbSchema, isSafeTransport } from "./db.ts";
 import { getMoney, getPricing } from "./pricing.ts";
 import { getInsight } from "./insight.ts";
 import { getSticky } from "./sticky.ts";
+import { getBackup } from "./backup.ts";
 import { filesList, filesRead, fileRoots } from "./files.ts";
 import type { AdminDeps } from "./types.ts";
 
@@ -73,6 +74,10 @@ export async function handleGet(
 
   /* 告警 / 风控信号 / 额度洞察：拆在 insight.ts，没命中继续往下走 */
   if (getInsight(deps, res, url, action)) return;
+  if (action === "backup") {
+    getBackup(deps, res);
+    return;
+  }
   if (action === "scheduler.sticky") {
     getSticky(deps, res);
     return;

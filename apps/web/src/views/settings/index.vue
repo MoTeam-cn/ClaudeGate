@@ -13,6 +13,7 @@ import AdminKeyPanel from "./parts/AdminKeyPanel.vue";
 import EgressPanel from "./parts/EgressPanel.vue";
 import ModelLimitsPanel from "./parts/ModelLimitsPanel.vue";
 import PricingPanel from "./parts/PricingPanel.vue";
+import BackupPanel from "./parts/BackupPanel.vue";
 import { fmtTime } from "@/utils/format";
 import { useAction, useAsync } from "@/composables/useAsync";
 import { dialogBox } from "@/ui";
@@ -207,6 +208,10 @@ onMounted(() => {
         </n-collapse-item>
 
         <!-- 日志 -->
+        <n-collapse-item :title="t('settings.backupTitle')" name="backup">
+          <backup-panel />
+        </n-collapse-item>
+
         <n-collapse-item :title="t('settings.logsTitle')" name="logs">
           <template #header-extra>
             <n-tag size="tiny" :bordered="false">{{ t("settings.hotLater") }}</n-tag>

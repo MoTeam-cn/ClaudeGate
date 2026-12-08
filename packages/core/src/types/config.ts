@@ -97,6 +97,15 @@ export interface Config {
   /** 全局冷却（秒） */
   alertCooldownSec: number;
 
+  /** 自动备份（默认开） */
+  backupEnabled: boolean;
+  /** 每天几点备份（0-23，本地时间） */
+  backupHour: number;
+  /** 保留份数 */
+  backupKeep: number;
+  /** SQLite 的同步级别：full 保证提交即落盘，normal 更快但断电可能丢最近几次提交 */
+  sqliteSync: "normal" | "full";
+
   upstreamBase: string;
   upstreamProxy: string;
   /** 上游通道：auto / https / fetch */

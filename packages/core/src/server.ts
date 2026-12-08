@@ -16,6 +16,8 @@ import { createUsageLoop } from "./pool/usage-loop.ts";
 import { createMetrics } from "./store/metrics.ts";
 import { createPricing } from "./pricing/index.ts";
 import { recordSamples, pruneSamples } from "./analytics/quota-insight.ts";
+import { createBackupLoop } from "./backup/index.ts";
+import type { BackupLoop } from "./backup/index.ts";
 import { createAlertStore } from "./alerts/store.ts";
 import { createAlertEngine } from "./alerts/engine.ts";
 import type { AlertEngine } from "./alerts/engine.ts";
@@ -92,6 +94,7 @@ export interface GatewayRuntime {
   readonly modelCatalog: ModelCatalogHandle;
   readonly pricing: Pricing;
   readonly alerts: AlertEngine;
+  readonly backup: BackupLoop;
   readonly adminKey: AdminKeyHandle;
   readonly warnings: string[];
   readonly routes: { public: PublicRoute[]; api: ApiRoute[] };
@@ -117,7 +120,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   cfg.envFile = envFile;
   const store = createStore(cfg);
 
-  const db = openDatabase(cfg.dataDir);
+  const db = openDatabase(cfg.dataDir, cfg.sqliteSync);
   const accounts = createAccountStore(db);
   const keys = createApiKeyStore(db);
   const logs = createLogStore(db);
@@ -224,8 +227,19 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const ctx: GatewayContext = {
     cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh,
     usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog, pricing,
-    alerts: null as unknown as AlertEngine, egress
+    alerts: null as unknown as AlertEngine,
+    backup: createBackupLoop(cfg, db, settings, log),
+    egress
   };
+
+  /* 自动迁移的结果要让人看见：加了几列、建了几个索引，出过什么告警 */
+  {
+    const m = db.migration();
+    const changed = m.steps.filter((x) => x.action !== "create-index");
+    if (changed.length) log.info("数据库结构 v" + m.version + "：" + changed.map((x) => x.action + ":" + x.detail).join(" | "));
+    for (const w of m.steps.filter((x) => x.action === "warn")) log.warn("数据库：" + w.detail);
+  }
+
   const alerts = createAlertEngine(ctx, alertStore);
   ctx.alerts = alerts;
   const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx), (acc) => {
@@ -301,6 +315,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   /* 价目表：读缓存 + 起轮询。拉不到不阻塞启动，面板上会显示原因 */
   pricing.start();
   alerts.start();
+  ctx.backup.start();
   /* 采样保留 90 天；每次启动清一次，量级远小于日志 */
   try {
     pruneSamples(db);
@@ -328,6 +343,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     metrics,
     pricing,
     alerts,
+    backup: ctx.backup,
     quota,
     modelCatalog,
     adminKey,
@@ -340,6 +356,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
       usageLoop.stop();
       pricing.stop();
       alerts.stop();
+      ctx.backup.stop();
       egress?.stop();
       quota.stop();
       logs.close();

@@ -340,3 +340,34 @@ POST /api/alerts/test/:channelId       发一条测试消息
 
 - **会话粘性** → 独立页面 `/dispatch`（调度）。它不是「一眼要看」，而是「出问题才翻」
 - **号池构成饼图** → 删掉，与顶部四个关键数重复
+
+## 数据库：声明式迁移 + 自动备份（1.14.0）
+
+### 为什么要改
+
+之前表结构写在两个地方：`SCHEMA` 里手写 `CREATE TABLE`、`ADDITIONS` 里手写
+`ALTER TABLE`。改一次表要同时改两处，时间一长必然对不上 —— 这次改迁移引擎时
+就立刻抓到了两个「只活在 ADDITIONS 里」的列（`accounts.device_id`、
+`accounts.cc_version`）和一个只活在 SCHEMA 里的列（`settings.updated_at`）。
+后者的后果是设置写库直接报 `no such column`。
+
+### 现在怎么工作
+
+模型声明（`store/schema/models.ts`）是唯一真相，启动时 diff 后自动补：
+
+| 现状 | 动作 |
+| --- | --- |
+| 表不存在 | `CREATE TABLE` |
+| 缺列 | `ALTER TABLE ADD COLUMN`（NOT NULL 自动补默认值） |
+| 缺索引 / 唯一约束 | `CREATE INDEX` |
+| 列类型不一致 | **只告警**（SQLite 动态类型 + 重建表风险） |
+| 多余列 | **不删**（删列丢数据），告警提示 |
+| 破坏性变更 | `BROKEN_MIGRATIONS` 编号脚本，按序执行一次 |
+
+版本号记在 `schema_migrations`，重复启动不会重跑。
+
+### 备份
+
+`VACUUM INTO` 每天凌晨 4 点（可改）生成一致快照，保留最近 3 份（可改）。
+关键是它把 `-wal` 里没 checkpoint 的内容一起折进去 —— 裸拷 `gateway.db` 会丢那部分。
+同一秒内多次手点也不会互相覆盖（自动加序号）。

@@ -151,6 +151,11 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     alertWebhookUrl: (env.ALERT_WEBHOOK_URL ?? "").trim(),
     alertCooldownSec: Math.max(60, num(env.ALERT_COOLDOWN_SEC, 1800)),
 
+    backupEnabled: bool(env.BACKUP_ENABLED, true),
+    backupHour: Math.min(23, Math.max(0, num(env.BACKUP_HOUR, 4))),
+    backupKeep: Math.min(30, Math.max(1, num(env.BACKUP_KEEP, 3))),
+    sqliteSync: String(env.SQLITE_SYNC ?? "full").toLowerCase() === "normal" ? "normal" : "full",
+
     upstreamBase: stripSlash(env.UPSTREAM_BASE ?? PROD.BASE_API_URL),
     upstreamProxy: firstNonEmpty([
     env.UPSTREAM_PROXY,

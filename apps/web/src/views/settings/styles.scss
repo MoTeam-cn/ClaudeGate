@@ -31,3 +31,25 @@
 .about-value {
   font-size: 13px;
 }
+
+/* ---- 自动备份 ---- */
+.backup-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 11.5px;
+  opacity: 0.72;
+}
+
+.backup-files { margin-top: 10px; display: grid; gap: 5px; }
+
+.backup-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  flex-wrap: wrap;
+}

@@ -419,3 +419,31 @@ MODEL_DISABLED=claude-fable-5,claude-fable-5-1,claude-mythos-5,claude-mythos-5-1
 
 额度采样（用于算「1% 额度值多少钱」）跟着额度轮询走：每查完一个号落一行
 `usage_samples`，保留 90 天。
+
+## 数据库与备份
+
+存储是 SQLite 单文件 `data/gateway.db`，驱动用 Node 内置的 `node:sqlite`（零依赖）。
+WAL 模式下旁边还有 `gateway.db-wal`（已提交但未 checkpoint 的数据）和 `gateway.db-shm`
+（共享内存索引，可重建）。
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `SQLITE_SYNC` | `full` | `full` 每次提交都 fsync；`normal` 更快，但断电可能丢最近几次提交 |
+| `BACKUP_ENABLED` | `on` | 每天自动备份 |
+| `BACKUP_HOUR` | `4` | 备份时刻（0-23，本地时间） |
+| `BACKUP_KEEP` | `3` | 保留最近几份 |
+
+前三项也能在面板「设置 → 自动备份」里改，改完立即重排定时器，不用重启。
+
+备份文件放在 `data/backups/gateway-YYYYMMDD-HHmmss.db`，用
+`VACUUM INTO` 生成 —— **不要直接拷 gateway.db**：WAL 里尚未 checkpoint 的数据
+那份文件里没有。恢复就是把备份文件改名成 `gateway.db` 放回 `data/`（先停容器）。
+
+## 表结构怎么管
+
+表结构只在 `packages/core/src/store/schema/models.ts` 里声明一次，
+启动时自动对比真实库并补齐（加表、加列、加索引）。加字段就在对应表里加一行，
+不要再写 `ALTER TABLE`。
+
+改名、删列、改约束这类破坏性变更走同文件的 `BROKEN_MIGRATIONS`（带版本号，
+按序执行一次，记在 `schema_migrations` 表里）。
