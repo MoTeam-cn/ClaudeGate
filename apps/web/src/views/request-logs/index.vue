@@ -72,9 +72,9 @@ const total = computed(() => data.value?.total ?? 0);
 
 const outcomeOptions = computed(() => [
   { label: t("requestLogs.allOutcomes"), value: "" },
-  { label: "ok", value: "ok" },
-  { label: "blocked", value: "blocked" },
-  { label: "error", value: "error" }
+  { label: outcomeText("ok"), value: "ok" },
+  { label: outcomeText("blocked"), value: "blocked" },
+  { label: outcomeText("error"), value: "error" }
 ]);
 const limitOptions = computed(() =>
   ["50", "100", "200", "500"].map((v) => ({ label: v + t("requestLogs.unit"), value: v })));

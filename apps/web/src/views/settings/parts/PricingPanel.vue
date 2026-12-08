@@ -39,6 +39,14 @@ interface PricingState {
 }
 
 const { t } = useI18n();
+
+/** override / cached / compiled 三个来源值上屏前翻成人话 */
+function sourceText(s: string): string {
+  if (s === "override") return t("settings.pricingSourceOverride");
+  if (s === "cached") return t("settings.pricingSourceCached");
+  if (s === "compiled") return t("settings.pricingSourceCompiled");
+  return s;
+}
 const dialog = dialogBox.api;
 const { isBusy, exec } = useAction();
 
@@ -128,7 +136,7 @@ onMounted(() => void run());
     <n-space vertical size="small">
       <div v-if="state" class="row" style="gap: 8px; flex-wrap: wrap; align-items: center">
         <n-tag size="small" :bordered="false" :type="state.stale ? 'warning' : 'default'">
-          {{ t("settings.pricingSource") }}：{{ state.source }}
+          {{ t("settings.pricingSource") }}：{{ sourceText(state.source) }}
         </n-tag>
         <span class="cell-sub">
           {{ t("settings.pricingAsOf") }}：{{ state.asOf ? fmtTime(state.asOf, true) : "—" }}

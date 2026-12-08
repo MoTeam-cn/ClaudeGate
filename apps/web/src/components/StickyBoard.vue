@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { NButton, NCard, NInput, NSelect, NTag, NTooltip } from "naive-ui";
 
 import { get, post } from "@/api/client";
+import StatusTag from "@/components/StatusTag.vue";
 import { toast } from "@/ui";
 import { useStickyDrag } from "./use-sticky-drag";
 
@@ -53,6 +54,20 @@ const { box, paths, dragFrom, dragTo, dragPath, setSessionEl, setAccountEl, star
 
 const accountOptions = computed(() => accounts.value.map((a) => ({ label: a.label, value: a.id })));
 
+/** 会话名：后端只存 id（不带语言），前缀在这里补；旧数据里已带「会话 」的去掉再补 */
+function displayLabel(e: { label: string; source: string }): string {
+  if (e.source !== "session") return e.label || t("sticky.sourceAnon");
+  const id = e.label.replace(/^会话\s*/, "");
+  return t("sticky.sessionLabel", { id });
+}
+
+/** 来源枚举上屏前翻成人话：session / key / anon */
+function sourceText(s: string): string {
+  if (s === "session") return t("sticky.sourceSession");
+  if (s === "key") return t("sticky.sourceKey");
+  return t("sticky.sourceAnon");
+}
+
 async function load(silent = false): Promise<void> {
   try {
     const r = await get<{ entries: Entry[]; accounts: AccountBrief[]; strategy: string }>("/scheduler/sticky");
@@ -73,7 +88,7 @@ async function doPin(e: Entry, accountId: string): Promise<void> {
     await post("/scheduler/sticky/pin", { sessionKey: e.sessionKey, accountId, label: e.label });
     await load();
     const acct = accounts.value.find((a) => a.id === accountId)?.label ?? "";
-    toast.success(t("sticky.pinned", { name: e.label, acct }));
+    toast.success(t("sticky.pinned", { name: displayLabel(e), acct }));
   } finally {
     busy.value = null;
   }
@@ -177,10 +192,10 @@ onBeforeUnmount(() => {
         >
           <div class="sticky-row-main">
             <div class="sticky-row-label">
-              {{ e.label }}
+              {{ displayLabel(e) }}
               <n-tag v-if="e.pinned" size="tiny" :bordered="false" type="success">{{ t("sticky.pinnedTag") }}</n-tag>
             </div>
-            <div class="sticky-row-sub mono">{{ e.sessionKey.slice(0, 10) }}… · {{ e.source }}</div>
+            <div class="sticky-row-sub mono">{{ e.sessionKey.slice(0, 10) }}… · {{ sourceText(e.source) }}</div>
           </div>
           <n-select
             :value="e.accountId ?? ''"
@@ -219,9 +234,7 @@ onBeforeUnmount(() => {
           :class="{ off: a.status !== 'active' }"
         >
           <span class="sticky-acct-label">{{ a.label }}</span>
-          <n-tag size="tiny" :bordered="false" :type="a.status === 'active' ? 'success' : 'default'">
-            {{ a.status }}
-          </n-tag>
+          <status-tag :status="a.status" size="tiny" />
         </div>
       </div>
     </div>

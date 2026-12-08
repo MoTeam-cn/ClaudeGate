@@ -1,4 +1,10 @@
 export default {
+  rule_pool_empty: "号池没有可用账号",
+  rule_account_streak: "账号连续失败",
+  rule_pool_error_rate: "全池失败率过高",
+  rule_upstream_5xx: "上游持续 5xx",
+  rule_quota_high: "额度即将耗尽",
+  rule_egress_fail: "出站（代理）探测失败",
   on: "已开启",
   off: "已关闭",
   disabledHint: "告警没开：设 ALERT_ENABLED=on 才会定时检查并推送。规则和事件照常记录。",

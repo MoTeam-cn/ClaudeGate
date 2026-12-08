@@ -118,7 +118,7 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
         lines(
           t("accounts.colUsage"),
           ...wins.map(([k, w]: [string, any]) =>
-            usageLabel(k, w) + "：" + usagePct(w) + "%" +
+            usageLabel(k, w, t) + "：" + usagePct(w) + "%" +
             (w.resetsAt
               ? " · " + t("accounts.resetsAt") + " " + fmtTime(w.resetsAt * 1000) +
                 "（" + leftText(t, w.resetsAt) + "）"

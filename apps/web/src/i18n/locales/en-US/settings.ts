@@ -1,5 +1,8 @@
 /* English — settings domain */
 export default {
+    "pricingSourceOverride": "manual override",
+    "pricingSourceCached": "cached",
+    "pricingSourceCompiled": "built into image",
     "backupTitle": "Automatic backups",
     "backupEnabled": "Back up the database daily",
     "backupAt": "At",

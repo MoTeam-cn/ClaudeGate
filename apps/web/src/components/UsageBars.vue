@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { NProgress, NText } from "naive-ui";
 import { usageLabel, usagePct, usageTone } from "@/utils/usage";
 
@@ -19,13 +20,14 @@ export interface UsageWindow {
 }
 
 const props = defineProps<{ windows: Record<string, UsageWindow> }>();
+const { t } = useI18n();
 
 const list = computed(() =>
   Object.entries(props.windows ?? {})
     .filter(([, w]) => w && w.utilization !== null && w.utilization !== undefined)
     .map(([k, w]) => ({
       key: k,
-      label: usageLabel(k, w),
+      label: usageLabel(k, w, t),
       full: w.scopeLabel ? k + "（" + w.scopeLabel + "）" : k,
       pct: usagePct(w)
     }))

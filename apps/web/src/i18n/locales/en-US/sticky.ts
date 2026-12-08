@@ -1,4 +1,8 @@
 export default {
+  sessionLabel: "session {id}",
+  sourceSession: "session header",
+  sourceKey: "API key",
+  sourceAnon: "anonymous",
   title: "Session affinity",
   hint: "Drag the dot onto an account to rebind; pinned bindings survive restarts",
   colSession: "Session",

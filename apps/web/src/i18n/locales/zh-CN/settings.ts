@@ -1,5 +1,8 @@
 /* 简体中文 —— settings 域 */
 export default {
+    "pricingSourceOverride": "手动覆盖",
+    "pricingSourceCached": "网络缓存",
+    "pricingSourceCompiled": "镜像内置",
     "backupTitle": "自动备份",
     "backupEnabled": "每天自动备份数据库",
     "backupAt": "时间",

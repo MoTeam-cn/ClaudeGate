@@ -1,4 +1,7 @@
 export default {
+  winInput: "输入",
+  winOutput: "输出",
+  winRequests: "请求",
   title: "用量与费用",
   nav: "用量与费用",
 

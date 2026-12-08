@@ -181,7 +181,7 @@ function untilText(sec: number | null | undefined): string {
       <div v-if="windows.length" class="acct-windows">
         <div v-for="w in windows" :key="w.name" class="acct-win">
           <div class="acct-win-head">
-            <span class="acct-win-name">{{ usageLabel(w.name, w) }}</span>
+            <span class="acct-win-name">{{ usageLabel(w.name, w, t) }}</span>
             <span class="acct-win-pct num" :class="'tone-' + usageTone(pct(w))">{{ pct(w) }}%</span>
           </div>
           <n-progress
@@ -205,7 +205,7 @@ function untilText(sec: number | null | undefined): string {
         <div class="acct-windows">
           <div v-for="w in insight" :key="w.window" class="acct-win">
             <div class="acct-win-head">
-              <span class="acct-win-name">{{ usageLabel(w.window, { utilization: w.utilization / 100, resetsAt: null }) }}</span>
+              <span class="acct-win-name">{{ usageLabel(w.window, { utilization: w.utilization / 100, resetsAt: null }, t) }}</span>
               <span class="dim" style="font-size: 11.5px">
                 <template v-if="w.capacityMicroUsd">
                   {{ t("accounts.insightCapacity") }} {{ fmtUsd(w.capacityMicroUsd) }}

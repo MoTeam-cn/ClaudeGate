@@ -1,4 +1,10 @@
 export default {
+  rule_pool_empty: "No usable account in the pool",
+  rule_account_streak: "Account failing repeatedly",
+  rule_pool_error_rate: "Pool error rate too high",
+  rule_upstream_5xx: "Upstream 5xx sustained",
+  rule_quota_high: "Quota nearly exhausted",
+  rule_egress_fail: "Egress (proxy) probe failing",
   on: "Enabled",
   off: "Disabled",
   disabledHint: "Alerts are off: set ALERT_ENABLED=on to evaluate and push. Rules and events are still recorded.",

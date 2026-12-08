@@ -1,4 +1,8 @@
 export default {
+  sessionLabel: "会话 {id}",
+  sourceSession: "会话头",
+  sourceKey: "API Key",
+  sourceAnon: "匿名",
   title: "会话粘性",
   hint: "拖动圆点到右边账号即可改绑；钉住的关系重启不丢",
   colSession: "会话",

@@ -52,6 +52,13 @@ const { data, run } = useAsync(() =>
 const { data: evData, run: runEvents } = useAsync(() => get<{ events: Event[]; labels: Record<string, string> }>("/alerts/events?limit=100"));
 
 const rules = computed(() => data.value?.rules ?? []);
+/* 后端给的 labels 是中文（服务端无 i18n 上下文），前端优先按 kind 翻译 */
+const KIND_KEY = (kind: string): string => "alerts.rule_" + kind;
+function ruleText(kind: string): string {
+  const key = KIND_KEY(kind);
+  const translated = t(key);
+  return translated === key ? (labels.value[kind] ?? kind) : translated;
+}
 const labels = computed(() => data.value?.labels ?? {});
 const state = computed(() => data.value?.state ?? null);
 const channels = computed(() => data.value?.channels ?? []);
@@ -107,7 +114,7 @@ async function checkNow(): Promise<void> {
 }
 
 const ruleColumns = computed<DataTableColumns<Rule>>(() => [
-  { title: t("alerts.colRule"), key: "kind", minWidth: 180, render: (r) => labels.value[r.kind] ?? r.kind },
+  { title: t("alerts.colRule"), key: "kind", minWidth: 180, render: (r) => ruleText(r.kind) },
   {
     title: t("alerts.colThreshold"),
     key: "threshold",
@@ -155,7 +162,7 @@ const ruleColumns = computed<DataTableColumns<Rule>>(() => [
 
 const eventColumns = computed<DataTableColumns<Event>>(() => [
   { title: t("alerts.colTime"), key: "firedAt", width: 170, render: (e) => fmtTime(e.firedAt * 1000, true) },
-  { title: t("alerts.colRule"), key: "kind", minWidth: 160, render: (e) => labels.value[e.kind] ?? e.kind },
+  { title: t("alerts.colRule"), key: "kind", minWidth: 160, render: (e) => ruleText(e.kind) },
   {
     title: t("alerts.colState"),
     key: "state",

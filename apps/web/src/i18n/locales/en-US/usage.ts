@@ -1,4 +1,7 @@
 export default {
+  winInput: "Input",
+  winOutput: "Output",
+  winRequests: "Requests",
   title: "Usage & cost",
   nav: "Usage & cost",
 
