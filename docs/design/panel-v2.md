@@ -371,3 +371,31 @@ POST /api/alerts/test/:channelId       发一条测试消息
 `VACUUM INTO` 每天凌晨 4 点（可改）生成一致快照，保留最近 3 份（可改）。
 关键是它把 `-wal` 里没 checkpoint 的内容一起折进去 —— 裸拷 `gateway.db` 会丢那部分。
 同一秒内多次手点也不会互相覆盖（自动加序号）。
+
+## 查询构建器（1.15.0）
+
+手写 SQL 的真正问题不是麻烦，是**改表名/列名时编译器帮不上忙**：字符串里的列名
+写错了，要等那条 SQL 执行时才炸，而且往往在低频路径上炸给用户看。
+
+`store/orm/` 学 GORM 的思路但不引依赖（core 维持零依赖）：
+
+| 能力 | 写法 |
+| --- | --- |
+| 等值 | `where({ status: "active" })` |
+| 操作符 | `where({ n: gt(0) })` —— gt/gte/lt/lte/ne/like/isNull/notNull/inList |
+| IN | `where({ id: ["a","b"] })` 或 `inList([...])` |
+| 逻辑 | 连续 `where` 是 AND，`orWhere` 是 OR |
+| 原子自增 | `increment({ request_count: 1 })` → `SET x = x + ?` |
+| 逃生舱 | `where({ raw: ["json_extract(x,'$.a') = ?", 1] })` |
+
+四条硬约束（都有测试钉着）：
+
+1. 列名必须在模型里，写错立刻抛
+2. insert/update 只认模型里的列，多传的字段告警而不是静默丢弃
+3. 没有 where 的 update/remove/increment 直接抛（防手滑全表）
+4. 构建器**不可变** —— 这条是测试逼出来的：可变版本下 `events.where({id}).update()`
+   之后再 `events.where({rule_id}).find()` 会带上上一条的 id 条件，SQL 里凭空多一个 AND
+
+已迁移：`alerts/store.ts`（21 处 SQL → 0）、`store/settings.ts`（4 → 0）。
+未迁移：`store/apikeys.ts`、`store/accounts/ops.ts`、日志写入与分析聚合 ——
+这些要么是原子累加的 upsert、要么是 GROUP BY，改造收益低于风险，留待按需分批。

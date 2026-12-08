@@ -447,3 +447,32 @@ WAL 模式下旁边还有 `gateway.db-wal`（已提交但未 checkpoint 的数�
 
 改名、删列、改约束这类破坏性变更走同文件的 `BROKEN_MIGRATIONS`（带版本号，
 按序执行一次，记在 `schema_migrations` 表里）。
+
+## 查询怎么写
+
+日常增删改查走 `store/orm`，不再手写 SQL：
+
+```ts
+import { dbTable, gt, inList, isNull } from "#core/store/orm/index";
+
+interface AccountRow extends Record<string, unknown> { id: string; status: string; error_count: number }
+const accounts = dbTable<AccountRow>(db, "accounts");
+
+accounts.where({ status: "active" }).orderBy("created_at", "desc").limit(50).find();
+accounts.where({ id }).first();
+accounts.where({ error_count: gt(0) }).count();
+accounts.insert(row);
+accounts.where({ id }).update({ status: "disabled" });
+accounts.where({ error_count: gt(0) }).increment({ error_count: 1 });  // 原子自增
+accounts.where({ id }).remove();
+```
+
+四条硬约束：
+
+1. **列名必须在模型里** —— 写错立刻抛，不等那条 SQL 跑到线上
+2. **insert/update 只认模型里的列** —— 多传的字段被忽略并 `console.warn`
+3. **没有 `where` 的 update/remove/increment 直接抛** —— 防手滑全表，真要全表得显式 `.all()`
+4. **构建器不可变** —— `where()` 返回新实例，复用 repo 时条件不会互相污染
+
+JOIN、子查询、CTE、聚合统计仍然写在 `raw.prepare` 里（`analytics/` 那些），
+硬塞进这套 DSL 只会更难读。`toSql()` 可以打出最终 SQL 与参数，调试用。

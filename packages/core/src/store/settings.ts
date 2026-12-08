@@ -1,6 +1,12 @@
-import { bind } from "./db.ts";
+import { dbTable } from "./orm/index.ts";
 import type { Database } from "./db.ts";
 
+/**
+ * 键值设置。
+ *
+ * 走 ORM：这张表只有三列，但「存在就更新、不存在就插入」以前是手写的
+ * ON CONFLICT 语句 —— 改列名时那种 SQL 最容易漏改。
+ */
 export interface SettingsStore {
   all(): Record<string, string>;
   get(key: string, fallback?: string): string | undefined;
@@ -9,51 +15,51 @@ export interface SettingsStore {
   remove(key: string): void;
 }
 
+interface SettingRow extends Record<string, unknown> {
+  key: string;
+  value: string;
+  updated_at: number;
+}
+
 export function createSettingsStore(db: Database): SettingsStore {
-  const raw = db.raw;
+  const table = dbTable<SettingRow>(db, "settings");
+  const now = (): number => Math.floor(Date.now() / 1000);
 
   function all(): Record<string, string> {
-    const rows = raw.prepare("SELECT key, value FROM settings").all() as unknown as Array<{
-      key: string;
-      value: string;
-    }>;
     const out: Record<string, string> = {};
-    for (const r of rows) out[r.key] = r.value;
+    for (const r of table.find()) out[r.key] = r.value;
     return out;
   }
 
   function get(key: string, fallback?: string): string | undefined {
-    const row = raw.prepare("SELECT value FROM settings WHERE key = ?").get(...bind([key])) as
-      | { value: string }
-      | undefined;
+    const row = table.where({ key }).first();
     return row ? row.value : fallback;
   }
 
   function set(key: string, value: string): void {
-    raw
-      .prepare(
-        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
-      )
-      .run(...bind([key, value, Math.floor(Date.now() / 1000)]));
+    const cur = table.where({ key }).first();
+    if (cur) table.where({ key }).update({ value, updated_at: now() });
+    else table.insert({ key, value, updated_at: now() });
   }
 
   function setMany(patch: Record<string, string>): void {
-    raw.exec("BEGIN");
+    /* 整批要么全成要么全不成 —— 面板一次改十几项时不能只落一半 */
+    db.raw.exec("BEGIN");
     try {
       for (const k of Object.keys(patch)) set(k, patch[k]);
-      raw.exec("COMMIT");
+      db.raw.exec("COMMIT");
     } catch (e) {
       try {
-        raw.exec("ROLLBACK");
+        db.raw.exec("ROLLBACK");
       } catch {
-        /* 忽略 */
+        /* 已经回滚过 */
       }
       throw e;
     }
   }
 
   function remove(key: string): void {
-    raw.prepare("DELETE FROM settings WHERE key = ?").run(...bind([key]));
+    table.where({ key }).remove();
   }
 
   return { all, get, set, setMany, remove };
