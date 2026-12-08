@@ -1,5 +1,6 @@
 /* 简体中文 —— nav 域 */
 export default {
+    "dispatch": "调度",
     "alerts": "告警",
     "signals": "风控信号",
     "usage": "用量与费用",

@@ -8,11 +8,10 @@ import {
 import { RefreshOutline } from "@vicons/ionicons5";
 
 import { useOverview } from "@/composables/useOverview";
-import ChartArea from "@/components/ChartArea.vue";
-import TraceGraph from "./parts/TraceGraph.vue";
+import SankeyFlow from "./parts/SankeyFlow.vue";
+import ThroughputChart from "./parts/ThroughputChart.vue";
 import OverviewPies from "./parts/OverviewPies.vue";
 import StuckList from "./parts/StuckList.vue";
-import StickyBoard from "./parts/StickyBoard.vue";
 import SpendCard from "./parts/SpendCard.vue";
 import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
@@ -151,17 +150,12 @@ const poolRows = computed(() => {
           <spend-card />
         </div>
 
-        <!-- 三张占比图：号池 / 结果 / 模型 -->
         <!-- 卡住的号（和花费卡并排，两张都是「短信息」） -->
         <div>
           <stuck-list :pool="pool" />
         </div>
 
-        <!-- 三张占比图：整行，内部自己分列 -->
-        <div class="ov-span-3">
-          <sticky-board />
-        </div>
-
+        <!-- 占比图：请求结果 / 模型分布（号池构成与上面的关键数重复，不重复摆） -->
         <div class="ov-span-3">
           <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
         </div>
@@ -259,36 +253,25 @@ const poolRows = computed(() => {
         </n-alert>
       </n-card>
 
-  <!-- 吞吐曲线：RPM/TPM 一小时走势（内存桶，重启归零） -->
+  <!-- 吞吐：RPM/TPM 一分钟桶，双线一张图 -->
   <n-card size="small" :title="t('overview.throughput')">
     <template #header-extra>
-      <n-space :size="12">
+      <n-space :size="10">
         <n-tag size="tiny" :bordered="false" type="info">RPM {{ metrics?.rpm ?? 0 }}</n-tag>
         <n-tag size="tiny" :bordered="false" type="success">TPM {{ metrics?.tpm ?? 0 }}</n-tag>
       </n-space>
     </template>
-    <template v-if="metrics && metrics.minute.length > 1">
-      <chart-area
-        :data="metrics.minute.map(b => b.requests)"
-        :times="metrics.minute.map(b => b.at)"
-        :height="96" color="#4c8dff" :label="t('overview.rpmHint')"
-      />
-      <chart-area
-        :data="metrics.minute.map(b => b.tokensIn + b.tokensOut)"
-        :times="metrics.minute.map(b => b.at)"
-        :height="96" color="#18a058" :label="t('overview.tpmHint')"
-        style="margin-top: 14px"
-      />
-    </template>
+    <throughput-chart v-if="metrics && metrics.minute.length > 1" :minute="metrics.minute" />
     <n-skeleton v-else text :repeat="2" />
   </n-card>
 
-  <!-- 请求链路拓扑：key → 账号 → 上游，悬停看单条链路 -->
+  <!-- 请求链路：桑基图，带宽 = 请求量，颜色 = 成功率 -->
   <n-card size="small" :title="t('overview.traces')">
     <template #header-extra>
-      <span class="dim" style="font-size: 11.5px">{{ traceRows.length }} 条采样</span>
+      <span class="dim" style="font-size: 11.5px">{{ t("overview.traceSamples", { n: traceRows.length }) }}</span>
     </template>
-    <trace-graph :traces="traceRows" :upstream="data?.upstreamBase" />
+    <sankey-flow v-if="traceRows.length" :traces="traceRows" :upstream="data?.upstreamBase" />
+    <div v-else class="dim" style="font-size: 12.5px">{{ t("overview.traceEmpty") }}</div>
   </n-card>
     </template>
   </div>

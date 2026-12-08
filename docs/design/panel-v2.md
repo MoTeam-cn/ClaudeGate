@@ -313,3 +313,30 @@ POST /api/alerts/test/:channelId       发一条测试消息
 `x-claude-code-session-id` 前 8 位，没有该头的走 API Key 名，再没有就是「匿名调用」。
 
 接口：`GET /api/scheduler/sticky`、`POST /api/scheduler/sticky/{pin,unpin,unpin-all}`。
+
+## 图表：为什么最后引入了 ECharts（1.13.0）
+
+概览的「请求链路」和「RPM/TPM 曲线」原先都是自绘 SVG，结论是**不值得自己造**：
+
+- 链路图 180 行，画出来三个账号挤一列、连线像毛线球，看不出流向
+- 曲线 154 行，手写的十字准星又大又笨，还要自己处理轴刻度、tooltip、响应式重排
+
+换成 ECharts（按需注册 line / pie / sankey + tooltip / legend / grid，不引编辑器、地图、WebGL）：
+
+| 图 | 之前 | 现在 |
+| --- | --- | --- |
+| 请求链路 | 自绘 SVG 拓扑 | 桑基图，带宽 = 请求量，颜色 = 成功率 |
+| RPM/TPM | 两块自绘 SVG + 十字准星 | 一张双线图，一个 tooltip 同时给两条线的读数 |
+
+代价：vendor 从 ~370 KiB 涨到 ~499 KiB（gzip 约 +50 KiB）。面板是本地工具，这个代价换掉 330 行难维护的绘图代码，值。
+
+顺带删掉两个自绘组件（ChartArea.vue、TraceGraph.vue）。
+
+## 概览页的取舍
+
+概览只放「一眼要看」的东西：四个关键数、今日花费、卡住的号、请求结果/模型分布、吞吐曲线、请求链路。
+
+移出去的东西：
+
+- **会话粘性** → 独立页面 `/dispatch`（调度）。它不是「一眼要看」，而是「出问题才翻」
+- **号池构成饼图** → 删掉，与顶部四个关键数重复

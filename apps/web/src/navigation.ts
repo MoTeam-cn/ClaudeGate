@@ -6,6 +6,7 @@ import {
   KeyOutline,
   NotificationsOutline,
   LayersOutline,
+  ShuffleOutline,
   PeopleOutline,
   PulseOutline,
   ServerOutline,
@@ -36,6 +37,8 @@ export const NAV: NavItem[] = [
   { name: "overview", path: "/overview", icon: SpeedometerOutline, group: "nav.groupMonitor" },
   /* 号池放第二位：日常最高频的动作就是看还有没有号能用 */
   { name: "accounts", path: "/accounts", icon: PeopleOutline, group: "nav.groupMonitor" },
+  /* 调度：看会话认谁、手动改绑 */
+  { name: "dispatch", path: "/dispatch", icon: ShuffleOutline, group: "nav.groupMonitor" },
   { name: "requestLogs", path: "/request-logs", icon: PulseOutline, group: "nav.groupMonitor" },
   { name: "runtimeLogs", path: "/runtime-logs", icon: TerminalOutline, group: "nav.groupMonitor" },
   /* 花钱的事放监控组：跟请求量一起看才有意义 */

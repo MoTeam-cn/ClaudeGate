@@ -1,5 +1,14 @@
 /* 简体中文 —— overview 域 */
 export default {
+    "dispatch": "调度",
+    "traceTokensK": "{n}k token",
+    "traceReqs": "请求",
+    "traceErrors": "{n} 次失败",
+    "traceAllOk": "全部成功",
+    "traceSomeFail": "部分失败",
+    "traceAllFail": "全部失败",
+    "traceWidth": "带宽 = 请求量",
+    "traceSamples": "{n} 条采样",
     "spendToday": "今日花费（API 等值）",
     "spendReqs": "次请求",
     "spendUnpriced": "{n} 次未定价（金额按 0 记）",

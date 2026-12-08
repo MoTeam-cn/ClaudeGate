@@ -18,6 +18,7 @@
     "axios": "^1.7.9",
     "codemirror": "^6.0.2",
     "dompurify": "^3.5.1",
+    "echarts": "^5.6.0",
     "marked": "^18.4.0",
     "naive-ui": "^2.45.3",
     "pinia": "^3.0.1",

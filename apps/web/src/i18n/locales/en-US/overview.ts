@@ -1,5 +1,14 @@
 /* English — overview domain */
 export default {
+    "dispatch": "Dispatch",
+    "traceTokensK": "{n}k tokens",
+    "traceReqs": "requests",
+    "traceErrors": "{n} failed",
+    "traceAllOk": "all ok",
+    "traceSomeFail": "some failed",
+    "traceAllFail": "all failed",
+    "traceWidth": "width = volume",
+    "traceSamples": "{n} samples",
     "spendToday": "Today's cost (API equivalent)",
     "spendReqs": "requests",
     "spendUnpriced": "{n} unpriced (counted as $0)",

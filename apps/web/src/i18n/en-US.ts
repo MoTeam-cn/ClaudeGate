@@ -16,6 +16,7 @@ import update from "./locales/en-US/update";
 import settings from "./locales/en-US/settings";
 import usage from "./locales/en-US/usage";
 import sticky from "./locales/en-US/sticky";
+import dispatch from "./locales/en-US/dispatch";
 import signals from "./locales/en-US/signals";
 import alerts from "./locales/en-US/alerts";
 
@@ -39,6 +40,7 @@ export default {
   settings,
   usage,
   sticky,
+  dispatch,
   signals,
   alerts,
 };

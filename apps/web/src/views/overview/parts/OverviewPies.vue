@@ -56,24 +56,15 @@ const modelSlices = computed<Slice[]>(() => {
 </script>
 
 <template>
-  <n-grid :cols="3" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
-    <n-gi span="3 s:3 m:1 l:1">
-      <n-card size="small" :title="t('overview.poolTitle')">
-        <pie-chart v-if="poolSlices.length" :items="poolSlices" :caption="t('overview.pieAccounts')" />
-        <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.pieEmpty") }}</div>
-      </n-card>
-    </n-gi>
-    <n-gi span="3 s:3 m:1 l:1">
-      <n-card size="small" :title="t('overview.pieResults')">
-        <pie-chart v-if="resultSlices.length" :items="resultSlices" :caption="t('overview.pieRequests')" />
-        <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.pieEmpty") }}</div>
-      </n-card>
-    </n-gi>
-    <n-gi span="3 s:3 m:1 l:1">
-      <n-card size="small" :title="t('overview.pieModels')">
-        <pie-chart v-if="modelSlices.length" :items="modelSlices" :caption="t('overview.pieCalls')" />
-        <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.pieEmpty") }}</div>
-      </n-card>
-    </n-gi>
-  </n-grid>
+  <!-- 号池构成与顶部四个关键数重复，不再摆一张饼 -->
+  <div class="ov-grid ov-grid-2">
+    <n-card size="small" :title="t('overview.pieResults')">
+      <pie-chart v-if="resultSlices.length" :items="resultSlices" :caption="t('overview.pieRequests')" />
+      <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.pieEmpty") }}</div>
+    </n-card>
+    <n-card size="small" :title="t('overview.pieModels')">
+      <pie-chart v-if="modelSlices.length" :items="modelSlices" :caption="t('overview.pieCalls')" />
+      <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.pieEmpty") }}</div>
+    </n-card>
+  </div>
 </template>

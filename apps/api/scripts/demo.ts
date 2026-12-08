@@ -167,7 +167,8 @@ function seed(): void {
   /* 铺到最近 55 分钟里：只塞「现在」的话曲线只有一个点，看着像没数据 */
   for (let i = 0; i < 180; i++) {
     const ok = i % 7 !== 0;
-    const back = Math.floor(i / 3.4) * 60_000 + (i % 3) * 17_000;
+    /* 每分钟最多一个点：同一分钟塞三个点会让 x 轴出现重复标签 */
+    const back = Math.floor(i / 3) * 60_000;
     runtime.ctx.metrics.record({
       at: now - back,
       key: i % 6 === 0 ? k2.name : k1.name,
@@ -207,7 +208,8 @@ function seed(): void {
   settings.setMany({ guardMode: "strict", stegoMode: "block", reqIdInResponse: "error", logRetentionDays: 14, runtimeLogMax: 20000 });
   logs.flush();
 
-  console.log("已播种：" + accounts.list().length + " 个账号、" + keys.list().length + " 个 Key、60 条请求日志");
+  const snap = runtime.ctx.metrics.snapshot();
+  console.log("已播种：" + accounts.list().length + " 个账号、" + keys.list().length + " 个 Key、60 条请求日志；metrics: " + snap.minute.length + " 分桶 / " + snap.traces.length + " 条链路");
 }
 
 seed();
@@ -254,11 +256,7 @@ process.on("SIGINT", () => {
     /* 钉一个：面板上直接能看到「已钉住」的样子 */
     const pinnedKey = createHash("sha256").update("demo-session-55aa44bb").digest("hex").slice(0, 32);
     const backup = runtime.ctx.accounts.list().find((x) => x.label.startsWith("备用号"));
-    console.log("DEBUG backup =", backup?.label ?? "(none)", "| scheduler.pin 存在:", typeof runtime.ctx.scheduler.pin);
-    if (backup) {
-      const pinned = runtime.ctx.scheduler.pin(pinnedKey, backup.id, "会话 55aa44bb");
-      console.log("DEBUG pin 结果 =", pinned?.accountLabel ?? "(null)");
-    }
+    if (backup) runtime.ctx.scheduler.pin(pinnedKey, backup.id, "会话 55aa44bb");
   } catch (err) {
     console.warn("演示粘性写入失败：", err instanceof Error ? err.message : err);
   }

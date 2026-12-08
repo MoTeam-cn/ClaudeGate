@@ -16,6 +16,7 @@ import update from "./locales/zh-CN/update";
 import settings from "./locales/zh-CN/settings";
 import usage from "./locales/zh-CN/usage";
 import sticky from "./locales/zh-CN/sticky";
+import dispatch from "./locales/zh-CN/dispatch";
 import signals from "./locales/zh-CN/signals";
 import alerts from "./locales/zh-CN/alerts";
 
@@ -39,6 +40,7 @@ export default {
   settings,
   usage,
   sticky,
+  dispatch,
   signals,
   alerts,
 };
