@@ -1,9 +1,16 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { bind } from "./db.ts";
 /**
  * 内存请求桶（不落库）。
  *
  * 面板概览需要 RPM/TPM 曲线与「每个请求走了哪个 key → 哪个账号」的链路，
  * 这些是短时高频数据，写 SQLite 反而浪费 —— 环形桶 + 最近 N 条链路即可。
- * 重启归零是有意为之：曲线看的是「现在」不是历史。
+ *
+ * 但**重启后从零开始**这件事不能接受：曲线看的是「最近一小时」，
+ * 重启一下前面全空，看着像网关刚崩过。原始明细本来就在 request_logs 里，
+ * 所以启动时用 warmMetrics() 把它们折回桶里 —— 桶本身仍然不落库，
+ * 只是一次性从持久层重建，代价是一条走索引的 SELECT。
  *
  * 两组桶：
  *   minute: 60 个 1 分钟桶（1 小时曲线）
@@ -66,6 +73,9 @@ export interface Metrics {
 }
 
 const MINUTE_BUCKETS = 60;
+
+/** 回填窗口：正好覆盖 minute 桶的长度（1 小时） */
+export const WARM_WINDOW_MS = MINUTE_BUCKETS * 60_000;
 const TENSEC_BUCKETS = 36;
 const TRACE_MAX = 200;
 
@@ -124,4 +134,68 @@ export function createMetrics(): Metrics {
       return { minute: [...minute], tenSec: [...tenSec], traces: traces.slice(0, 60), rpm, tpm };
     }
   };
+}
+
+interface WarmRow {
+  ts: number;
+  api_key_name: string | null;
+  api_key_id: string | null;
+  account_id: string | null;
+  account_label: string | null;
+  model: string | null;
+  status: number | null;
+  outcome: string | null;
+  duration_ms: number | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+}
+
+/**
+ * 用 request_logs 重建曲线与链路。
+ *
+ * 两个必须守住的点：
+ *  1. **按 ts 升序喂**给 record() —— 桶是按「时间不倒退」增量维护的，
+ *     乱序会把同一分钟的请求拆成好几个桶，曲线就会锯齿乱跳
+ *  2. ts 兼容秒级老数据（早期版本存过秒），否则回填出 1970 年的桶
+ */
+export function warmMetrics(metrics: Metrics, raw: DatabaseSync, sinceMs: number): number {
+  let rows: WarmRow[];
+  try {
+    /*
+     * 下界取「毫秒值」与「秒值」里更小的那个：早期版本存过秒级 ts，
+     * 直接拿毫秒阈值去筛会把它们全过滤掉（1.7e9 < 1.7e12），
+     * 表现就是「老数据回填不进去」。真正的窗口过滤在下面按毫秒统一做。
+     */
+    const floor = Math.min(sinceMs, Math.floor(sinceMs / 1000));
+    rows = raw
+      .prepare(
+        "SELECT ts, api_key_name, api_key_id, account_id, account_label, model, status, outcome, duration_ms, prompt_tokens, completion_tokens " +
+          "FROM request_logs WHERE ts >= ? ORDER BY ts ASC LIMIT 20000"
+      )
+      .all(...bind([floor])) as unknown as WarmRow[];
+  } catch {
+    /* 老库缺列时宁可空着启动，也别把服务拖垮 */
+    return 0;
+  }
+
+  let warmed = 0;
+  for (const r of rows) {
+    const at = r.ts < 1e12 ? r.ts * 1000 : r.ts;
+    if (at < sinceMs) continue;
+    warmed++;
+    metrics.record({
+      at,
+      key: r.api_key_name || r.api_key_id || "未认证",
+      account: r.account_label || r.account_id || "未分配",
+      model: r.model ?? "",
+      status: Number(r.status ?? 0),
+      tokensIn: Number(r.prompt_tokens ?? 0),
+      tokensOut: Number(r.completion_tokens ?? 0),
+      ms: Number(r.duration_ms ?? 0),
+      forwarded: !!r.account_id,
+      chain: []
+    });
+  }
+  /* 返回真正进桶的条数 —— 查出来的行数会因为窗口过滤而偏大，日志里报那个数会误导 */
+  return warmed;
 }

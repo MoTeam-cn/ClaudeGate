@@ -13,7 +13,7 @@ import { createScheduler } from "./pool/scheduler.ts";
 import { createCredentialManager } from "./pool/credentials.ts";
 import { createTokenRefreshLoop } from "./pool/refresh-loop.ts";
 import { createUsageLoop } from "./pool/usage-loop.ts";
-import { createMetrics } from "./store/metrics.ts";
+import { createMetrics, warmMetrics, WARM_WINDOW_MS } from "./store/metrics.ts";
 import { createPricing } from "./pricing/index.ts";
 import { recordSamples, pruneSamples } from "./analytics/quota-insight.ts";
 import { createBackupLoop } from "./backup/index.ts";
@@ -216,6 +216,13 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
      早建一步就会绕过代理直连，正好踩中这个项目最想避免的坑 */
   const modelCatalog = createModelCatalog(cfg, log);
   const metrics = createMetrics();
+
+  /*
+   * 曲线与链路是内存态，但明细在库里 —— 重启后不回填的话，
+   * 概览会显示「最近一小时没有任何请求」，看着像网关刚挂过。
+   */
+  const warmed = warmMetrics(metrics, db.raw, Date.now() - WARM_WINDOW_MS);
+  if (warmed > 0) log.info("吞吐曲线：从 request_logs 回填 " + warmed + " 条（近 1 小时）");
 
   const pricing = createPricing(cfg, settings);
   /*
