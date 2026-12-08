@@ -47,3 +47,22 @@
   max-height: 200px;
   overflow: auto;
 }
+
+/* ---- 库文件信息条 ---- */
+/* 路径很长（/data/gateway.db 或 Windows 绝对路径），必须允许折行并撑满一行，
+   不能塞进卡片 header —— 那会把它自己挤成竖排、顺带把标题也压扁 */
+.db-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+}
+
+.db-file-path {
+  min-width: 0;
+  word-break: break-all;
+}
+
+.db-file-size { opacity: 0.66; white-space: nowrap; }

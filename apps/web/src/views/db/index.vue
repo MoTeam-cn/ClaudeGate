@@ -192,16 +192,18 @@ const scrollX = computed(() => tableScrollX(columns.value as never, 640));
       {{ t("db.freshWarn", { dir: schema.dataDir }) }}
     </n-alert>
 
+    <div v-if="schema" class="db-file">
+      <span class="db-file-path mono">{{ schema.file }}</span>
+      <span class="db-file-size">
+        {{ fmtBytes(schema.size) }}<template v-if="schema.walSize"> + WAL {{ fmtBytes(schema.walSize) }}</template>
+      </span>
+      <n-tag size="tiny" :bordered="false" :type="schema.writable ? 'warning' : 'default'">
+        {{ schema.writable ? t("db.writable") : t("db.readonly") }}
+      </n-tag>
+    </div>
+
     <div class="db-layout">
       <n-card size="small" :title="t('db.tables')" class="db-side">
-        <template #header-extra>
-          <span v-if="schema" class="mono dim" style="font-size: 11.5px">
-            {{ schema.file }} · {{ fmtBytes(schema.size) }}<template v-if="schema.walSize"> + WAL {{ fmtBytes(schema.walSize) }}</template>
-          </span>
-          <n-tag v-if="schema" size="tiny" :bordered="false" :type="schema.writable ? 'warning' : 'default'">
-            {{ schema.writable ? t("db.writable") : t("db.readonly") }}
-          </n-tag>
-        </template>
         <div class="db-list">
           <div
             v-for="info in schema?.tables ?? []"

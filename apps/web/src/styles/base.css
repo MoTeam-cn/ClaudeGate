@@ -231,8 +231,23 @@ body {
   overflow: hidden;
 }
 
-.app-header-nav { padding: 0 10px; }
-.app-header-nav .n-menu { --n-item-height: 34px; }
+.app-header-nav {
+  padding: 0 10px;
+  /* 放不下时横向滚动，而不是把每一项压成 Overvi... */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app-header-nav::-webkit-scrollbar { display: none; }
+
+.app-header-nav .n-menu {
+  --n-item-height: 34px;
+  flex-wrap: nowrap;
+}
+
+/* 菜单项不许被压缩：英文标签比中文长一倍，一压缩就全是省略号 */
+.app-header-nav .n-menu-item { flex: 0 0 auto; }
+.app-header-nav .n-menu-item-content-header { white-space: nowrap; }
 
 /* 右上角的全局加载状态 */
 .net-indicator {
