@@ -1,0 +1,15 @@
+/* 告警页：通道那一小块稍微收紧一点，表格沿用全局 */
+
+.alerts-channel {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.alerts-ch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}

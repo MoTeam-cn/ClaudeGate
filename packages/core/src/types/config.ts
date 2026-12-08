@@ -90,6 +90,13 @@ export interface Config {
   /** 拉取失败是否直接报错（默认 false：静默回退到旧价） */
   pricingStrict: boolean;
 
+  /** 告警总开关 */
+  alertEnabled: boolean;
+  /** 一个默认 webhook 通道（配了就在启动时自动建） */
+  alertWebhookUrl: string;
+  /** 全局冷却（秒） */
+  alertCooldownSec: number;
+
   upstreamBase: string;
   upstreamProxy: string;
   /** 上游通道：auto / https / fetch */

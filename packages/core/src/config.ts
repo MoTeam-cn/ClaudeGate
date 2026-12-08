@@ -147,6 +147,10 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     pricingRefreshSec: Math.max(0, num(env.PRICING_REFRESH_SEC, 21600)),
     pricingStrict: bool(env.PRICING_STRICT, false),
 
+    alertEnabled: bool(env.ALERT_ENABLED, false),
+    alertWebhookUrl: (env.ALERT_WEBHOOK_URL ?? "").trim(),
+    alertCooldownSec: Math.max(60, num(env.ALERT_COOLDOWN_SEC, 1800)),
+
     upstreamBase: stripSlash(env.UPSTREAM_BASE ?? PROD.BASE_API_URL),
     upstreamProxy: firstNonEmpty([
     env.UPSTREAM_PROXY,

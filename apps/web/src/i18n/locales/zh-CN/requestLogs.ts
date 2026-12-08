@@ -1,5 +1,13 @@
 /* 简体中文 —— requestLogs 域 */
 export default {
+    "colPath": "路径",
+    "detail": "详情",
+    "detailTitle": "请求详情",
+    "detailTokens": "Token 与金额",
+    "detailUpstream": "上游回执",
+    "detailReqId": "上游请求 ID",
+    "detailRate": "限流头",
+    "detailEmpty": "没有这条记录",
   
     "title": "请求日志",
     "subtitle": "每次转发的结果（共 {n} 条）",

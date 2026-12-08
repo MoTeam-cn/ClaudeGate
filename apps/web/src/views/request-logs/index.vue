@@ -6,6 +6,7 @@ import { NSkeleton,
   NButton, NCard, NDataTable, NEmpty, NGi, NGrid, NInput, NSelect, NSpace, NSpin, NTag
 } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
+import RequestDetail from "./parts/RequestDetail.vue";
 
 import { useAsync } from "@/composables/useAsync";
 import { useIsMobile } from "@/composables/useMedia";
@@ -188,7 +189,28 @@ const columns = computed<DataTableColumns<Row>>(() => [
   }
 ]);
 
-const scrollX = computed(() => tableScrollX(columns.value as any));
+/* 详情抽屉：日志是「一条接一条看」的，抽屉不遮挡列表 */
+const detailId = ref<string | null>(null);
+const detailShow = ref(false);
+function openDetail(r: Row): void {
+  detailId.value = r.id;
+  detailShow.value = true;
+}
+
+/* 行尾的「详情」：点开右侧抽屉看完整链路 */
+const columnsWithDetail = computed<DataTableColumns<Row>>(() => [
+  ...columns.value,
+  {
+    title: "",
+    key: "__detail",
+    width: 70,
+    fixed: "right" as const,
+    render: (r) =>
+      h(NButton, { size: "tiny", quaternary: true, onClick: () => openDetail(r) }, { default: () => t("requestLogs.detail") })
+  }
+]);
+
+const scrollX = computed(() => tableScrollX(columnsWithDetail.value as any));
 /* 同运行日志：内高固定，表格自己滚 */
 const tableMaxH = useTableHeight(340);
 
@@ -229,7 +251,7 @@ onMounted(() => void load());
 
       <n-data-table
         v-else-if="!isMobile"
-        :columns="columns"
+        :columns="columnsWithDetail"
         :data="rows"
         :bordered="false"
         size="small"
@@ -260,5 +282,8 @@ onMounted(() => void load());
         </n-card>
       </n-space>
     </n-card>
+
+    <!-- 详情抽屉放在页面末尾：塞进 v-if 链中间会破坏相邻关系 -->
+    <request-detail v-model:show="detailShow" :id="detailId" />
   </div>
 </template>

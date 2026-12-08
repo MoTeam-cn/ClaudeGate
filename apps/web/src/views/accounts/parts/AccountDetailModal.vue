@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NDivider, NModal, NProgress, NSpace, NStatistic, NTag, NTooltip
@@ -9,8 +9,10 @@ import CopyField from "@/components/CopyField.vue";
 import StatusTag from "@/components/StatusTag.vue";
 import { useNow } from "@/composables/useNow";
 import { fmtTime, remainingText } from "@/utils/format";
+import { fmtUsd } from "@/utils/money";
 import { usageLabel, usagePct, usageTone } from "@/utils/usage";
 import { planLabel, planTone } from "@/utils/plan";
+import { get } from "@/api/client";
 import type { Account } from "../types";
 
 /**
@@ -21,6 +23,32 @@ import type { Account } from "../types";
  * 都是 naive-ui 原生件，跟面板其它弹窗一致。
  */
 const props = defineProps<{ account: Account | null }>();
+
+/** 额度洞察：1% 额度值多少钱、预计什么时候耗尽（样本不足时后端给 null，面板就不显示数字） */
+interface InsightWindow {
+  window: string;
+  utilization: number;
+  capacityMicroUsd: number | null;
+  usedMicroUsd: number;
+  samples: number;
+  exhaustAt: number | null;
+}
+const insight = ref<InsightWindow[]>([]);
+
+watch(
+  () => props.account?.id,
+  async (id) => {
+    insight.value = [];
+    if (!id) return;
+    try {
+      const r = await get<{ windows: InsightWindow[] }>("/usage/insight/one?id=" + id);
+      insight.value = (r as unknown as { windows: InsightWindow[] }).windows ?? [];
+    } catch {
+      /* 洞察是附加信息，取不到就不显示 */
+    }
+  },
+  { immediate: true }
+);
 const { t } = useI18n();
 const now = useNow();
 const show = defineModel<boolean>("show", { default: false });
@@ -170,6 +198,30 @@ function untilText(sec: number | null | undefined): string {
         </div>
       </div>
       <div v-else class="dim" style="font-size: 12.5px">{{ t("accounts.detailNoWindows") }}</div>
+
+      <!-- 额度洞察：1% 值多少钱、大概什么时候用完 -->
+      <template v-if="insight.some((i) => i.capacityMicroUsd || i.exhaustAt)">
+        <n-divider style="margin: 14px 0 10px">{{ t("accounts.detailInsight") }}</n-divider>
+        <div class="acct-windows">
+          <div v-for="w in insight" :key="w.window" class="acct-win">
+            <div class="acct-win-head">
+              <span class="acct-win-name">{{ w.window }}</span>
+              <span class="dim" style="font-size: 11.5px">
+                <template v-if="w.capacityMicroUsd">
+                  {{ t("accounts.insightCapacity") }} {{ fmtUsd(w.capacityMicroUsd) }}
+                </template>
+                <template v-else>{{ t("accounts.insightNoSample") }}</template>
+              </span>
+            </div>
+            <div v-if="w.exhaustAt" class="acct-win-foot dim">
+              {{ t("accounts.insightExhaustAt") }} {{ fmtTime(w.exhaustAt * 1000) }}
+            </div>
+            <div class="acct-win-foot dim">
+              {{ t("accounts.insightUsed") }} {{ fmtUsd(w.usedMicroUsd) }} · {{ t("accounts.insightSamples", { n: w.samples }) }}
+            </div>
+          </div>
+        </div>
+      </template>
     </template>
   </n-modal>
 </template>

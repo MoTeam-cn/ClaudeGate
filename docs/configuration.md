@@ -405,3 +405,17 @@ MODEL_DISABLED=claude-fable-5,claude-fable-5-1,claude-mythos-5,claude-mythos-5-1
 **镜像内置**的（打包时从 `pricing` 分支取的最新 json）。
 
 手改的价格存在 `settings` 里，所以「立即同步」永远不会覆盖它们。
+
+## 告警
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `ALERT_ENABLED` | `off` | 总开关。关着时规则和事件照常记录，只是不推送 |
+| `ALERT_WEBHOOK_URL` | 空 | 启动时自动建一个默认 webhook 通道 |
+| `ALERT_COOLDOWN_SEC` | `1800` | 全局冷却（秒） |
+
+内置六条规则：号池没有可用账号、账号连续失败、全池失败率过高、上游持续 5xx、额度即将耗尽、
+出站（代理）探测失败。条件消失时会发一条「已恢复」。
+
+额度采样（用于算「1% 额度值多少钱」）跟着额度轮询走：每查完一个号落一行
+`usage_samples`，保留 90 天。

@@ -36,7 +36,9 @@ export function createUsageLoop(
   cfg: Config,
   log: Logger,
   accounts: AccountStore,
-  refreshUsage: (acc: Account, timeoutMs?: number) => Promise<UsageRefresh>
+  refreshUsage: (acc: Account, timeoutMs?: number) => Promise<UsageRefresh>,
+  /** 每查完一个号回调一次 —— 额度采样表靠它攒数据（折算成美元要两次快照相减） */
+  onRefreshed?: (acc: Account) => void
 ): UsageLoop {
   let timer: NodeJS.Timeout | null = null;
   let busy = false;
@@ -60,6 +62,7 @@ export function createUsageLoop(
       for (const acc of targets) {
         try {
           await refreshUsage(acc, 15000);
+          onRefreshed?.(acc);
         } catch {
           failed++;
         }

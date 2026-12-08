@@ -25,6 +25,10 @@ export interface RequestLogInput {
   cacheReadTokens: number;
   errorMessage: string | null;
   userAgent: string | null;
+  /** 上游的 request-id（报障时唯一有用的东西） */
+  upstreamRequestId?: string | null;
+  /** 限流相关响应头快照（JSON，截断），风控分析用 */
+  rateLimitSnapshot?: string | null;
 }
 
 export interface RequestLogQuery {

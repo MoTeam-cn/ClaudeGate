@@ -33,7 +33,9 @@ const VIEW_STYLES: Record<string, () => Promise<unknown>> = {
   files: () => import("@/views/files/styles.scss"),
   settings: () => import("@/views/settings/styles.scss"),
   templates: () => import("@/views/templates/styles.scss"),
-  usage: () => import("@/views/usage/styles.scss")
+  usage: () => import("@/views/usage/styles.scss"),
+  alerts: () => import("@/views/alerts/styles.scss"),
+  signals: () => import("@/views/signals/styles.scss")
 };
 
 const VIEWS: Record<string, () => Promise<unknown>> = {
@@ -47,7 +49,9 @@ const VIEWS: Record<string, () => Promise<unknown>> = {
   files: () => import("@/views/files/index.vue"),
   api: () => import("@/views/api-docs/index.vue"),
   settings: () => import("@/views/settings/index.vue"),
-  usage: () => import("@/views/usage/index.vue")
+  usage: () => import("@/views/usage/index.vue"),
+  alerts: () => import("@/views/alerts/index.vue"),
+  signals: () => import("@/views/signals/index.vue")
 };
 
 const routes: RouteRecordRaw[] = [

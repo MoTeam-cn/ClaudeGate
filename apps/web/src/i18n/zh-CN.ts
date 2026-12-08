@@ -15,6 +15,8 @@ import templates from "./locales/zh-CN/templates";
 import update from "./locales/zh-CN/update";
 import settings from "./locales/zh-CN/settings";
 import usage from "./locales/zh-CN/usage";
+import signals from "./locales/zh-CN/signals";
+import alerts from "./locales/zh-CN/alerts";
 
 /* 简体中文全集：按域拆在 locales/zh-CN/，这里只做拼装 */
 export default {
@@ -35,4 +37,6 @@ export default {
   update,
   settings,
   usage,
+  signals,
+  alerts,
 };

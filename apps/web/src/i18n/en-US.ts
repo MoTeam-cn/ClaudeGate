@@ -15,6 +15,8 @@ import templates from "./locales/en-US/templates";
 import update from "./locales/en-US/update";
 import settings from "./locales/en-US/settings";
 import usage from "./locales/en-US/usage";
+import signals from "./locales/en-US/signals";
+import alerts from "./locales/en-US/alerts";
 
 /* English全集：按域拆在 locales/en-US/，这里只做拼装 */
 export default {
@@ -35,4 +37,6 @@ export default {
   update,
   settings,
   usage,
+  signals,
+  alerts,
 };

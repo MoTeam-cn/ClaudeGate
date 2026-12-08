@@ -4,6 +4,7 @@ import {
   DocumentTextOutline,
   FolderOpenOutline,
   KeyOutline,
+  NotificationsOutline,
   LayersOutline,
   PeopleOutline,
   PulseOutline,
@@ -39,6 +40,9 @@ export const NAV: NavItem[] = [
   { name: "runtimeLogs", path: "/runtime-logs", icon: TerminalOutline, group: "nav.groupMonitor" },
   /* 花钱的事放监控组：跟请求量一起看才有意义 */
   { name: "usage", path: "/usage", icon: CashOutline, group: "nav.groupMonitor" },
+  /* 风控信号与告警是一对：一个用来看趋势，一个用来「坏了喊我」 */
+  { name: "signals", path: "/signals", icon: PulseOutline, group: "nav.groupMonitor" },
+  { name: "alerts", path: "/alerts", icon: NotificationsOutline, group: "nav.groupMonitor" },
   { name: "keys", path: "/keys", icon: KeyOutline, group: "nav.groupConfig" },
   { name: "templates", path: "/templates", icon: ColorPaletteOutline, group: "nav.groupSystem" },
   /* 自助排查用：直接看库和文件，省得为了查一个字段去登服务器 */

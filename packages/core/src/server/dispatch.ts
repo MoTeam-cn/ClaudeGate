@@ -29,6 +29,34 @@ export interface DispatcherDeps {
   metrics: Metrics;
 }
 
+/** 取一个响应头（node 的 getHeader 可能返回字符串数组） */
+function headerOf(res: ServerResponse, name: string): string | null {
+  const v = res.getHeader(name);
+  if (typeof v === "string") return v.slice(0, 200);
+  if (Array.isArray(v)) return v.join(", ").slice(0, 200);
+  return null;
+}
+
+/**
+ * 限流相关响应头快照。
+ * 风控分析要回答「同样的号，什么时候开始被限流」，靠的就是这些头的时间序列。
+ * 截断到 1KB —— 再长也没人看，但每行日志都存一份会白占空间。
+ */
+function rateHeaders(res: ServerResponse): string | null {
+  try {
+    const all = res.getHeaders();
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(all)) {
+      if (!k.startsWith("anthropic-ratelimit") && k !== "retry-after") continue;
+      out[k] = String(Array.isArray(v) ? v.join(",") : v);
+    }
+    const text = Object.keys(out).length ? JSON.stringify(out) : "";
+    return text ? text.slice(0, 1024) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createDispatcher(deps: DispatcherDeps) {
   const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics } = deps;
 
@@ -154,7 +182,9 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
         cacheCreationTokens: tracker.cacheCreationTokens,
         cacheReadTokens: tracker.cacheReadTokens,
         errorMessage: tracker.errorMessage,
-        userAgent: String(req.headers["user-agent"] ?? "") || null
+        userAgent: String(req.headers["user-agent"] ?? "") || null,
+        upstreamRequestId: headerOf(res, "request-id") ?? headerOf(res, "anthropic-request-id"),
+        rateLimitSnapshot: rateHeaders(res)
       });
     } catch (e) {
       log.error("request log write failed: " + (e instanceof Error ? e.message : String(e)));

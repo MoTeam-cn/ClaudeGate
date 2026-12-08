@@ -141,6 +141,26 @@ const ROUTES: Mapping[] = [
   { method: "POST", url: "/api/pricing/test", action: "pricing.test" },
   { method: "GET", url: "/api/usage/money", action: "usage.money" },
 
+  /* 告警 */
+  { method: "GET", url: "/api/alerts/rules", action: "alerts.rules" },
+  { method: "POST", url: "/api/alerts/rules", action: "alerts.saveRule" },
+  { method: "DELETE", url: "/api/alerts/rules/:id", action: "alerts.deleteRule", fromParams: ["id"] },
+  { method: "GET", url: "/api/alerts/events", action: "alerts.events" },
+  { method: "POST", url: "/api/alerts/channels", action: "alerts.saveChannel" },
+  { method: "DELETE", url: "/api/alerts/channels/:id", action: "alerts.deleteChannel", fromParams: ["id"] },
+  { method: "POST", url: "/api/alerts/test", action: "alerts.test" },
+  { method: "POST", url: "/api/alerts/check", action: "alerts.check" },
+
+  /* 风控信号 + 请求下钻 + 额度洞察 + 出站探测 */
+  { method: "GET", url: "/api/signals/failures", action: "signals.failures" },
+  { method: "GET", url: "/api/signals/anomalies", action: "signals.anomalies" },
+  { method: "GET", url: "/api/signals/timeline", action: "signals.timeline" },
+  { method: "GET", url: "/api/logs/request", action: "logs.request" },
+  { method: "GET", url: "/api/usage/insight", action: "usage.insight" },
+  { method: "GET", url: "/api/usage/insight/one", action: "usage.insight.one" },
+  { method: "GET", url: "/api/probe/egress", action: "probe.egress" },
+  { method: "POST", url: "/api/probe/run", action: "probe.run" },
+
   { method: "GET", url: "/api/settings", action: "settings" },
   { method: "POST", url: "/api/settings", action: "settings.save" },
   { method: "GET", url: "/api/admin/key", action: "admin.keyinfo" },

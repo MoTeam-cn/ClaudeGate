@@ -65,6 +65,26 @@ function seed(): void {
   accounts.saveUsage(a1.id, usage({ five_hour: [0.62, 3 * 3600], seven_day: [0.31, 4 * 86400] }, "max_20x"));
   for (let i = 0; i < 128; i++) accounts.bumpRequest(a1.id);
 
+  /* ---------- 额度采样（演示「1% 额度值多少钱」）----------
+     折算必须有两次快照相减，所以这里造两个历史点：
+     a1 的 5h 窗口从 50% 涨到 62%，期间那些请求的成本就是 Δusd。
+     注意：ts 用毫秒 —— 要和 request_logs.ts 一致。 */
+  try {
+    const fiveReset = (accounts.list().find((x) => x.id === a1.id)?.usage?.windows?.five_hour?.resetsAt ?? null) as number | null;
+    if (fiveReset) {
+      const ins = runtime.ctx.db.raw.prepare(
+        "INSERT INTO usage_samples (account_id, ts, window, utilization, resets_at) VALUES (?,?,?,?,?)"
+      );
+      ins.run(a1.id, now - 50 * 60_000, "five_hour", 0.5, fiveReset);
+      ins.run(a1.id, now - 5 * 60_000, "five_hour", 0.62, fiveReset);
+      /* 再放一段跨过窗口重置的：它必须被折算逻辑丢弃 */
+      ins.run(a1.id, now - 6 * 3_600_000, "five_hour", 0.2, fiveReset - 3600);
+      ins.run(a1.id, now - 5 * 3_600_000, "five_hour", 0.45, fiveReset);
+    }
+  } catch (err) {
+    console.warn("演示采样写入失败：", err instanceof Error ? err.message : err);
+  }
+
   const a2 = accounts.create({ label: "备用号", kind: "oauth", accessToken: "demo-a2", refreshToken: "demo-r2", expiresAt: nowSec + 5400, scope: "user:inference" });
   accounts.update(a2.id, { email: "backup@example.com" });
   accounts.saveUsage(a2.id, usage({ five_hour: [0.12, 4 * 3600], seven_day: [0.08, 6 * 86400] }, "pro"));
@@ -218,3 +238,4 @@ console.log([
 process.on("SIGINT", () => {
   void app.close().then(() => runtime.close()).then(() => process.exit(0));
 });
+

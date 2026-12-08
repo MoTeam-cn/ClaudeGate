@@ -1,5 +1,7 @@
 /* English — nav domain */
 export default {
+    "alerts": "Alerts",
+    "signals": "Signals",
     "usage": "Usage & cost",
   
     "overview": "Overview",

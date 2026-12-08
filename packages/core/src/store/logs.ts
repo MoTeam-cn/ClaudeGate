@@ -60,8 +60,8 @@ export function createLogStore(db: Database): LogStore {
   function writeRequest(input: RequestLogInput): void {
     raw
       .prepare(
-        "INSERT OR REPLACE INTO request_logs (id, ts, client_ip, api_key_id, api_key_name, protocol, method, path, model, upstream_model, account_id, account_label, status, outcome, block_reason, block_detail, duration_ms, stream, prompt_tokens, completion_tokens, cache_creation_tokens, cache_read_tokens, error_message, user_agent) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT OR REPLACE INTO request_logs (id, ts, client_ip, api_key_id, api_key_name, protocol, method, path, model, upstream_model, account_id, account_label, status, outcome, block_reason, block_detail, duration_ms, stream, prompt_tokens, completion_tokens, cache_creation_tokens, cache_read_tokens, error_message, user_agent, upstream_request_id, rate_limit_snapshot) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
       .run(
         ...bind([
@@ -88,7 +88,9 @@ export function createLogStore(db: Database): LogStore {
           input.cacheCreationTokens,
           input.cacheReadTokens,
           input.errorMessage,
-          input.userAgent
+          input.userAgent,
+          input.upstreamRequestId ?? null,
+          input.rateLimitSnapshot ?? null
         ])
       );
   }

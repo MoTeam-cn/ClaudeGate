@@ -1,5 +1,13 @@
 /* English — requestLogs domain */
 export default {
+    "colPath": "Path",
+    "detail": "Detail",
+    "detailTitle": "Request detail",
+    "detailTokens": "Tokens & cost",
+    "detailUpstream": "Upstream receipt",
+    "detailReqId": "Upstream request id",
+    "detailRate": "Rate headers",
+    "detailEmpty": "No such record",
   
     "title": "Request logs",
     "subtitle": "Outcome of every forwarded request ({n} total)",

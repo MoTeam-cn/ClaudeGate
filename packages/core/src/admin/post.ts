@@ -8,6 +8,7 @@ import { postKey } from "./post-key.ts";
 import { postMisc } from "./post-misc.ts";
 import { postData } from "./post-data.ts";
 import { postPricing } from "./pricing.ts";
+import { postInsight } from "./insight.ts";
 
 /**
  * POST 的总入口。
@@ -31,6 +32,7 @@ export async function handlePost(
   if (await postMisc(deps, req, res, url, action, body)) return;
   if (await postData(deps, req, res, url, action, body)) return;
   if (await postPricing(deps, res, action, body)) return;
+  if (await postInsight(deps, res, action, body)) return;
 
   sendJson(res, 400, { error: { message: "unknown action: " + action, code: "unknown_action" } });
 }

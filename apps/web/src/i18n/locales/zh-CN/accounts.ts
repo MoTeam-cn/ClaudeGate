@@ -1,5 +1,11 @@
 /* 简体中文 —— accounts 域 */
 export default {
+    "detailInsight": "额度洞察",
+    "insightCapacity": "满额约值",
+    "insightNoSample": "样本不足",
+    "insightExhaustAt": "预计耗尽",
+    "insightUsed": "近 7 天已用",
+    "insightSamples": "{n} 个采样点",
     "plan": "档位",
     "detailCredentials": "凭据与指纹",
     "detailTimeline": "时间线",

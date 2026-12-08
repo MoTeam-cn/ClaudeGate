@@ -1,5 +1,11 @@
 /* English — accounts domain */
 export default {
+    "detailInsight": "Quota insight",
+    "insightCapacity": "Full value ≈",
+    "insightNoSample": "not enough samples",
+    "insightExhaustAt": "Est. exhaustion",
+    "insightUsed": "Used in 7d",
+    "insightSamples": "{n} samples",
     "plan": "Plan",
     "detailCredentials": "Credentials & fingerprint",
     "detailTimeline": "Timeline",

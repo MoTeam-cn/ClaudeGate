@@ -15,6 +15,11 @@ import { createTokenRefreshLoop } from "./pool/refresh-loop.ts";
 import { createUsageLoop } from "./pool/usage-loop.ts";
 import { createMetrics } from "./store/metrics.ts";
 import { createPricing } from "./pricing/index.ts";
+import { recordSamples, pruneSamples } from "./analytics/quota-insight.ts";
+import { createAlertStore } from "./alerts/store.ts";
+import { createAlertEngine } from "./alerts/engine.ts";
+import type { AlertEngine } from "./alerts/engine.ts";
+import { createEgressGuard } from "./net/egress-guard.ts";
 import type { Pricing } from "./pricing/index.ts";
 import type { Metrics } from "./store/metrics.ts";
 import type { UsageLoop } from "./pool/usage-loop.ts";
@@ -86,6 +91,7 @@ export interface GatewayRuntime {
   readonly quota: QuotaGuard;
   readonly modelCatalog: ModelCatalogHandle;
   readonly pricing: Pricing;
+  readonly alerts: AlertEngine;
   readonly adminKey: AdminKeyHandle;
   readonly warnings: string[];
   readonly routes: { public: PublicRoute[]; api: ApiRoute[] };
@@ -206,8 +212,37 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const metrics = createMetrics();
 
   const pricing = createPricing(cfg, settings);
-  const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog, pricing };
-  const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx));
+  /*
+   * 告警与出口守卫要互相看见（egress_fail 规则读守卫的最近结论），
+   * 而守卫又要 ctx……所以先建守卫、再建 ctx、最后把 engine 塞回去。
+   */
+  const egress = cfg.ipCheckMode === "off" ? null : createEgressGuard(cfg, log);
+  const alertStore = createAlertStore(db);
+  const ctx: GatewayContext = {
+    cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh,
+    usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog, pricing,
+    alerts: null as unknown as AlertEngine, egress
+  };
+  const alerts = createAlertEngine(ctx, alertStore);
+  ctx.alerts = alerts;
+  const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx), (acc) => {
+    /*
+     * 额度采样：算「1% 额度值多少钱」必须有两次快照相减，而 Account.usage
+     * 只保留最近一次。这里每查完一个号落一行，攒够样本才能折算。
+     */
+    try {
+      /* 毫秒：要和 request_logs.ts 对齐，混用单位会让区间查询永远为空 */
+      const at = Date.now();
+      const rows: Array<{ accountId: string; ts: number; window: string; utilization: number | null; resetsAt: number | null }> = [];
+      for (const [name, w] of Object.entries(acc.usage?.windows ?? {})) {
+        if (typeof w.utilization !== "number") continue;
+        rows.push({ accountId: acc.id, ts: at, window: name, utilization: w.utilization, resetsAt: w.resetsAt ?? null });
+      }
+      recordSamples(db, rows);
+    } catch {
+      /* 采样失败不影响额度刷新本身 */
+    }
+  });
   ctx.usageLoop = usageLoop;
   /* 隐藏清单：部署级 env + 面板里勾掉的，取并集 */
   applyModelDisabled(ctx);
@@ -262,6 +297,14 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
 
   /* 价目表：读缓存 + 起轮询。拉不到不阻塞启动，面板上会显示原因 */
   pricing.start();
+  alerts.start();
+  /* 采样保留 90 天；每次启动清一次，量级远小于日志 */
+  try {
+    pruneSamples(db);
+  } catch {
+    /* 清理失败不影响启动 */
+  }
+  egress?.start();
 
   const handler = (req: IncomingMessage, res: ServerResponse): Promise<void> => dispatch(req, res);
 
@@ -281,6 +324,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     usageLoop,
     metrics,
     pricing,
+    alerts,
     quota,
     modelCatalog,
     adminKey,
@@ -292,6 +336,8 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
       tokenRefresh.stop();
       usageLoop.stop();
       pricing.stop();
+      alerts.stop();
+      egress?.stop();
       quota.stop();
       logs.close();
       db.close();

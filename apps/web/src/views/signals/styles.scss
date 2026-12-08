@@ -1,0 +1,57 @@
+/* 风控信号：失败分布用竖条堆叠，一眼看出哪几个小时开始变红 */
+
+/* 用水平堆叠条：竖条在 flex 容器里高度容易塌陷，日期也没法对齐 */
+.sig-rows { display: grid; gap: 6px; }
+
+.sig-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sig-row-label {
+  flex: 0 0 108px;
+  font-size: 11.5px;
+  opacity: 0.55;
+}
+
+.sig-row-track {
+  flex: 1 1 auto;
+  display: flex;
+  height: 16px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sig-row-track i {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  transition: width 0.2s ease;
+}
+
+.sig-row-num {
+  flex: 0 0 44px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.sig-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 11.5px;
+  opacity: 0.6;
+  margin-top: 10px;
+}
+
+.sig-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sig-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+.s429 { background: #d99a1b; }
+.s403 { background: #e88080; }
+.s5xx { background: #a06bd9; }
+.sOther { background: #6b7280; }
+
+.sig-timeline { display: grid; gap: 6px; }
+.sig-tl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
