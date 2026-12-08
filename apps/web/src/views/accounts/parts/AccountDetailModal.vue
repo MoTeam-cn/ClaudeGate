@@ -10,6 +10,7 @@ import StatusTag from "@/components/StatusTag.vue";
 import { useNow } from "@/composables/useNow";
 import { fmtTime, remainingText } from "@/utils/format";
 import { usageLabel, usagePct, usageTone } from "@/utils/usage";
+import { planLabel, planTone } from "@/utils/plan";
 import type { Account } from "../types";
 
 /**
@@ -72,6 +73,14 @@ function untilText(sec: number | null | undefined): string {
           <div class="acct-head-line">
             <status-tag :status="account.status" />
             <n-tag size="small" :bordered="false" type="default">{{ account.kind }}</n-tag>
+            <n-tag
+              v-if="planLabel(account.plan ?? account.usage?.subscriptionType)"
+              size="small"
+              :bordered="false"
+              :type="planTone(account.plan ?? account.usage?.subscriptionType)"
+            >
+              {{ planLabel(account.plan ?? account.usage?.subscriptionType) }}
+            </n-tag>
             <n-tag v-if="account.deviceIdShared" size="small" :bordered="false" type="warning">
               {{ t("accounts.sharedDevice") }}
             </n-tag>

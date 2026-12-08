@@ -391,3 +391,17 @@ MODEL_DISABLED=claude-fable-5,claude-fable-5-1,claude-mythos-5,claude-mythos-5-1
 2. 消息接口也**拒收**（400 `model_not_found`）—— 只藏不拒的话，客户端还能硬发过去
 
 匹配跟校验同一套规则：家族 id、规范 id、日期后缀、`[1m]` 后缀都算同一个模型。
+
+
+## 定价与账本
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PRICING_URLS` | 内置候选列表 | 价目表地址，逗号分隔、依次尝试。默认依次试 raw.githubusercontent / jsDelivr / ghproxy |
+| `PRICING_REFRESH_SEC` | `21600` | 运行时拉取间隔；`0` = 只用镜像内置表，不联网 |
+| `PRICING_STRICT` | `off` | `on` = 拉取失败直接报错；默认静默回退到旧价 |
+
+价目表的三个来源（优先级从高到低）：面板里手改的**覆盖值** → 运行时**拉到的** →
+**镜像内置**的（打包时从 `pricing` 分支取的最新 json）。
+
+手改的价格存在 `settings` 里，所以「立即同步」永远不会覆盖它们。

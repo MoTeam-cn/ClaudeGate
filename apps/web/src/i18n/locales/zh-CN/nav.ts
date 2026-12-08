@@ -1,5 +1,6 @@
 /* 简体中文 —— nav 域 */
 export default {
+    "usage": "用量与费用",
   
     "overview": "概览",
     "accounts": "号池",

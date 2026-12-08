@@ -1,5 +1,6 @@
 /* 简体中文 —— accounts 域 */
 export default {
+    "plan": "档位",
     "detailCredentials": "凭据与指纹",
     "detailTimeline": "时间线",
     "detailTitle": "账号详情",

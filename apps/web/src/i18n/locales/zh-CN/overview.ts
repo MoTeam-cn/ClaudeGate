@@ -1,5 +1,9 @@
 /* 简体中文 —— overview 域 */
 export default {
+    "spendToday": "今日花费（API 等值）",
+    "spendReqs": "次请求",
+    "spendUnpriced": "{n} 次未定价（金额按 0 记）",
+    "spendNone": "今天还没有可计费的请求",
     "statActive": "可用",
     "statCooling": "冷却中",
     "statExhausted": "额度耗尽",

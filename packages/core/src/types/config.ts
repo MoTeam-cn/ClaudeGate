@@ -83,6 +83,13 @@ export interface Config {
   /** 访问 / 是否 302 到面板路径。默认关：跳转等于把入口位置告诉扫描器 */
   panelRootRedirect: boolean;
 
+  /** 价目表候选地址（依次尝试）；空 = 用内置候选 */
+  pricingUrls: string[];
+  /** 运行时拉取间隔（秒）；0 = 只用镜像内置表 */
+  pricingRefreshSec: number;
+  /** 拉取失败是否直接报错（默认 false：静默回退到旧价） */
+  pricingStrict: boolean;
+
   upstreamBase: string;
   upstreamProxy: string;
   /** 上游通道：auto / https / fetch */

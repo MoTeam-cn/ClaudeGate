@@ -1,0 +1,11 @@
+/* 用量与费用：只补页面级间距，其它沿用全局 cell-sub / num / dim */
+
+.usage-sum-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .usage-sum-grid { grid-template-columns: 1fr; }
+}

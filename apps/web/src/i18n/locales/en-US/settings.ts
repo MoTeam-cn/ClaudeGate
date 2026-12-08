@@ -1,5 +1,22 @@
 /* English — settings domain */
 export default {
+    "pricingTitle": "Pricing",
+    "pricingSource": "Source",
+    "pricingAsOf": "Generated",
+    "pricingModels": "{n} models",
+    "pricingOverrides": "{n} overridden",
+    "pricingSync": "Sync now",
+    "pricingSynced": "Synced",
+    "pricingSaved": "Price updated",
+    "pricingModel": "Model",
+    "pricingInput": "Input",
+    "pricingOutput": "Output",
+    "pricingActions": "Actions",
+    "pricingRestore": "Restore",
+    "pricingImport": "Import",
+    "pricingImported": "Imported, {n} changed",
+    "pricingImportHint": "Paste a price table JSON (same shape as pricing/latest.json)",
+    "pricingHint": "Manual prices are stored in settings, so \"Sync now\" never overwrites them. Unit: USD per MTok.",
   
     "title": "Settings",
     "subtitle": "Guard, stego, logging and egress",

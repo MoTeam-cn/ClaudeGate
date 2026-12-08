@@ -14,7 +14,17 @@ export interface Account {
   status: string;
   exhaustedUntil: number | null;
   exhaustedReason: string | null;
-  usage: { ok: boolean; source: string; windows: Record<string, UsageWindow> };
+  usage: {
+    ok: boolean;
+    source: string;
+    windows: Record<string, UsageWindow>;
+    /** 订阅档位：pro / max / ultra / team / enterprise；null = 还没刷出来 */
+    subscriptionType?: string | null;
+  };
+  /** 档位（后端从 usage.subscriptionType 提升上来的同一份数据） */
+  plan?: string | null;
+  /** 档位来自哪次刷新（秒）；面板据此提示「档位可能已变化」 */
+  planAt?: number | null;
   usageAt: number | null;
   email: string | null;
   expiresAt: number | null;

@@ -1,0 +1,81 @@
+name: pricing
+
+# 抓官方定价页 → 解析 → 写 pricing 分支。
+#
+# 为什么单独一个分支：
+#   · 机器人提交不进主分支，主分支的历史干净、也不会每次同步都白跑一遍 ci/docker
+#   · 打包时 docker job 从 pricing 分支取最新 json（见 docker.yml），
+#     取不到就用主分支里的基线快照
+on:
+  schedule:
+    # 每 6 小时；官方改价通常在美国工作时段，这个频率够用
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pricing-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取 pricing 分支（不存在就建一个 orphan）
+        run: |
+          set -e
+          git init repo
+          cd repo
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          if git fetch --depth=1 origin pricing 2>/dev/null; then
+            git checkout -B pricing FETCH_HEAD
+            echo "沿用已有的 pricing 分支"
+          else
+            git checkout --orphan pricing
+            git rm -rf . >/dev/null 2>&1 || true
+            echo "{}" > .gitkeep
+            echo "首次创建 pricing 分支"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 先把分支上的上一版当基准（校验与「没变化就跳过」都用它）
+        run: |
+          if [ -f repo/latest.json ]; then
+            cp repo/latest.json src/pricing/latest.json
+            echo "以分支上的 $(node -p "require('./src/pricing/latest.json').asOf") 为基准"
+          else
+            echo "分支里还没有价目表，第一次同步"
+          fi
+
+      - name: 解析器回归（官方改版式时这里先红）
+        run: node src/tools/pricing-sync/parse.test.mjs
+
+      - name: 抓取 + 校验
+        run: node src/tools/pricing-sync/sync.mjs
+
+      - name: 只在真的有变化时提交
+        run: |
+          set -e
+          cd repo
+          rm -f .gitkeep
+          cp ../src/pricing/latest.json ./latest.json
+          mkdir -p history
+          cp ../src/pricing/history/*.json history/ 2>/dev/null || true
+          git add -A
+          if git diff --cached --quiet; then
+            echo "价格没有变化，不提交"
+            exit 0
+          fi
+          git config user.name "pricing-bot"
+          git config user.email "bot@claudegate.local"
+          git commit -m "chore(pricing): 同步官方价目表 $(date -u +%F)"
+          git push origin HEAD:pricing

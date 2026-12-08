@@ -142,6 +142,11 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     panelPath: normalizePanelPath(env.PANEL_PATH),
     panelRootRedirect: bool(env.PANEL_ROOT_REDIRECT, false),
 
+    /* 价目表：默认 6 小时拉一次；给了 PRICING_URLS 就只用给的那些 */
+    pricingUrls: splitList(env.PRICING_URLS),
+    pricingRefreshSec: Math.max(0, num(env.PRICING_REFRESH_SEC, 21600)),
+    pricingStrict: bool(env.PRICING_STRICT, false),
+
     upstreamBase: stripSlash(env.UPSTREAM_BASE ?? PROD.BASE_API_URL),
     upstreamProxy: firstNonEmpty([
     env.UPSTREAM_PROXY,
@@ -266,6 +271,15 @@ export function normalizePanelPath(raw: string | undefined): string {
     if (!/^[A-Za-z0-9._~-]{1,64}$/.test(seg)) return "/panel";
   }
   return "/" + segs.join("/");
+}
+
+/** 逗号/换行/空白分隔的列表环境变量 */
+function splitList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\s,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
 }
 
 export function configWarnings(cfg: Config): string[] {

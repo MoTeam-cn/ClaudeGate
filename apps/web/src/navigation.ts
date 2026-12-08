@@ -1,4 +1,5 @@
 import {
+  CashOutline,
   ColorPaletteOutline,
   DocumentTextOutline,
   FolderOpenOutline,
@@ -36,6 +37,8 @@ export const NAV: NavItem[] = [
   { name: "accounts", path: "/accounts", icon: PeopleOutline, group: "nav.groupMonitor" },
   { name: "requestLogs", path: "/request-logs", icon: PulseOutline, group: "nav.groupMonitor" },
   { name: "runtimeLogs", path: "/runtime-logs", icon: TerminalOutline, group: "nav.groupMonitor" },
+  /* 花钱的事放监控组：跟请求量一起看才有意义 */
+  { name: "usage", path: "/usage", icon: CashOutline, group: "nav.groupMonitor" },
   { name: "keys", path: "/keys", icon: KeyOutline, group: "nav.groupConfig" },
   { name: "templates", path: "/templates", icon: ColorPaletteOutline, group: "nav.groupSystem" },
   /* 自助排查用：直接看库和文件，省得为了查一个字段去登服务器 */

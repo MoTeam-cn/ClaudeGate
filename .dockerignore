@@ -13,6 +13,9 @@ docs/*
 !docs/templates.md
 !docs/panel.md
 !docs/configuration.md
+# 价目表必须进镜像
+!pricing
+!pricing/**
 probe-out
 probe-raw
 probe-*.ts

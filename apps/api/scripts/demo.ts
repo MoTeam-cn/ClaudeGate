@@ -62,12 +62,12 @@ function seed(): void {
   /* ---------- 号码 ---------- */
   const a1 = accounts.create({ label: "主力号 · 长期", kind: "oauth", accessToken: "demo-a1", refreshToken: "demo-r1", expiresAt: nowSec + 7200, scope: "user:inference user:profile" });
   accounts.update(a1.id, { email: "main@example.com" });
-  accounts.saveUsage(a1.id, usage({ five_hour: [0.62, 3 * 3600], seven_day: [0.31, 4 * 86400] }));
+  accounts.saveUsage(a1.id, usage({ five_hour: [0.62, 3 * 3600], seven_day: [0.31, 4 * 86400] }, "max_20x"));
   for (let i = 0; i < 128; i++) accounts.bumpRequest(a1.id);
 
   const a2 = accounts.create({ label: "备用号", kind: "oauth", accessToken: "demo-a2", refreshToken: "demo-r2", expiresAt: nowSec + 5400, scope: "user:inference" });
   accounts.update(a2.id, { email: "backup@example.com" });
-  accounts.saveUsage(a2.id, usage({ five_hour: [0.12, 4 * 3600], seven_day: [0.08, 6 * 86400] }));
+  accounts.saveUsage(a2.id, usage({ five_hour: [0.12, 4 * 3600], seven_day: [0.08, 6 * 86400] }, "pro"));
   for (let i = 0; i < 34; i++) accounts.bumpRequest(a2.id);
 
   const a3 = accounts.create({ label: "Console · 生产", kind: "apikey", apiKey: "sk-ant-api03-DEMO-aaaaaaaaaaaaaaaaaaaaaaaa" });
@@ -76,12 +76,12 @@ function seed(): void {
 
   const a4 = accounts.create({ label: "旧号（429 冷却中）", kind: "oauth", accessToken: "demo-a4", refreshToken: "demo-r4", expiresAt: nowSec + 3600 });
   accounts.update(a4.id, { email: "old@example.com" });
-  accounts.saveUsage(a4.id, usage({ five_hour: [0.97, 40 * 60], seven_day: [0.55, 5 * 86400] }));
+  accounts.saveUsage(a4.id, usage({ five_hour: [0.97, 40 * 60], seven_day: [0.55, 5 * 86400] }, "ultra"));
   accounts.markError(a4.id, "429 rate_limit_error: 5 小时窗口已满", 9 * 60 * 1000);
 
   const a5 = accounts.create({ label: "订阅已到期", kind: "oauth", accessToken: "demo-a5", refreshToken: "demo-r5", expiresAt: nowSec + 1800 });
   accounts.update(a5.id, { email: "expired@example.com" });
-  accounts.saveUsage(a5.id, usage({ five_hour: [1, 3600], seven_day: [1, 3 * 86400] }));
+  accounts.saveUsage(a5.id, usage({ five_hour: [1, 3600], seven_day: [1, 3 * 86400] }, "team"));
   accounts.markExhausted(a5.id, "5 小时窗口用量已打满", nowSec + 3300);
 
   const a6 = accounts.create({ label: "Console · 已停用", kind: "apikey", apiKey: "sk-ant-api03-DEMO-bbbbbbbbbbbbbbbbbbbbbbbb" });

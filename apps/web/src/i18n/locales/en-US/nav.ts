@@ -1,5 +1,6 @@
 /* English — nav domain */
 export default {
+    "usage": "Usage & cost",
   
     "overview": "Overview",
     "accounts": "Accounts",

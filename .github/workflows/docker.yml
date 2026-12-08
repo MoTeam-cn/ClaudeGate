@@ -23,6 +23,17 @@ jobs:
       - name: 检出
         uses: actions/checkout@v4
 
+      # 价目表单独放在 pricing 分支（机器人提交不污染主分支）。
+      # 这里有就用最新的，取不到就用主分支里的基线快照 —— 任何情况下镜像都带价格。
+      - name: 取最新价目表
+        run: |
+          if git fetch origin pricing --depth=1 2>/dev/null; then
+            git show origin/pricing:latest.json > pricing/latest.json
+            echo "用了 pricing 分支的价目表（$(node -p "require('./pricing/latest.json').asOf")）"
+          else
+            echo "pricing 分支不存在，用主分支基线（$(node -p "require('./pricing/latest.json').asOf")）"
+          fi
+
       - name: 准备 Buildx
         uses: docker/setup-buildx-action@v3
 

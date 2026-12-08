@@ -14,6 +14,7 @@ import { fmtTime, leftText, remainingText } from "@/utils/format";
 import { lines, tip } from "@/utils/tooltip";
 import { usageLabel, usagePct } from "@/utils/usage";
 import { tableScrollX } from "@/utils/table";
+import { planLabel, planTone } from "@/utils/plan";
 import type { Account } from "./types";
 
 export interface ColumnsContext {
@@ -53,6 +54,14 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
           h(NTag, { size: "tiny", bordered: false, type: a.kind === "oauth" ? "info" : "default" }, {
             default: () => (a.kind === "oauth" ? t("accounts.kindOauth") : t("accounts.kindKey"))
           }),
+          /* 订阅档位：Pro / Max / Ultra —— 一眼看出这个号的额度池有多大 */
+          a.kind === "oauth" && planLabel(a.plan ?? a.usage?.subscriptionType)
+            ? h(NTag, {
+                size: "tiny",
+                bordered: false,
+                type: planTone(a.plan ?? a.usage?.subscriptionType)
+              }, { default: () => planLabel(a.plan ?? a.usage?.subscriptionType) })
+            : null,
           h("span", { style: "font-weight:500;overflow:hidden;text-overflow:ellipsis" }, a.label)
         ]),
         h("div", { class: "cell-sub" }, a.email ?? a.apiKeyPreview ?? "—")
@@ -69,6 +78,9 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
               : a.hasRefreshToken
                 ? t("accounts.renewIn", { v: remainingText(t, a.expiresAt, now.value) })
                 : t("accounts.expiresIn", { v: remainingText(t, a.expiresAt, now.value) })),
+          (a.plan ?? a.usage?.subscriptionType)
+            ? t("accounts.plan") + "：" + planLabel(a.plan ?? a.usage?.subscriptionType)
+            : null,
           t("accounts.colDevice") + "：" + (a.deviceId ?? t("accounts.devicePending")),
           t("accounts.colRequests") + "：" + a.requestCount + (a.errorCount ? " · err " + a.errorCount : ""),
           a.lastError ? t("requestLogs.tipError") + "：" + a.lastError : null

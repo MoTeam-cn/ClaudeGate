@@ -1,5 +1,9 @@
 /* English — overview domain */
 export default {
+    "spendToday": "Today's cost (API equivalent)",
+    "spendReqs": "requests",
+    "spendUnpriced": "{n} unpriced (counted as $0)",
+    "spendNone": "No billable requests today",
     "statActive": "Active",
     "statCooling": "Cooling",
     "statExhausted": "Exhausted",

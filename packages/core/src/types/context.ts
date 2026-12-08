@@ -4,6 +4,7 @@ import type { Database } from "#core/store/db";
 import type { AccountStore } from "#core/store/accounts";
 import type { ApiKeyStore } from "#core/store/apikeys";
 import type { LogStore } from "#core/store/logs";
+import type { Pricing } from "#core/pricing/index";
 import type { SettingsStore } from "#core/store/settings";
 import type { Scheduler } from "#core/pool/scheduler";
 import type { CredentialManager } from "#core/pool/credentials";
@@ -123,4 +124,6 @@ export interface GatewayContext {
   metrics: Metrics;
   quota: QuotaGuard;
   modelCatalog: ModelCatalogHandle;
+  /** 价目表与计费（三层合成：override / cached / compiled） */
+  pricing: Pricing;
 }

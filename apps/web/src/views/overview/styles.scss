@@ -169,3 +169,18 @@
 @media (prefers-reduced-motion: reduce) {
   .tg-edge { animation: none; }
 }
+
+/* ---- 今日花费 ---- */
+.spend-top { margin-top: 10px; display: grid; gap: 4px; }
+.spend-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.spend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}

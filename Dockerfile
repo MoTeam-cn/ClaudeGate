@@ -51,6 +51,9 @@ COPY apps/web/package.json ./apps/web/package.json
 RUN bun install --production
 
 COPY packages/core/src ./packages/core/src
+# 价目表：CI 打包前会把 pricing 分支上的最新 json 覆盖到这里（见 docker.yml）。
+# 覆盖不到就用仓库里的基线快照 —— 总之镜像里一定有一份完整的价目表。
+COPY pricing ./pricing
 COPY apps/api/src ./apps/api/src
 # 前端产物由上面的 web 阶段产出，运行时不需要 node_modules 里的 vite/vue
 COPY --from=web /app/apps/web/dist ./apps/web/dist
@@ -58,6 +61,9 @@ COPY --from=web /app/apps/web/dist ./apps/web/dist
 # 只有「面板里会读到的」文档进镜像（另外十几份是内部调研/风险笔记，没必要也不该跟着发布）。
 # 面板「文件」页的 docs 根默认就是 <cwd>/docs。
 COPY docs/templates.md docs/panel.md docs/configuration.md ./docs/
+
+# 面板要显示「镜像里的价格是什么时候的」，所以把 asOf 单独抄一份
+RUN bun -e "import fs from 'node:fs'; const t = JSON.parse(fs.readFileSync('pricing/latest.json','utf8')); fs.writeFileSync('pricing/META.json', JSON.stringify({ asOf: t.asOf, sourceUrl: t.sourceUrl, sourceHash: t.sourceHash, models: t.models.length, bundledAt: new Date().toISOString() }));"
 # 构建期就断言，省得部署完才发现文档页是空的
 RUN test -f ./docs/templates.md && test -f ./docs/panel.md && test ! -f ./docs/risks.md
 

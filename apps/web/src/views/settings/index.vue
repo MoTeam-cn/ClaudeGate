@@ -12,6 +12,7 @@ import UpdateNotesModal from "@/components/UpdateNotesModal.vue";
 import AdminKeyPanel from "./parts/AdminKeyPanel.vue";
 import EgressPanel from "./parts/EgressPanel.vue";
 import ModelLimitsPanel from "./parts/ModelLimitsPanel.vue";
+import PricingPanel from "./parts/PricingPanel.vue";
 import { fmtTime } from "@/utils/format";
 import { useAction, useAsync } from "@/composables/useAsync";
 import { dialogBox } from "@/ui";
@@ -228,6 +229,8 @@ onMounted(() => {
 
       <admin-key-panel :key-info="keyInfo" @done="load" />
         <!-- 模型目录 -->
+        <pricing-panel />
+
         <n-collapse-item :title="t('settings.modelsTitle')" name="models">
           <template #header-extra>
             <n-tag size="tiny" :bordered="false">{{ t("settings.hotReadonly") }}</n-tag>

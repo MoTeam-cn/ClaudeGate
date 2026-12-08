@@ -14,6 +14,8 @@ import { createCredentialManager } from "./pool/credentials.ts";
 import { createTokenRefreshLoop } from "./pool/refresh-loop.ts";
 import { createUsageLoop } from "./pool/usage-loop.ts";
 import { createMetrics } from "./store/metrics.ts";
+import { createPricing } from "./pricing/index.ts";
+import type { Pricing } from "./pricing/index.ts";
 import type { Metrics } from "./store/metrics.ts";
 import type { UsageLoop } from "./pool/usage-loop.ts";
 import { createRefreshUsage } from "./admin/usage.ts";
@@ -83,6 +85,7 @@ export interface GatewayRuntime {
   readonly metrics: Metrics;
   readonly quota: QuotaGuard;
   readonly modelCatalog: ModelCatalogHandle;
+  readonly pricing: Pricing;
   readonly adminKey: AdminKeyHandle;
   readonly warnings: string[];
   readonly routes: { public: PublicRoute[]; api: ApiRoute[] };
@@ -202,7 +205,8 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const modelCatalog = createModelCatalog(cfg, log);
   const metrics = createMetrics();
 
-  const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog };
+  const pricing = createPricing(cfg, settings);
+  const ctx: GatewayContext = { cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh, usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog, pricing };
   const usageLoop = createUsageLoop(cfg, log, accounts, createRefreshUsage(ctx));
   ctx.usageLoop = usageLoop;
   /* 隐藏清单：部署级 env + 面板里勾掉的，取并集 */
@@ -256,6 +260,9 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
 
   const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics });
 
+  /* 价目表：读缓存 + 起轮询。拉不到不阻塞启动，面板上会显示原因 */
+  pricing.start();
+
   const handler = (req: IncomingMessage, res: ServerResponse): Promise<void> => dispatch(req, res);
 
   return {
@@ -273,6 +280,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     tokenRefresh,
     usageLoop,
     metrics,
+    pricing,
     quota,
     modelCatalog,
     adminKey,
@@ -283,6 +291,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
       scheduler.stop();
       tokenRefresh.stop();
       usageLoop.stop();
+      pricing.stop();
       quota.stop();
       logs.close();
       db.close();

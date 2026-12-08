@@ -1,0 +1,113 @@
+/**
+ * 把官方定价页的 HTML 解析成价目表。
+ *
+ * 纯函数、零依赖、不联网 —— 这样 CI 里能用固定 fixture 做回归，
+ * 官方改版式时测试先红，而不是悄悄算出错价。
+ *
+ * 解析思路：把 HTML 压成「一格一格」的文本序列，再按
+ * 「模型名 → 五个价格」的模式往后扫。这比按 DOM 结构抓更抗改版，
+ * 因为表格的语义顺序（名字、输入、输出、写5m、写1h、读）是稳定的。
+ */
+
+/** HTML → 文本格子数组 */
+export function toCells(html) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<[^>]+>/g, "\u0001")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#x27;/g, "'")
+    .split("\u0001")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 模型名 → 归一化 id */
+export function modelId(label) {
+  return String(label)
+    .toLowerCase()
+    .replace(/^claude\s+/, "claude-")
+    .replace(/[\s.]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/-$/, "");
+}
+
+/** 从格子里读一个价格（形如 "$4" 或 "$0.10"），跳过分隔符 "/" "MTok" */
+function readPrice(cells, i) {
+  let j = i;
+  while (j < cells.length && (cells[j] === "/" || cells[j] === "MTok")) j++;
+  const m = /^\$([0-9]+(?:\.[0-9]+)?)$/.exec(cells[j] ?? "");
+  if (!m) return null;
+  return { value: Number(m[1]), next: j + 1 };
+}
+
+/**
+ * 解析主表。返回 { models, warnings }。
+ *
+ * 「Additional models」小节里的模型没有描述文字，格式略有不同，
+ * 但价格序列一样，所以用同一套规则。
+ */
+export function parsePricing(html) {
+  const cells = toCells(html);
+  const models = [];
+  const warnings = [];
+  const seen = new Set();
+
+  for (let i = 0; i < cells.length; i++) {
+    const label = cells[i];
+    if (!/^Claude [A-Z][A-Za-z]+( \d+(\.\d+)?)?$/.test(label)) continue;
+    if (label.includes("Code") || label.includes("Platform")) continue;
+
+    /* 从名字往后找五个价格：input / output / write5m / write1h / read */
+    let j = i + 1;
+    const prices = [];
+    let guard = 0;
+    while (prices.length < 5 && j < cells.length && guard < 40) {
+      const p = readPrice(cells, j);
+      if (p) {
+        prices.push(p.value);
+        j = p.next;
+      } else {
+        /* 遇到下一个模型名就停 —— 说明这一行没有五个价 */
+        if (/^Claude [A-Z]/.test(cells[j])) break;
+        j++;
+      }
+      guard++;
+    }
+    if (prices.length < 5) {
+      warnings.push(label + " 只读到 " + prices.length + " 个价格");
+      continue;
+    }
+
+    const id = modelId(label);
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const [input, output, cacheWrite5m, cacheWrite1h, cacheRead] = prices;
+    const entry = { id, label, input, output };
+    /* 只写「不符合 0.1x / 1.25x / 2x 关系」的那些，剩下的交给运行时派生 */
+    if (Math.abs(cacheRead - input * 0.1) > 1e-9) entry.cacheRead = cacheRead;
+    if (Math.abs(cacheWrite5m - input * 1.25) > 1e-9) entry.cacheWrite5m = cacheWrite5m;
+    if (Math.abs(cacheWrite1h - input * 2) > 1e-9) entry.cacheWrite1h = cacheWrite1h;
+    models.push(entry);
+  }
+
+  return { models, warnings };
+}
+
+/** 校验：任何一条不过就不该写文件 */
+export function validate(table, prev) {
+  if (!table || !Array.isArray(table.models) || table.models.length === 0) return "没有解析到任何模型";
+  for (const m of table.models) {
+    if (!m.id) return "模型缺 id";
+    if (!(m.input > 0) || m.input > 1000) return m.id + " 的 input 越界：" + m.input;
+    if (!(m.output > 0) || m.output > 1000) return m.id + " 的 output 越界：" + m.output;
+  }
+  if (prev && prev.models && prev.models.length > 0) {
+    if (table.models.length < prev.models.length * 0.8) {
+      return "模型数从 " + prev.models.length + " 掉到 " + table.models.length;
+    }
+  }
+  return null;
+}

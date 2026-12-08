@@ -132,6 +132,15 @@ const ROUTES: Mapping[] = [
   { method: "POST", url: "/api/models/disable", action: "models.disable" },
 
   /* 设置与管理员密钥 */
+  /* 定价与账本 */
+  { method: "GET", url: "/api/pricing", action: "pricing" },
+  { method: "POST", url: "/api/pricing/refresh", action: "pricing.refresh" },
+  { method: "POST", url: "/api/pricing/set", action: "pricing.set" },
+  { method: "POST", url: "/api/pricing/reset", action: "pricing.reset" },
+  { method: "POST", url: "/api/pricing/import", action: "pricing.import" },
+  { method: "POST", url: "/api/pricing/test", action: "pricing.test" },
+  { method: "GET", url: "/api/usage/money", action: "usage.money" },
+
   { method: "GET", url: "/api/settings", action: "settings" },
   { method: "POST", url: "/api/settings", action: "settings.save" },
   { method: "GET", url: "/api/admin/key", action: "admin.keyinfo" },

@@ -1,5 +1,22 @@
 /* 简体中文 —— settings 域 */
 export default {
+    "pricingTitle": "定价",
+    "pricingSource": "来源",
+    "pricingAsOf": "生成于",
+    "pricingModels": "{n} 个模型",
+    "pricingOverrides": "覆盖 {n} 个",
+    "pricingSync": "立即同步",
+    "pricingSynced": "已同步",
+    "pricingSaved": "价格已更新",
+    "pricingModel": "模型",
+    "pricingInput": "输入价",
+    "pricingOutput": "输出价",
+    "pricingActions": "操作",
+    "pricingRestore": "恢复官方值",
+    "pricingImport": "导入",
+    "pricingImported": "已导入，{n} 项有变化",
+    "pricingImportHint": "粘贴一份价目表 JSON（同 pricing/latest.json 的形状）",
+    "pricingHint": "手改的价格存在设置里，点「立即同步」不会覆盖它们。单位：USD / 百万 token。",
   
     "title": "设置",
     "subtitle": "守卫、隐写、日志与出站",

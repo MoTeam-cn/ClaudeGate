@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { publicAccount, publicKey } from "./views.ts";
 import { sharedDeviceId } from "#core/userid";
 import { dbSchema, isSafeTransport } from "./db.ts";
+import { getMoney, getPricing } from "./pricing.ts";
 import { filesList, filesRead, fileRoots } from "./files.ts";
 import type { AdminDeps } from "./types.ts";
 
@@ -69,6 +70,14 @@ export async function handleGet(
   const { cfg, accounts, keys, logs, settings } = deps.ctx;
 
   switch (action) {
+    case "pricing":
+      getPricing(deps, res);
+      return;
+
+    case "usage.money":
+      getMoney(deps, res, url);
+      return;
+
     case "overview":
       sendJson(res, 200, { ok: true, data: overview(deps) });
       return;

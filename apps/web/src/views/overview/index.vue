@@ -12,6 +12,7 @@ import ChartArea from "@/components/ChartArea.vue";
 import TraceGraph from "./parts/TraceGraph.vue";
 import OverviewPies from "./parts/OverviewPies.vue";
 import StuckList from "./parts/StuckList.vue";
+import SpendCard from "./parts/SpendCard.vue";
 import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
 import { countdown, fmtTime, timeAgo } from "@/utils/format";
@@ -145,6 +146,10 @@ const poolRows = computed(() => {
       </n-grid>
 
       <n-grid cols="1 900:2" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
+        <n-gi>
+          <spend-card />
+        </n-gi>
+
         <!-- 三张占比图：号池 / 结果 / 模型 -->
         <n-gi :span="3">
           <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
