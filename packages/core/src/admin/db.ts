@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { L } from "#core/i18n/log";
 
@@ -115,7 +116,15 @@ export interface TableInfo {
 }
 
 /** 表 / 视图清单 + 列信息 + 行数 */
-export function dbSchema(deps: AdminDeps): { tables: TableInfo[]; file: string; writable: boolean } {
+export function dbSchema(deps: AdminDeps): {
+  tables: TableInfo[];
+  file: string;
+  dataDir: string;
+  size: number;
+  walSize: number;
+  fresh: boolean;
+  writable: boolean;
+} {
   const raw = deps.ctx.db.raw as DatabaseSync;
   const list = toObjects(
     raw.prepare(
@@ -144,7 +153,27 @@ export function dbSchema(deps: AdminDeps): { tables: TableInfo[]; file: string; 
       }))
     };
   });
-  return { tables, file: "gateway.db", writable: deps.ctx.cfg.panelDbWrite };
+  /*
+   * 带上绝对路径与体积：以前这里只回一个写死的 "gateway.db"，
+   * 结果「我连的是哪个库」这件事在面板上根本查不到 —— 查数据去哪了的第一个问题。
+   */
+  const dbFile = deps.ctx.db.file;
+  const sizeOf = (p: string): number => {
+    try {
+      return fs.statSync(p).size;
+    } catch {
+      return 0;
+    }
+  };
+  return {
+    tables,
+    file: dbFile,
+    dataDir: deps.ctx.cfg.dataDir,
+    size: sizeOf(dbFile),
+    walSize: sizeOf(dbFile + "-wal"),
+    fresh: deps.ctx.db.fresh,
+    writable: deps.ctx.cfg.panelDbWrite
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 /* 简体中文 —— db 域 */
 export default {
+    "freshWarn": "这是一个全新的空数据库（{dir} 下没有旧库）。如果你是从旧版本升级，说明 volume 没挂到这里 —— 用 docker inspect 看一下 Mounts，把旧 volume 挂到该目录再启动。",
   
     "tables": "表与视图",
     "editor": "SQL",

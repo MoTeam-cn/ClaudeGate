@@ -19,6 +19,10 @@ export function bind(values: unknown[]): SqlValue[] {
 
 export interface Database {
   raw: DatabaseSync;
+  /** 库文件绝对路径 */
+  file: string;
+  /** 这次启动是新建的空库吗（老库不该出现 true） */
+  fresh: boolean;
   close(): void;
   /** 本次启动自动迁移做了哪些事（面板「数据库」页会显示） */
   migration(): { steps: MigrationStep[]; version: number };
@@ -29,6 +33,8 @@ export interface Database {
 export function openDatabase(dataDir: string, sync: "normal" | "full" = "full"): Database {
   fs.mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, "gateway.db");
+  /* 文件在、且不是 0 字节，才算「老库」 */
+  const fresh = !fs.existsSync(file) || fs.statSync(file).size === 0;
   const raw = new DatabaseSync(file);
 
   raw.exec("PRAGMA journal_mode = WAL");
@@ -47,6 +53,8 @@ export function openDatabase(dataDir: string, sync: "normal" | "full" = "full"):
 
   return {
     raw,
+    file,
+    fresh,
     migration: () => migrated,
     backupTo(file: string): void {
       fs.mkdirSync(path.dirname(file), { recursive: true });

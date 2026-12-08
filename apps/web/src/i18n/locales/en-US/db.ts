@@ -1,5 +1,6 @@
 /* English — db domain */
 export default {
+    "freshWarn": "This is a brand-new empty database (no existing file under {dir}). If you just upgraded, the volume is not mounted here — check docker inspect Mounts and remount the old volume.",
   
     "tables": "Tables & views",
     "editor": "SQL",

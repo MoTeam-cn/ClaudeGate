@@ -232,6 +232,17 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     egress
   };
 
+  /*
+   * 全新库要喊出来：从旧版本升级时如果 volume 没挂对，表现就是「数据全没了」，
+   * 而那时唯一的线索就是这一行日志 —— 必须让人一眼看到。
+   */
+  if (db.fresh) {
+    log.warn("数据目录是空的，正在新建数据库：" + db.file);
+    log.warn("如果你是从旧版本升级，请确认 volume 挂到了 " + cfg.dataDir + "（docker inspect 看 Mounts）");
+  } else {
+    log.info("数据库：" + db.file);
+  }
+
   /* 自动迁移的结果要让人看见：加了几列、建了几个索引，出过什么告警 */
   {
     const m = db.migration();

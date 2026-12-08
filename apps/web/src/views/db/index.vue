@@ -29,6 +29,10 @@ interface TableInfo {
 interface SchemaPayload {
   tables: TableInfo[];
   file: string;
+  dataDir: string;
+  size: number;
+  walSize: number;
+  fresh: boolean;
   /** 服务端是否允许写（PANEL_DB_WRITE） */
   writable: boolean;
   /** 当前连接是否回环/HTTPS —— 决定结果是否脱敏 */
@@ -51,6 +55,12 @@ interface ResultRow {
 const { t } = useI18n();
 
 const schema = ref<SchemaPayload | null>(null);
+
+function fmtBytes(n: number): string {
+  if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + " MB";
+  if (n > 1024) return Math.round(n / 1024) + " KB";
+  return n + " B";
+}
 const active = ref("");
 const result = ref<QueryResult | null>(null);
 const errorText = ref("");
@@ -178,9 +188,16 @@ const scrollX = computed(() => tableScrollX(columns.value as never, 640));
 
 <template>
   <div class="page">
+    <n-alert v-if="schema?.fresh" type="warning" :bordered="false" style="margin-bottom: 10px">
+      {{ t("db.freshWarn", { dir: schema.dataDir }) }}
+    </n-alert>
+
     <div class="db-layout">
       <n-card size="small" :title="t('db.tables')" class="db-side">
         <template #header-extra>
+          <span v-if="schema" class="mono dim" style="font-size: 11.5px">
+            {{ schema.file }} · {{ fmtBytes(schema.size) }}<template v-if="schema.walSize"> + WAL {{ fmtBytes(schema.walSize) }}</template>
+          </span>
           <n-tag v-if="schema" size="tiny" :bordered="false" :type="schema.writable ? 'warning' : 'default'">
             {{ schema.writable ? t("db.writable") : t("db.readonly") }}
           </n-tag>

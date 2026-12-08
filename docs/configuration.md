@@ -510,3 +510,35 @@ node --experimental-strip-types packages/core/scripts/preflight.ts ./data-backup
 
 升级后想回滚：拉回旧镜像 tag，用第 1 步的备份覆盖 `/data` 即可（新版本只会加列，
 旧版本读到多余列不受影响）。
+
+## 数据到底存在哪（升级丢数据的排查顺序）
+
+数据全部在 `DATA_DIR` 指向的一个目录里（默认 `/data`，镜像里已设好），
+核心是 `gateway.db` 加它的 `-wal` / `-shm` 两个伴生文件。
+
+**升级前依次确认这三件事**：
+
+```bash
+# 1) 容器真的挂卷了吗？Mounts 为空就是没挂 —— 数据在容器的可写层，
+#    一旦 docker rm 就跟着容器一起消失
+docker inspect claudegate --format "{{json .Mounts}}"
+
+# 2) 卷里到底有什么？看得到 gateway.db 才有历史数据
+docker run --rm -v claudegate-data:/data alpine ls -la /data
+
+# 3) 容器看到的路径和卷是不是同一个
+docker exec claudegate ls -la /data
+```
+
+判断：
+
+- `Mounts` 为空 → 数据从来没持久化过。每次 `docker rm` 都在删库。
+  补救：以后固定用 `-v claudegate-data:/data`，并且**升级时不要删卷**
+  （`docker rm -f` 不删命名卷，`docker rm -fv` 才删）
+- `Mounts` 指向的是另一个卷名（比如早先用过别的名字）→ 把旧卷挂回来即可
+- 卷里确实有 `gateway.db`，但面板上的数据是空的 → 看面板「数据库」页顶部显示的
+  库路径与体积，那行就是服务实际读写的文件
+
+面板「数据库」页现在会显示**当前库的绝对路径与体积**；如果启动时发现库是新建的，
+日志会打两条 warn，页面顶部也会挂一条黄色提示 —— 这正是为了在「数据看起来没了」
+的第一时间告诉你：你连的是个新库。
