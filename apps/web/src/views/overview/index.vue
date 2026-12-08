@@ -94,8 +94,8 @@ const poolRows = computed(() => {
       <n-alert v-if="health" :type="health.type" :bordered="false">{{ health.text }}</n-alert>
 
       <!-- 四个关键数，每个下面挂一行能继续读的细节 -->
-      <n-grid cols="1 480:2 900:4" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
-        <n-gi>
+      <div class="ov-grid ov-grid-4">
+        <div>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.poolTotal')" :value="data.pool.total">
               <template #suffix>
@@ -110,9 +110,9 @@ const poolRows = computed(() => {
               </n-tag>
             </div>
           </n-card>
-        </n-gi>
+        </div>
 
-        <n-gi>
+        <div>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.statRequests')" :value="data.stats.totalRequests" />
             <div class="row" style="margin-top: 10px; gap: 6px;">
@@ -124,42 +124,43 @@ const poolRows = computed(() => {
               </n-tag>
             </div>
           </n-card>
-        </n-gi>
+        </div>
 
-        <n-gi>
+        <div>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.stat24h')" :value="data.stats.last24h" />
             <div class="row" style="margin-top: 10px;">
               <n-tag size="tiny" :bordered="false">{{ t("overview.runtimeEntries") }} {{ data.stats.runtimeEntries }}</n-tag>
             </div>
           </n-card>
-        </n-gi>
+        </div>
 
-        <n-gi>
+        <div>
           <n-card size="small" hoverable>
             <n-statistic :label="t('overview.todayTokens')" :value="data.today.tokens" />
             <div class="row" style="margin-top: 10px;">
               <n-tag size="tiny" :bordered="false">{{ t("overview.todayRequests") }} {{ data.today.requests }}</n-tag>
             </div>
           </n-card>
-        </n-gi>
-      </n-grid>
+        </div>
+      </div>
 
-      <n-grid cols="1 900:2" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
-        <n-gi>
+      <div class="ov-grid ov-grid-2">
+        <div>
           <spend-card />
-        </n-gi>
+        </div>
 
         <!-- 三张占比图：号池 / 结果 / 模型 -->
-        <n-gi :span="3">
-          <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
-        </n-gi>
-
-        <!-- 卡住的号 -->
-        <n-gi>
+        <!-- 卡住的号（和花费卡并排，两张都是「短信息」） -->
+        <div>
           <stuck-list :pool="pool" />
-        </n-gi>
-      </n-grid>
+        </div>
+
+        <!-- 三张占比图：整行，内部自己分列 -->
+        <div class="ov-span-3">
+          <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
+        </div>
+      </div>
 
       <!-- 上游与策略 -->
       <n-card size="small" :title="t('overview.policy')">
@@ -206,8 +207,8 @@ const poolRows = computed(() => {
           </div>
         </template>
 
-        <n-grid cols="1 640:2 1100:4" responsive="screen" :x-gap="16" :y-gap="12" item-responsive>
-          <n-gi>
+        <div class="ov-grid ov-grid-4 tight">
+          <div>
             <div class="faint" style="font-size: 11.5px;">{{ t("overview.lastRun") }}</div>
             <n-tooltip>
               <template #trigger>
@@ -215,8 +216,8 @@ const poolRows = computed(() => {
               </template>
               {{ refreshInfo.lastRunAt ? fmtTime(refreshInfo.lastRunAt, true) : t("overview.never") }}
             </n-tooltip>
-          </n-gi>
-          <n-gi>
+          </div>
+          <div>
             <div class="faint" style="font-size: 11.5px;">{{ t("overview.thisRound") }}</div>
             <div class="row" style="gap: 6px;">
               <n-tag size="tiny" :bordered="false" type="success">+{{ refreshInfo.lastRefreshed }}</n-tag>
@@ -225,19 +226,19 @@ const poolRows = computed(() => {
               </n-tag>
               <span class="dim" style="font-size: 11.5px;">/ {{ refreshInfo.lastScanned }}</span>
             </div>
-          </n-gi>
-          <n-gi>
+          </div>
+          <div>
             <div class="faint" style="font-size: 11.5px;">{{ t("overview.totalRefreshed") }}</div>
             <div class="row" style="gap: 6px;">
               <span class="num">+{{ refreshInfo.totalRefreshed }}</span>
               <span class="num dim">-{{ refreshInfo.totalFailed }}</span>
             </div>
-          </n-gi>
-          <n-gi>
+          </div>
+          <div>
             <div class="faint" style="font-size: 11.5px;">{{ t("overview.reqPathTitle") }}</div>
             <div class="num">{{ refreshInfo.requestPathRefreshes }}</div>
-          </n-gi>
-        </n-grid>
+          </div>
+      </div>
 
         <div class="row" style="margin-top: 12px; gap: 8px;">
           <span class="dim" style="font-size: 12px;">

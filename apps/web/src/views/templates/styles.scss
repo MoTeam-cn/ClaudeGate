@@ -71,3 +71,18 @@
 .tpl-off {
   opacity: 0.6;
 }
+
+/* 模板卡片栅格：naive 的像素断点写法在这里退化成一列，改用自带 grid */
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1080px) {
+  .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .tpl-grid { grid-template-columns: 1fr; }
+}

@@ -59,6 +59,16 @@
   gap: 10px 16px;
 }
 .acct-field { min-width: 0; }
+
+/* 字段一多就会在两列里落单（比如「封印至」孤零零一行），这组用单列 */
+.acct-fields-col { grid-template-columns: 1fr; }
+.acct-fields-col .acct-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.acct-fields-col .acct-field-k { margin-bottom: 0; }
 .acct-field.acct-wide { grid-column: 1 / -1; }
 .acct-field-k {
   display: block;

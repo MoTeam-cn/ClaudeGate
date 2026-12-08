@@ -56,6 +56,11 @@ const events = computed(() => tlData.value?.events ?? []);
 
 const maxTotal = computed(() => Math.max(1, ...buckets.value.map((b) => b.total)));
 
+/** 时间线上只需要「日 时:分」，年份写出来只会把列撑爆 */
+function shortWhen(ts: number): string {
+  return fmtTime(ts, false).slice(5);
+}
+
 function switchGroup(v: "hour" | "account" | "model"): void {
   groupBy.value = v;
   void run({ silent: true });
@@ -66,21 +71,34 @@ const anomalyColumns = computed<DataTableColumns<Anomaly>>(() => [
   {
     title: t("signals.colRate"),
     key: "recentRate",
-    width: 150,
+    /* 进度条给固定宽、数字 nowrap —— 否则窄列会把「0%」挤成两行 */
+    width: 170,
     render: (a) =>
-      h("div", { style: "display:flex;align-items:center;gap:6px" }, [
-        h(NProgress, {
-          type: "line",
-          percentage: Math.round(a.recentRate * 100),
-          height: 6,
-          showIndicator: false,
-          status: a.recentRate > 0.5 ? "error" : a.recentRate > 0.1 ? "warning" : "success"
-        }),
-        h("span", { class: "num", style: "font-size:12px" }, Math.round(a.recentRate * 100) + "%")
+      h("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:nowrap" }, [
+        h("div", { style: "flex:0 0 84px;width:84px" }, [
+          h(NProgress, {
+            type: "line",
+            percentage: Math.round(a.recentRate * 100),
+            height: 6,
+            showIndicator: false,
+            status: a.recentRate > 0.5 ? "error" : a.recentRate > 0.1 ? "warning" : "success"
+          })
+        ]),
+        h("span", { class: "num", style: "font-size:12px;white-space:nowrap" }, Math.round(a.recentRate * 100) + "%")
       ])
   },
-  { title: t("signals.colRecent"), key: "recent", width: 120, render: (a) => a.recentErrors + " / " + a.recent },
-  { title: t("signals.colBefore"), key: "before", width: 120, render: (a) => a.beforeErrors + " / " + a.before },
+  {
+    title: t("signals.colRecent"),
+    key: "recent",
+    width: 130,
+    render: (a) => h("span", { class: "num", style: "white-space:nowrap" }, a.recentErrors + " / " + a.recent)
+  },
+  {
+    title: t("signals.colBefore"),
+    key: "before",
+    width: 130,
+    render: (a) => h("span", { class: "num", style: "white-space:nowrap" }, a.beforeErrors + " / " + a.before)
+  },
   {
     title: t("signals.colDelta"),
     key: "delta",
@@ -142,13 +160,14 @@ onMounted(() => {
         :row-key="(a) => a.accountId ?? a.label"
         :bordered="false"
         size="small"
+        :scroll-x="680"
       />
     </n-card>
 
     <n-card size="small" :title="t('signals.timelineTitle')">
       <div v-if="events.length" class="sig-timeline">
         <div v-for="e in events" :key="e.kind + e.at" class="sig-tl-row">
-          <span class="num dim" style="width: 110px">{{ fmtTime(e.at, false) }}</span>
+          <span class="num dim sig-tl-time">{{ shortWhen(e.at) }}</span>
           <n-tag size="tiny" :bordered="false" :type="e.kind === '429' ? 'warning' : e.kind === '403' ? 'error' : 'default'">
             {{ e.kind }}
           </n-tag>

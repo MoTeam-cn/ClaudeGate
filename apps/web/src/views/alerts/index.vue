@@ -197,7 +197,14 @@ onMounted(() => {
     </n-alert>
 
     <n-card size="small" :title="t('alerts.rulesTitle')">
-      <n-data-table :columns="ruleColumns" :data="rules" :row-key="(r) => r.id" :bordered="false" size="small" />
+      <n-data-table
+        :columns="ruleColumns"
+        :data="rules"
+        :row-key="(r) => r.id"
+        :bordered="false"
+        size="small"
+        :scroll-x="760"
+      />
 
       <div class="alerts-channel">
         <span class="dim" style="font-size: 12.5px">{{ t("alerts.channelTitle") }}</span>
@@ -214,7 +221,14 @@ onMounted(() => {
     </n-card>
 
     <n-card size="small" :title="t('alerts.eventsTitle')">
-      <n-data-table :columns="eventColumns" :data="events" :row-key="(e) => e.id" :bordered="false" size="small" />
+      <n-data-table
+        :columns="eventColumns"
+        :data="events"
+        :row-key="(e) => e.id"
+        :bordered="false"
+        size="small"
+        :scroll-x="620"
+      />
     </n-card>
   </div>
 </template>

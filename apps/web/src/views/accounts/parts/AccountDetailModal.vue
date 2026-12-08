@@ -145,7 +145,7 @@ function untilText(sec: number | null | undefined): string {
 
       <n-divider style="margin: 14px 0 10px">{{ t("accounts.detailTimeline") }}</n-divider>
 
-      <div class="acct-fields">
+      <div class="acct-fields acct-fields-col">
         <div class="acct-field">
           <span class="acct-field-k">{{ t("accounts.detailExpires") }}</span>
           <span class="num">{{ account.expiresAt ? relTime(account.expiresAt) : "—" }}</span>
@@ -205,7 +205,7 @@ function untilText(sec: number | null | undefined): string {
         <div class="acct-windows">
           <div v-for="w in insight" :key="w.window" class="acct-win">
             <div class="acct-win-head">
-              <span class="acct-win-name">{{ w.window }}</span>
+              <span class="acct-win-name">{{ usageLabel(w.window, { utilization: w.utilization / 100, resetsAt: null }) }}</span>
               <span class="dim" style="font-size: 11.5px">
                 <template v-if="w.capacityMicroUsd">
                   {{ t("accounts.insightCapacity") }} {{ fmtUsd(w.capacityMicroUsd) }}
@@ -217,7 +217,8 @@ function untilText(sec: number | null | undefined): string {
               {{ t("accounts.insightExhaustAt") }} {{ fmtTime(w.exhaustAt * 1000) }}
             </div>
             <div class="acct-win-foot dim">
-              {{ t("accounts.insightUsed") }} {{ fmtUsd(w.usedMicroUsd) }} · {{ t("accounts.insightSamples", { n: w.samples }) }}
+              {{ t("accounts.insightUsed") }} {{ fmtUsd(w.usedMicroUsd) }}
+              <template v-if="w.samples > 0"> · {{ t("accounts.insightSamples", { n: w.samples }) }}</template>
             </div>
           </div>
         </div>

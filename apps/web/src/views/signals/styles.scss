@@ -54,4 +54,5 @@
 .sOther { background: #6b7280; }
 
 .sig-timeline { display: grid; gap: 6px; }
+.sig-tl-time { flex: 0 0 96px; width: 96px; white-space: nowrap; }
 .sig-tl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

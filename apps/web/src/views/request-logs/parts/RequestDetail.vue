@@ -55,7 +55,7 @@ defineExpose({ reload });
         <n-alert v-if="error" type="error" :bordered="false" style="margin-bottom: 10px">{{ error }}</n-alert>
 
         <template v-if="row">
-          <n-descriptions bordered size="small" :column="1" :label-style="{ width: '110px' }">
+          <n-descriptions bordered size="small" :column="1" label-placement="left" :label-style="{ width: '110px' }">
             <n-descriptions-item :label="t('requestLogs.colTime')">
               {{ fmtTime(Number(row.ts), true) }}
             </n-descriptions-item>
@@ -79,7 +79,7 @@ defineExpose({ reload });
           </n-descriptions>
 
           <div class="detail-sec">{{ t("requestLogs.detailTokens") }}</div>
-          <n-descriptions bordered size="small" :column="2" :label-style="{ width: '92px' }">
+          <n-descriptions bordered size="small" :column="2" label-placement="left" :label-style="{ width: '80px' }">
             <n-descriptions-item label="input">{{ val("prompt_tokens") }}</n-descriptions-item>
             <n-descriptions-item label="output">{{ val("completion_tokens") }}</n-descriptions-item>
             <n-descriptions-item label="cache w">{{ val("cache_creation_tokens") }}</n-descriptions-item>
@@ -93,7 +93,7 @@ defineExpose({ reload });
           </n-descriptions>
 
           <div class="detail-sec">{{ t("requestLogs.detailUpstream") }}</div>
-          <n-descriptions bordered size="small" :column="1" :label-style="{ width: '92px' }">
+          <n-descriptions bordered size="small" :column="1" label-placement="left" :label-style="{ width: '110px' }">
             <n-descriptions-item :label="t('requestLogs.detailReqId')">
               <span class="mono">{{ val("upstream_request_id") }}</span>
             </n-descriptions-item>

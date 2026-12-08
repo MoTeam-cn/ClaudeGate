@@ -184,3 +184,27 @@
   white-space: nowrap;
   opacity: 0.75;
 }
+
+/* ---- 布局栅格 ----
+ * 之前用 naive 的 `cols="1 480:2 900:4"` 写法，实测全部退化成一列（卡片一张一行）。
+ * 换成自己的 grid：断点是明写的，行为可预测。 */
+.ov-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.ov-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ov-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ov-grid.tight { gap: 12px 16px; }
+
+/* 三张饼图那种要跨整行的块 */
+.ov-span-3 { grid-column: 1 / -1; }
+
+@media (max-width: 1100px) {
+  .ov-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+  .ov-grid-4,
+  .ov-grid-2 { grid-template-columns: 1fr; }
+}

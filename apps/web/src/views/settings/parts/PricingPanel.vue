@@ -152,6 +152,7 @@ onMounted(() => void run());
         :bordered="false"
         size="small"
         :max-height="320"
+        :scroll-x="520"
         virtual-scroll
       />
 

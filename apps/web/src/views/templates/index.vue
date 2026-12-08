@@ -129,8 +129,8 @@ onMounted(() => void load());
       </n-button>
     </n-space>
 
-    <n-grid v-if="rows.length" cols="1 620:2 1080:3" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
-      <n-gi v-for="r in rows" :key="r.id">
+    <div v-if="rows.length" class="tpl-grid">
+      <div v-for="r in rows" :key="r.id" class="tpl-cell">
         <n-card size="small" :class="{ 'tpl-active': r.active, 'tpl-off': !r.enabled }" hoverable>
           <div class="tpl-head">
             <n-icon :component="LayersOutline" :size="18" class="dim" />
@@ -200,8 +200,8 @@ onMounted(() => void load());
             </n-button>
           </div>
         </n-card>
-      </n-gi>
-    </n-grid>
+      </div>
+    </div>
 
     <n-empty v-else :description="t('common.empty')" style="padding: 40px 0;" />
 

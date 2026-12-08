@@ -138,6 +138,7 @@ onMounted(() => void run());
         :row-key="(b) => b.key"
         :bordered="false"
         size="small"
+        :scroll-x="560"
       />
       <n-skeleton v-else-if="loading" height="180px" />
     </n-card>
