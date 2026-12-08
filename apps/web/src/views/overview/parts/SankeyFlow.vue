@@ -18,6 +18,11 @@ import type { Trace } from "./trace-model";
 const props = defineProps<{ traces: Trace[]; upstream?: string }>();
 const { t } = useI18n();
 
+/** 「未分配」= 请求在本地就结束了，别让它看起来像一个账号 */
+function accountName(raw: string): string {
+  return raw === "未分配" || raw === "-" ? t("overview.traceLocalBlock") : raw;
+}
+
 const OK = "#4a9d6a";
 const WARN = "#d99a1b";
 const BAD = "#d9534f";
@@ -41,6 +46,8 @@ const option = computed<EChartsOption>(() => {
   const up = shortHost(props.upstream);
   const keyAgg = new Map<string, Agg>();
   const acctAgg = new Map<string, Agg>();
+  /* 只有真发到上游的请求才算「出口流量」—— 被鉴权/守卫拦下的不进这条边 */
+  const acctSent = new Map<string, Agg>();
   const links = new Map<string, Agg>();
 
   const bump = (m: Map<string, Agg>, k: string, tr: Trace): void => {
@@ -53,14 +60,19 @@ const option = computed<EChartsOption>(() => {
 
   for (const tr of props.traces) {
     bump(keyAgg, tr.key, tr);
-    bump(acctAgg, tr.account, tr);
-    bump(links, tr.key + "\u0000" + tr.account, tr);
+    bump(acctAgg, accountName(tr.account), tr);
+    bump(links, tr.key + "\u0000" + accountName(tr.account), tr);
+    /* 老数据没有 forwarded 字段，按「有账号就算发出去了」兜底 */
+    if (tr.forwarded ?? tr.account !== "未分配") bump(acctSent, accountName(tr.account), tr);
   }
 
   /* 三列：key → 账号 → 上游。标签外摆，否则会压在连线上 */
   const nodes = [
     ...[...keyAgg.keys()].map((n) => ({ name: n, label: { position: "left" as const } })),
-    ...[...acctAgg.keys()].map((n) => ({ name: n, label: { position: "right" as const } })),
+    ...[...acctAgg.keys()].map((n) => ({
+      name: n,
+      label: { position: "right" as const }
+    })),
     { name: up, label: { position: "right" as const } }
   ];
 
@@ -68,8 +80,7 @@ const option = computed<EChartsOption>(() => {
     const [from, to] = k.split("\u0000");
     return { source: from, target: to, value: v.count, errors: v.errors };
   });
-  /* 账号 → 上游：按账号合计，保证两侧总量一致 */
-  for (const [a, v] of acctAgg) data.push({ source: a, target: up, value: v.count, errors: v.errors });
+  for (const [a, v] of acctSent) data.push({ source: a, target: up, value: v.count, errors: v.errors });
 
   return {
     backgroundColor: "transparent",

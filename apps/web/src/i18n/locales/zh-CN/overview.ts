@@ -1,5 +1,6 @@
 /* 简体中文 —— overview 域 */
 export default {
+    "traceLocalBlock": "本地拦截（未出网）",
     "dispatch": "调度",
     "traceTokensK": "{n}k token",
     "traceReqs": "请求",

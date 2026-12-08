@@ -1,5 +1,6 @@
 /* English — overview domain */
 export default {
+    "traceLocalBlock": "Blocked locally",
     "dispatch": "Dispatch",
     "traceTokensK": "{n}k tokens",
     "traceReqs": "requests",

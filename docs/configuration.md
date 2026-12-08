@@ -476,3 +476,37 @@ accounts.where({ id }).remove();
 
 JOIN、子查询、CTE、聚合统计仍然写在 `raw.prepare` 里（`analytics/` 那些），
 硬塞进这套 DSL 只会更难读。`toSql()` 可以打出最终 SQL 与参数，调试用。
+
+## 升级前先预检
+
+数据库迁移是**纯增量**的（只建表、加列、加索引，从不删改），但升级前还是建议先看一眼：
+
+```bash
+# 1) 停容器，把整个数据目录拷出来（WAL 也一起拷，别只拷 gateway.db）
+docker stop claudegate
+docker cp claudegate:/data ./data-backup-$(date +%Y%m%d)
+
+# 2) 在本机仓库里跑预检 —— 它只操作副本，原库一个字都不动
+node --experimental-strip-types packages/core/scripts/preflight.ts ./data-backup-XXXX/gateway.db
+```
+
+输出长这样：
+
+```
+结构版本：1
+变更：2 项
+  · add-column accounts.device_id
+  · add-column accounts.cc_version
+索引检查：12 个已就绪
+行数：
+  accounts              7
+  request_logs          60
+  ...
+结论：纯增量变更，可以升级
+```
+
+看到 `warn` 不用慌（类型不一致、多余列都会告警但不动数据）；只有预检本身报错才别升级 ——
+那种情况把输出贴出来。
+
+升级后想回滚：拉回旧镜像 tag，用第 1 步的备份覆盖 `/data` 即可（新版本只会加列，
+旧版本读到多余列不受影响）。

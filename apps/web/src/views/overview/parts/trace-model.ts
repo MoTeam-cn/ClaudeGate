@@ -11,6 +11,8 @@ export interface Trace {
   account: string;
   model: string;
   status: number;
+  /** 真的发到上游了吗（鉴权失败 / 本地拦截为 false） */
+  forwarded?: boolean;
   tokensIn: number;
   tokensOut: number;
   ms: number;

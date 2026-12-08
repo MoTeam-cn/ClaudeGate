@@ -29,6 +29,8 @@ export interface RequestTrace {
   tokensIn: number;
   tokensOut: number;
   ms: number;
+  /** 真的发到上游了吗（鉴权失败 / 本地拦截为 false） */
+  forwarded: boolean;
   /** 请求经过的守卫链（guard/stego/classifier…），按命中顺序 */
   chain: string[];
 }
@@ -53,6 +55,12 @@ export interface Metrics {
     chain?: string[];
     /** 可回填到历史时刻（演示数据 / 测试）；不传就是「现在」 */
     at?: number;
+    /**
+     * 这条请求真的发到了上游吗？
+     * 鉴权失败、被守卫拦下的请求**没有**出网 —— 链路图不能把它们画成流量，
+     * 否则「未认证 → 未分配 → 上游」看着像有一条真实的调用链。
+     */
+    forwarded?: boolean;
   }): void;
   snapshot(): MetricsSnapshot;
 }
@@ -101,6 +109,7 @@ export function createMetrics(): Metrics {
         tokensIn: tin,
         tokensOut: tout,
         ms: input.ms ?? 0,
+        forwarded: input.forwarded ?? true,
         chain: input.chain ?? []
       };
       traces.unshift(trace);

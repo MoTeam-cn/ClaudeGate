@@ -126,6 +126,12 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
          没名字就落成人话 —— 「未认证」说明请求没带 Key，「未分配」说明没走到号。 */
       key: authState?.apiKey?.name || authState?.apiKey?.id || "未认证",
       account: tracker.accountLabel || tracker.accountId || "未分配",
+      /*
+       * 有没有真的发到上游：
+       * 挑到号 = 发出去了；透传（sk-ant- 直连）也算发出去了；
+       * 其余（鉴权失败、守卫拦截、配额拒绝）都在本地结束，链路图不该给它们画出口。
+       */
+      forwarded: !!tracker.accountId || !!authState?.passthroughKey,
       model: tracker.model || "未知模型",
       status: tracker.status ?? (tracker.outcome === "blocked" ? 400 : 0),
       tokensIn: tracker.promptTokens,

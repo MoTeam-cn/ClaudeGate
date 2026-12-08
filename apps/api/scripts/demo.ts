@@ -182,6 +182,20 @@ function seed(): void {
     });
   }
 
+  /* 鉴权失败/守卫拦截的请求：没有账号、没出网 —— 链路图里应显示为「本地拦截」而不是一条流向上游的线 */
+  for (let i = 0; i < 6; i++) {
+    runtime.ctx.metrics.record({
+      at: now - (i + 1) * 90_000,
+      key: "未认证",
+      account: "未分配",
+      model: models[i % models.length]!,
+      status: 401,
+      ms: 3,
+      forwarded: false,
+      chain: ["auth"]
+    });
+  }
+
   /* ---------- 运行日志 ---------- */
   const boot = now - 3 * 3600_000;
   const rt: Array<[string, string, string]> = [
