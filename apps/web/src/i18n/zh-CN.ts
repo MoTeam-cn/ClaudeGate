@@ -15,6 +15,7 @@ import templates from "./locales/zh-CN/templates";
 import update from "./locales/zh-CN/update";
 import settings from "./locales/zh-CN/settings";
 import usage from "./locales/zh-CN/usage";
+import sticky from "./locales/zh-CN/sticky";
 import signals from "./locales/zh-CN/signals";
 import alerts from "./locales/zh-CN/alerts";
 
@@ -37,6 +38,7 @@ export default {
   update,
   settings,
   usage,
+  sticky,
   signals,
   alerts,
 };

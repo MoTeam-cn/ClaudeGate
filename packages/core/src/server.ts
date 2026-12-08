@@ -187,10 +187,13 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   }
 
   /* 策略用 getter 注入：面板里改完立即生效，不用重建调度器 */
-  const scheduler = createScheduler(accounts, log, () => ({
-    strategy: cfg.poolStrategy,
-    stickyTtlMs: cfg.poolStickySec * 1000
-  }));
+  const scheduler = createScheduler(
+    accounts,
+    log,
+    () => ({ strategy: cfg.poolStrategy, stickyTtlMs: cfg.poolStickySec * 1000 }),
+    /* 面板上钉住的会话要跨重启保留 */
+    settings
+  );
   const credentials = createCredentialManager(cfg, log, accounts);
   const tokenRefresh = createTokenRefreshLoop(cfg, log, accounts, credentials);
   const quota = createQuotaGuard(keys);

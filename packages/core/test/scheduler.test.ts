@@ -133,6 +133,22 @@ console.log("=== 调度器：策略与轮换 ===");
   s.stop();
 }
 
+/* ---- 会话钉住：手动指定的关系要压过自动策略 ---- */
+{
+  const store = makeStore([acct("a1"), acct("a2")]);
+  const s = createScheduler(store, log, () => ({ strategy: "balanced", stickyTtlMs: 1 }), null);
+  const key = "sess-fixed";
+  const first = s.pick({ sessionKey: key, sessionLabel: "会话 A", sessionSource: "session" });
+  const other = store.list().find((a: Account) => a.id !== first?.id);
+  ok("钉到另一个号", !!other && !!s.pin(key, other!.id, "会话 A"));
+  const after = s.pick({ sessionKey: key, sessionLabel: "会话 A", sessionSource: "session" });
+  ok("钉住后立刻生效（压过 balanced 窗口）", after?.id === other?.id, "after=" + after?.id);
+  ok("面板能列出这条并标为钉住", s.stickyEntries().find((e) => e.sessionKey === key)?.pinned === true);
+  s.unpin(key);
+  ok("解锁后不再是钉住", s.stickyEntries().find((e) => e.sessionKey === key)?.pinned === false);
+  s.stop();
+}
+
 console.log("\n" + (fail === 0 ? "PASS " + pass + "   FAIL 0" : "PASS " + pass + "   FAIL " + fail));
 if (fail) {
   console.log("失败项：");

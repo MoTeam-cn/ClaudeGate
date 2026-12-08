@@ -36,6 +36,11 @@ export async function callUpstream(
 ): Promise<UpstreamResult> {
   const cfg = ctx.cfg;
   const sessionKey = opts.sessionKey ?? "default";
+  /* 面板「调度板」要能认出这是哪个会话：优先会话头，其次 API Key 名 */
+  const sidRaw = req.headers["x-claude-code-session-id"];
+  const sid = Array.isArray(sidRaw) ? sidRaw[0] : sidRaw;
+  const sessionLabel = sid ? "会话 " + sid.slice(0, 8) : auth.apiKey?.name || "匿名调用";
+  const sessionSource: "session" | "key" | "anon" = sid ? "session" : auth.apiKey ? "key" : "anon";
   const preferred = auth.apiKey?.boundAccountId ?? null;
   const maxAttempts = Math.max(1, cfg.upstreamRetries);
   const tried = new Set<string>();
@@ -58,6 +63,8 @@ export async function callUpstream(
     if (!auth.passthroughKey) {
       account = ctx.scheduler.pick({
         sessionKey,
+        sessionLabel,
+        sessionSource,
         preferredAccountId: preferred,
         exclude: tried
       });

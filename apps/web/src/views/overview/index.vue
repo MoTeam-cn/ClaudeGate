@@ -12,6 +12,7 @@ import ChartArea from "@/components/ChartArea.vue";
 import TraceGraph from "./parts/TraceGraph.vue";
 import OverviewPies from "./parts/OverviewPies.vue";
 import StuckList from "./parts/StuckList.vue";
+import StickyBoard from "./parts/StickyBoard.vue";
 import SpendCard from "./parts/SpendCard.vue";
 import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
@@ -157,6 +158,10 @@ const poolRows = computed(() => {
         </div>
 
         <!-- 三张占比图：整行，内部自己分列 -->
+        <div class="ov-span-3">
+          <sticky-board />
+        </div>
+
         <div class="ov-span-3">
           <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
         </div>

@@ -15,6 +15,7 @@ import templates from "./locales/en-US/templates";
 import update from "./locales/en-US/update";
 import settings from "./locales/en-US/settings";
 import usage from "./locales/en-US/usage";
+import sticky from "./locales/en-US/sticky";
 import signals from "./locales/en-US/signals";
 import alerts from "./locales/en-US/alerts";
 
@@ -37,6 +38,7 @@ export default {
   update,
   settings,
   usage,
+  sticky,
   signals,
   alerts,
 };

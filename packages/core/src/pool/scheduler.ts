@@ -1,4 +1,6 @@
 import type { Account, AccountStore, Logger, RateLimitObservation } from "#core/types";
+import type { SettingsStore } from "#core/store/settings";
+import { createStickyStore, UNNAMED, type StickySource, type StickyView } from "./sticky.ts";
 
 const STICKY_TTL_MS = 30 * 60 * 1000;
 const STICKY_MAX = 4096;
@@ -19,6 +21,10 @@ const DEFAULT_POLICY: PoolPolicy = { strategy: "sticky", stickyTtlMs: STICKY_TTL
 export interface PickOptions {
   /** 会话键：同一会话优先复用同一个号 */
   sessionKey: string;
+  /** 会话的给人看的名字（session-id 前几位 / API Key 名 / 匿名），面板上要显示 */
+  sessionLabel?: string;
+  /** 这个键是怎么来的：会话头 / API Key 兜底 / 匿名 */
+  sessionSource?: "session" | "key" | "anon";
   /** API Key 绑定的账号，优先使用 */
   preferredAccountId?: string | null;
   /** 本次调用里已经失败过的号，别再挑到它们 */
@@ -27,6 +33,14 @@ export interface PickOptions {
 
 export interface Scheduler {
   pick(opts: PickOptions): Account | null;
+  /** 当前所有粘性关系（面板「调度板」用） */
+  stickyEntries(): StickyView[];
+  /** 把某个会话钉到指定账号；账号不存在返回 null */
+  pin(sessionKey: string, accountId: string, label?: string): StickyView | null;
+  /** 全部解除钉住 */
+  unpinAll(): void;
+  /** 解除钉住（回到自动调度） */
+  unpin(sessionKey: string): void;
   reportSuccess(accountId: string): void;
   reportFailure(accountId: string, status: number, message: string): void;
   /** 额度耗尽：标记并记下恢复时刻 */
@@ -40,21 +54,16 @@ export interface Scheduler {
   stop(): void;
 }
 
-interface StickyEntry {
-  accountId: string;
-  /** 最近一次用到它的时刻（用于清理与 sticky 模式的静默过期） */
-  at: number;
-  /** 这段粘性是从什么时候开始的（balanced 模式下按它计算窗口） */
-  since: number;
-}
-
 export function createScheduler(
   accounts: AccountStore,
   log: Logger,
-  policy?: () => PoolPolicy
+  policy?: () => PoolPolicy,
+  /** 钉住的会话要跨重启保留，所以需要设置存储（不传就纯内存） */
+  settings?: SettingsStore | null
 ): Scheduler {
   const policyOf = policy ?? (() => DEFAULT_POLICY);
-  const sticky = new Map<string, StickyEntry>();
+  const sticky = createStickyStore(settings ?? null);
+
   const rlPending = new Map<string, RateLimitObservation>();
   let rr = 0;
   let rlTimer: NodeJS.Timeout | null = null;
@@ -88,14 +97,8 @@ export function createScheduler(
   }
 
   function pruneSticky(now: number): void {
-    if (sticky.size <= STICKY_MAX) {
-      const idle = Math.max(STICKY_TTL_MS, policyOf().stickyTtlMs);
-      for (const [k, v] of sticky) if (now - v.at > idle) sticky.delete(k);
-      return;
-    }
-    const entries = [...sticky.entries()].sort((a, b) => a[1].at - b[1].at);
-    const drop = entries.slice(0, entries.length - STICKY_MAX);
-    for (const [k] of drop) sticky.delete(k);
+    /* 静默过期与上限淘汰都在 store 里做；钉住的条目两者都跳过 */
+    sticky.prune(now, Math.max(STICKY_TTL_MS, policyOf().stickyTtlMs), STICKY_MAX);
   }
 
   /** 轮询：按 weight 展开成槽位，依次取 */
@@ -137,17 +140,46 @@ export function createScheduler(
     const st = sticky.get(opts.sessionKey);
     if (st) {
       const held = pool.find((a) => a.id === st.accountId);
-      const withinWindow = pol.strategy === "sticky" || now - st.since < pol.stickyTtlMs;
-      if (held && withinWindow) {
-        st.at = now;
-        return held;
+      /*
+       * 钉住的会话：只要号还在池子里就一直给它，不看 balanced 窗口。
+       * 号暂时不可用（冷却/额度耗尽）时**不删绑定** —— 那是用户手设的，
+       * 悄悄清掉比这轮换号更让人费解。这轮先走正常流程，下轮它好了自动回来。
+       */
+      if (st.pinned) {
+        if (held) {
+          st.at = now;
+          if (opts.sessionLabel) {
+            st.label = opts.sessionLabel;
+            st.source = opts.sessionSource ?? st.source;
+          }
+          return held;
+        }
+      } else {
+        const withinWindow = pol.strategy === "sticky" || now - st.since < pol.stickyTtlMs;
+        if (held && withinWindow) {
+          st.at = now;
+          if (opts.sessionLabel) {
+            st.label = opts.sessionLabel;
+            st.source = opts.sessionSource ?? st.source;
+          }
+          return held;
+        }
+        sticky.drop(opts.sessionKey);
       }
-      sticky.delete(opts.sessionKey);
     }
 
     /* 3) 轮询（按 weight 展开槽位） */
     const chosen = roundRobin(pool);
-    if (chosen) sticky.set(opts.sessionKey, { accountId: chosen.id, at: now, since: now });
+    if (chosen) {
+      sticky.set(opts.sessionKey, {
+        accountId: chosen.id,
+        at: now,
+        since: now,
+        label: opts.sessionLabel ?? UNNAMED[(opts.sessionSource ?? "session") as StickySource],
+        source: opts.sessionSource ?? "session",
+        pinned: false
+      });
+    }
     return chosen;
   }
 
@@ -159,7 +191,7 @@ export function createScheduler(
   }
 
   function dropStickyFor(accountId: string): void {
-    for (const [k, v] of sticky) if (v.accountId === accountId) sticky.delete(k);
+    for (const [k, v] of sticky.all()) if (v.accountId === accountId) sticky.drop(k);
   }
 
   function reportFailure(accountId: string, status: number, message: string): void {
@@ -241,7 +273,26 @@ export function createScheduler(
   }
 
   function invalidateSession(sessionKey: string): void {
-    sticky.delete(sessionKey);
+    sticky.drop(sessionKey);
+  }
+
+  /* 面板「调度板」：读、钉、解 */
+  function stickyEntries(): StickyView[] {
+    return sticky.entries(accounts.list());
+  }
+
+  function pin(sessionKey: string, accountId: string, label?: string): StickyView | null {
+    const out = sticky.pin(sessionKey, accountId, label, accounts.list());
+    if (out) log.info("会话 " + out.label + " 已钉到账号 " + (out.accountLabel ?? accountId));
+    return out;
+  }
+
+  function unpin(sessionKey: string): void {
+    sticky.unpin(sessionKey);
+  }
+
+  function unpinAll(): void {
+    for (const [key, v] of sticky.all()) if (v.pinned) sticky.unpin(key);
   }
 
   function snapshot(): { accounts: number; active: number; sticky: number; cooling: number; exhausted: number } {
@@ -250,7 +301,7 @@ export function createScheduler(
     return {
       accounts: all.length,
       active: all.filter((a) => healthy(a, now)).length,
-      sticky: sticky.size,
+      sticky: sticky.size(),
       cooling: all.filter((a) => a.cooldownUntil && a.cooldownUntil * 1000 > now).length,
       exhausted: all.filter((a) => a.status === "exhausted").length
     };
@@ -267,6 +318,10 @@ export function createScheduler(
 
   return {
     pick,
+    stickyEntries,
+    pin,
+    unpin,
+    unpinAll,
     reportSuccess,
     reportFailure,
     reportExhausted,

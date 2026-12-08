@@ -159,6 +159,12 @@ const ROUTES: Mapping[] = [
   { method: "GET", url: "/api/usage/insight", action: "usage.insight" },
   { method: "GET", url: "/api/usage/insight/one", action: "usage.insight.one" },
   { method: "GET", url: "/api/probe/egress", action: "probe.egress" },
+
+  /* 会话粘性调度板 */
+  { method: "GET", url: "/api/scheduler/sticky", action: "scheduler.sticky" },
+  { method: "POST", url: "/api/scheduler/sticky/pin", action: "sticky.pin" },
+  { method: "POST", url: "/api/scheduler/sticky/unpin", action: "sticky.unpin" },
+  { method: "POST", url: "/api/scheduler/sticky/unpin-all", action: "sticky.unpinAll" },
   { method: "POST", url: "/api/probe/run", action: "probe.run" },
 
   { method: "GET", url: "/api/settings", action: "settings" },

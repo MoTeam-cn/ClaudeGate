@@ -8,6 +8,7 @@
  *
  * 运行：npm run demo
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,7 @@ function seed(): void {
   accounts.update(a1.id, { email: "main@example.com" });
   accounts.saveUsage(a1.id, usage({ five_hour: [0.62, 3 * 3600], seven_day: [0.31, 4 * 86400] }, "max_20x"));
   for (let i = 0; i < 128; i++) accounts.bumpRequest(a1.id);
+
 
   /* ---------- 额度采样（演示「1% 额度值多少钱」）----------
      折算必须有两次快照相减，所以这里造两个历史点：
@@ -238,4 +240,27 @@ console.log([
 process.on("SIGINT", () => {
   void app.close().then(() => runtime.close()).then(() => process.exit(0));
 });
+  /* ---------- 会话粘性（演示「调度板」）----------
+     直接走一次真实调度：这样面板上的会话、它认准的号、钉住关系都是真的。 */
+  try {
+    const sessions = ["demo-session-a1b2c3d4", "demo-session-9f8e7d6c", "demo-session-55aa44bb"];
+    for (const sid of sessions) {
+      const key = createHash("sha256").update(sid).digest("hex").slice(0, 32);
+      runtime.ctx.scheduler.pick({ sessionKey: key, sessionLabel: "会话 " + sid.slice(13, 21), sessionSource: "session" });
+    }
+    /* 一个用 API Key 兜底的会话（没有 session header 的老客户端） */
+    const key2 = createHash("sha256").update("api-key-fallback").digest("hex").slice(0, 32);
+    runtime.ctx.scheduler.pick({ sessionKey: key2, sessionLabel: "Claude Code", sessionSource: "key" });
+    /* 钉一个：面板上直接能看到「已钉住」的样子 */
+    const pinnedKey = createHash("sha256").update("demo-session-55aa44bb").digest("hex").slice(0, 32);
+    const backup = runtime.ctx.accounts.list().find((x) => x.label.startsWith("备用号"));
+    console.log("DEBUG backup =", backup?.label ?? "(none)", "| scheduler.pin 存在:", typeof runtime.ctx.scheduler.pin);
+    if (backup) {
+      const pinned = runtime.ctx.scheduler.pin(pinnedKey, backup.id, "会话 55aa44bb");
+      console.log("DEBUG pin 结果 =", pinned?.accountLabel ?? "(null)");
+    }
+  } catch (err) {
+    console.warn("演示粘性写入失败：", err instanceof Error ? err.message : err);
+  }
+
 
