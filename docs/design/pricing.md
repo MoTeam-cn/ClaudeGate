@@ -21,19 +21,112 @@ curl -x <UPSTREAM_PROXY> .../pricing                            → 200，796KB�
 
 **网关不解析官方 HTML。** 官方页面只作为「人工核对来源」，机器可读的价目表由我们自己维护。
 
-## 2. 三层价格来源
+## 2. 取价策略：CI 抓取 → 仓库 JSON → 网关自动拉
 
-| 层 | 内容 | 何时用 |
+结论先说：**解析 HTML 这件事放到 GitHub Actions 里做，不放在用户机器上。**
+
+理由：
+
+- runner 在境外，能直连官方定价页（本机实测被区域限制，见上一节）
+- 解析失败在 CI 里是**红的**，当天就能看见；放在用户机器上只会静默降级
+- 解析逻辑随仓库演进，历史版本可复现；用户机器只需要「下载一个 JSON」
+
+### 2.1 数据流
+
+```
+GitHub Actions（每 6 小时 + 手动触发）
+  │  抓 https://platform.claude.com/docs/en/about-claude/pricing
+  │  解析 → PricingTable
+  ▼
+仓库 pricing/latest.json      ← 有变化才提交，git log 就是价格变动史
+  │
+  ├── 构建镜像时打进内置表   ← 所以离线也有「发版当天最新」的价格
+  │
+  └── 运行时定时拉取（6h）   ← 比镜像更新，ETag 协商，失败保留上次缓存
+        │
+        ▼
+      面板显示「来源 + 更新时间」
+```
+
+### 2.2 CI 侧
+
+新增 `.github/workflows/pricing.yml`：
+
+```yaml
+on:
+  schedule: [{ cron: "0 */6 * * *" }]
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/pricing-sync/sync.mjs        # 抓取 + 解析 + 写 pricing/latest.json
+      - run: node tools/pricing-sync/parse.test.mjs  # 用固定 fixture 做回归，防「静默崩」
+      - run: |
+          git config user.name  "pricing-bot"
+          git config user.email "bot@claudegate.local"
+          git add pricing/latest.json
+          git diff --cached --quiet || git commit -m "chore(pricing): 同步官方价目表 $(date -u +%F)"
+          git push
+```
+
+关键约束：
+
+- 只有 `schedule` / `workflow_dispatch` 触发，**不会自己触发自己**（push 只跑日常 ci，不跑 pricing）
+- 解析脚本必须**纯函数**：`html → PricingTable`，fixture 回归测试守住它。
+  官方页面改结构时，CI 红，人再改解析器 —— 不会出现「悄悄算出错价」。
+- 抓到的价格与上次完全相同 → 不提交（避免每天一条空提交）
+- 解析结果过校验：模型数不得少于上次的 80%、任何单价不得为 0 或超过 $1000/MTok，
+  不满足就当失败处理，**不写入**
+
+产物 `pricing/latest.json`：
+
+```json
+{
+  "schema": 1,
+  "asOf": "2026-12-08T08:00:00Z",
+  "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "sourceHash": "sha256:…",
+  "models": [
+    { "id": "claude-opus-5-5", "label": "Claude Opus 5.5",
+      "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite5m": 5, "cacheWrite1h": 8 }
+  ]
+}
+```
+
+### 2.3 网关侧
+
+```
+PRICING_REFRESH_SEC = 21600     # 6 小时，0 = 关闭运行时拉取
+PRICING_URLS = 内置候选列表     # 依次尝试，第一个成功就用
+PRICING_STRICT = off            # on = 拉取失败就报错（默认关，静默回退）
+```
+
+内置候选（按顺序尝试，因为 raw.githubusercontent.com 在国内经常不通）：
+
+1. `https://raw.githubusercontent.com/MoTeam-cn/ClaudeGate/main/pricing/latest.json`
+2. `https://cdn.jsdelivr.net/gh/MoTeam-cn/ClaudeGate@main/pricing/latest.json`
+3. `https://ghproxy.net/https://raw.githubusercontent.com/MoTeam-cn/ClaudeGate/main/pricing/latest.json`
+4. 用户自填（`PRICING_URLS` 覆盖）
+
+运行时行为：
+
+- 带 `If-None-Match` / `If-Modified-Since`，304 就什么都不做
+- 成功后写 `data/pricing-cache.json`，**启动时优先读缓存**（重启不依赖网络）
+- 拉取失败：保留缓存 → 缓存也没有就用镜像内置表；三种情况在面板上都显示出来
+- 校验 `schema` 与 `asOf`（比缓存旧就丢弃，防止镜像源回退到旧版本）
+
+### 2.4 三层来源（最终形态）
+
+| 层 | 来源 | 何时生效 |
 | --- | --- | --- |
-| builtin | 随版本发布的内置表（下面第 3 节） | 默认。离线可用，永不失败 |
-| remote | 一个同形状的 JSON 文件，地址由 `PRICING_URL` 指定 | 想自己维护/同步时；拉不到就静默回退 builtin |
-| override | 面板里手工改的单个模型价格 | 上游临时改价、或自建中转加价时 |
+| compiled | 构建镜像时把仓库里的 `pricing/latest.json` 编进去 | 出厂即最新，离线可用 |
+| cached | 运行时拉到的、存在 `data/` 里的那份 | 比 compiled 新时 |
+| override | 面板手工改单个模型 | 永远最高优先 |
 
-优先级：override > remote > builtin。面板上永远显示「当前生效来源 + 更新时间」，
-builtin 超过 90 天没更新就标黄提示「可能已过时」。
-
-remote JSON 的形状与内置表完全一致（`ModelPrice[]`），所以自建一个静态文件、
-扔在自己的对象存储上、让几台网关共享，是可行的。
+面板显示例如「价格来源：GitHub 同步（2 小时前）· 覆盖 2 个模型」。
+超过 7 天没更新就标黄提示「可能已过时」。
 
 ## 3. 内置价目表（单位：USD / 百万 token）
 
@@ -193,6 +286,8 @@ capacityUsd = Δusd / (Δutilization / 100)
 | 价格表类型与内置值 | `packages/core/src/pricing/table.ts` |
 | 查价与成本计算（纯函数） | `packages/core/src/pricing/cost.ts` |
 | 远端拉取与缓存 | `packages/core/src/pricing/remote.ts`（走 egress，受代理与 egress-guard 约束） |
+| CI 抓取与解析 | `tools/pricing-sync/`（fetch / parse / sync / fixture 回归） |
+| 生成物 | `pricing/latest.json`（CI 提交，构建时编进内置表） |
 | 采样落库 | `packages/core/src/store/usage-samples.ts` |
 | 折算与统计 | `packages/core/src/analytics/usage-money.ts` |
 | 面板接口 | `packages/core/src/admin/get.ts` 新增 `usage.money` / `pricing` |

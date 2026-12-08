@@ -23,6 +23,30 @@
 
 ## 2. 数据模型
 
+### 2.0 账号档位（Pro / Max / Ultra）—— 已经有了，只是没显示
+
+后端早就拿到了，两处来源：
+
+| 来源 | 字段 | 说明 |
+| --- | --- | --- |
+| OAuth profile | `org.type` → 映射表 | `claude_max` → `max`、`claude_pro` → `pro`、`claude_team` → `team`、`claude_enterprise` → `enterprise` |
+| 用量接口 | `subscription_type` | `/api/oauth/usage` 原始返回 |
+| 展示名 | `org.plan_display_name` | 上游给的人类可读名，有就优先用 |
+
+`views.ts` 里 `usage.subscriptionType` 已经下发到面板，**前端一次都没读过**。
+
+所以 1.10.0 只需要做展示，不需要新增采集：
+
+- 号池列表加一列「档位」标签（Pro / Max / Ultra / Team / Enterprise / API）
+- 账号详情头部加档位标签，与 `kind`（oauth / apikey）分开显示
+- 拉不到时显示「未知」而不是空 —— 空白看起来像 bug，未知是事实
+
+要注意的边界：档位来自「上一次成功刷新的用量快照」，所以
+
+- 刚导入、还没刷新过的号 → 未知
+- `apiKey` 类型的号没有订阅概念 → 显示「按量」
+- 上游改档（升级/降级）后，要等下一次刷新才更新，面板上标出 `usageAt` 时间
+
 ### 2.1 已有的东西尽量不动
 
 - `request_logs` 四个 token 字段已够算钱（`promptTokens` 不含 cache，互不重叠 —— 已核实）
@@ -197,7 +221,7 @@ POST /api/alerts/test/:channelId       发一条测试消息
 | 新页面「告警」 | `views/alerts/`（规则列表 + 事件流 + 通道） |
 | 新页面「风控信号」 | `views/signals/` |
 | 请求日志加「详情」抽屉 | `views/request-logs/parts/RequestDetail.vue` |
-| 号池列表加「预计耗尽」「额度折美元」 | `accounts` 列 + 详情弹窗 |
+| 号池列表加「档位 / 预计耗尽 / 额度折美元」 | `accounts` 列 + 详情弹窗 |
 | 概览加「今日花费」一张卡 | `views/overview/parts/SpendCard.vue` |
 
 组件约定不变：单视图子组件放 `views/<name>/parts/`，样式走 `styles.scss`，
@@ -208,8 +232,9 @@ POST /api/alerts/test/:channelId       发一条测试消息
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `PRICING_SOURCE` | `builtin` | `builtin` / `remote` |
-| `PRICING_URL` | 空 | remote 的 JSON 地址（同形状） |
+| `PRICING_URLS` | 内置候选列表 | 价目表地址，逗号分隔、依次尝试（见 pricing.md 2.3） |
+| `PRICING_REFRESH_SEC` | `21600` | 运行时间隔；0 关闭，只用镜像内置表 |
+| `PRICING_STRICT` | `off` | on = 拉取失败直接报错，默认静默回退 |
 | `PRICING_CURRENCY` | `USD` | 仅显示用，不换算 |
 | `ALERT_ENABLED` | `off` | 总开关 |
 | `ALERT_WEBHOOK_URL` | 空 | 快速配置一个默认通道 |
@@ -225,7 +250,7 @@ POST /api/alerts/test/:channelId       发一条测试消息
 
 | 版本 | 内容 | 为什么这个顺序 |
 | --- | --- | --- |
-| 1.10.0 | 定价表 + 计费 + 账本页 + 概览花费卡 | 纯读，风险最低；而且它产出的金额数据是后面「额度折算」的输入 |
+| 1.10.0 | 定价表 + CI 同步 + 计费 + 账本页 + 概览花费卡 + **档位显示** | 纯读，风险最低；金额数据是后面「额度折算」的输入；档位只是把已有字段显示出来 |
 | 1.11.0 | 告警（规则 / 事件 / 通道 / 去重） | 收益最大：不用人守着 |
 | 1.12.0 | 风控信号 + 请求下钻 | 依赖 1.10 的金额列与 1.11 的日志字段 |
 | 1.13.0 | 额度折算 + 耗尽预测 + 出站探测 | 依赖 1.10 的成本数据，且要先攒够采样 |
