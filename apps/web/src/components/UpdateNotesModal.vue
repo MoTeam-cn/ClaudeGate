@@ -77,7 +77,7 @@ defineExpose({ open });
     <div class="update-head">
       <n-tag size="small" :bordered="false">{{ t("update.currentVersion", { v: version || "—" }) }}</n-tag>
       <n-tag v-if="!fetching" size="small" :bordered="false" :type="hasUpdate ? 'warning' : 'success'">
-        {{ t("update.latestVersion", { v: info?.latest ? stripV(info.latest) && "v" + stripV(info.latest) : "—" }) }}
+        {{ t("update.latestVersion", { v: info?.latest ? stripV(info.latest) : "—" }) }}
       </n-tag>
       <n-tag v-else size="small" :bordered="false">{{ t("update.checking") }}</n-tag>
       <span class="cell-sub" style="font-size: 12px">{{ t("update.publishedAt") }}：{{ publishedText() }}</span>

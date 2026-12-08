@@ -10,6 +10,25 @@ const path = require("node:path");
 const { VueLoaderPlugin } = require("vue-loader");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
+const fs = require("node:fs");
+
+/**
+ * 把 public/manifest.json 拷进 dist。
+ *
+ * 后端的内置模板读的就是 dist/manifest.json（名称/描述/作者/版本）。
+ * 之前没拷，面板「模板」页的内置项于是只剩一个 id —— name 显示 default、
+ * 作者和描述全空，看起来就像「信息没了」。
+ */
+class CopyManifestPlugin {
+  apply(compiler) {
+    compiler.hooks.afterEmit.tap("CopyManifestPlugin", () => {
+      const src = path.join(__dirname, "public", "manifest.json");
+      const dir = compiler.options.output.path;
+      if (!dir || !fs.existsSync(src)) return;
+      fs.copyFileSync(src, path.join(dir, "manifest.json"));
+    });
+  }
+}
 
 /** 移动端断点 —— 与 src/styles/scss/_variables.scss 的 @mixin mobile 保持同一口径 */
 const SCSS_SHARED = '@use "@/styles/scss/variables" as *;\n';
@@ -47,7 +66,8 @@ module.exports = (env, argv) => {
     plugins: [
       new VueLoaderPlugin(),
       new MiniCssExtractPlugin({ filename: isProd ? "[name].[contenthash:8].css" : "[name].css" }),
-      new HtmlWebpackPlugin({ template: "./index.html", filename: "index.html", inject: true })
+      new HtmlWebpackPlugin({ template: "./index.html", filename: "index.html", inject: true }),
+      new CopyManifestPlugin()
     ],
     devServer: {
       port: 5174,

@@ -165,6 +165,10 @@ onMounted(() => void load());
             <n-tag size="tiny" :bordered="false" :type="r.builtin ? 'info' : 'default'">
               {{ r.builtin ? t("templates.builtin") : t("templates.user") }}
             </n-tag>
+            <template v-if="r.author">
+              <span class="faint">·</span>
+              <span class="dim">{{ r.author }}</span>
+            </template>
           </div>
 
           <div class="tpl-desc dim">{{ tplDesc(r) || "—" }}</div>
@@ -173,7 +177,6 @@ onMounted(() => void load());
           </n-alert>
 
           <div class="tpl-actions">
-            <span class="faint" style="font-size: 11.5px;">{{ r.author }}</span>
             <div class="spacer" />
             <n-button
               v-if="!r.builtin"

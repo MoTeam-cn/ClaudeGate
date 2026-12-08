@@ -94,9 +94,11 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
     /* 桶聚合 + 链路：面板概览的 RPM/TPM 曲线与「key → 账号 → 上游」可视化数据源 */
     metrics.record({
-      key: authState?.apiKey?.name ?? authState?.apiKey?.id ?? "-",
-      account: tracker.accountLabel ?? tracker.accountId ?? "-",
-      model: tracker.model ?? "-",
+      /* 空值别写 "-"：那是占位符，面板上会真的长出一个叫「-」的节点。
+         没名字就落成人话 —— 「未认证」说明请求没带 Key，「未分配」说明没走到号。 */
+      key: authState?.apiKey?.name || authState?.apiKey?.id || "未认证",
+      account: tracker.accountLabel || tracker.accountId || "未分配",
+      model: tracker.model || "未知模型",
       status: tracker.status ?? (tracker.outcome === "blocked" ? 400 : 0),
       tokensIn: tracker.promptTokens,
       tokensOut: tracker.completionTokens,

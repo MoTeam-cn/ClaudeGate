@@ -1,5 +1,7 @@
 /* English — accounts domain */
 export default {
+    "detailCredentials": "Credentials & fingerprint",
+    "detailTimeline": "Timeline",
     "detailTitle": "Account details",
     "detailKind": "Kind",
     "detailEmail": "Email",

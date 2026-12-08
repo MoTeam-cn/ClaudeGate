@@ -30,9 +30,18 @@ import type { FastifyRequest } from "fastify";
  */
 
 const PREFIX = "p1";
-const TTL_SEC = 12 * 3600;
+const PREFIX_REFRESH = "r1";
+/**
+ * 双票据：
+ *   · access（2 小时）—— 每个请求带着走，短，被偷了窗口也小
+ *   · refresh（30 天）—— 只在换 access 时用一次，平时不出现在请求里
+ * 面板里用户「永远不用重新登录」，靠的是前端在 access 快过期时静默换新的，
+ * 而不是把 access 的有效期拉长。
+ */
+const TTL_SEC = 2 * 3600;
+const REFRESH_TTL_SEC = 30 * 24 * 3600;
 /** 剩不到这么久就续期，避免用户用着用着被踢 */
-const RENEW_BEFORE_SEC = 2 * 3600;
+const RENEW_BEFORE_SEC = 20 * 60;
 
 /** 票据走这两个头，Authorization 优先 */
 const HEADER_AUTH = "authorization";
@@ -45,12 +54,19 @@ interface Payload {
   exp: number;
   /** 会话代次；服务端 +1 就让所有旧票据作废 */
   gen: number;
+  /** access / refresh；老票据没有这个字段，按 access 处理 */
+  typ?: "access" | "refresh";
+  /** 随机串：同一秒签两张票也不会撞成一样的（否则「换票」等于没换） */
+  n?: string;
 }
 
 export interface Issued {
   token: string;
   /** 过期时刻（秒） */
   expiresAt: number;
+  /** 用来换新 access 的长票据 */
+  refreshToken: string;
+  refreshExpiresAt: number;
 }
 
 /** 代次存在 settings 里，删掉 data/ 目录等于全清 */
@@ -87,6 +103,8 @@ export interface Sessions {
   verify(req: FastifyRequest): boolean;
   /** 票据快到期了吗（该续期） */
   shouldRenew(req: FastifyRequest): boolean;
+  /** 用 refresh 换一组新票据；无效就 null */
+  refresh(raw: string): Issued | null;
   /** 让**所有**已发出的票据立刻作废 */
   revokeAll(): void;
 }
@@ -127,24 +145,44 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
 
   const key = "cg-session" + String.fromCharCode(0) + secret;
 
-  function issue(): Issued {
+  function mint(prefix: string, typ: "access" | "refresh", ttl: number): { token: string; exp: number } {
     const iat = nowSec();
-    const exp = iat + TTL_SEC;
-    const payload: Payload = { v: 1, sub: "admin", iat, exp, gen: store.gen() };
+    const exp = iat + ttl;
+    const payload: Payload = {
+      v: 1,
+      sub: "admin",
+      iat,
+      exp,
+      gen: store.gen(),
+      typ,
+      n: crypto.randomBytes(9).toString("base64url")
+    };
     const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
-    return { token: PREFIX + "." + body + "." + sign(key, body), expiresAt: exp };
+    return { token: prefix + "." + body + "." + sign(key, body), exp };
   }
 
-  function read(req: FastifyRequest): Payload | null {
-    const raw = tokenFrom(req);
+  function issue(): Issued {
+    const a = mint(PREFIX, "access", TTL_SEC);
+    const r = mint(PREFIX_REFRESH, "refresh", REFRESH_TTL_SEC);
+    return {
+      token: a.token,
+      expiresAt: a.exp,
+      refreshToken: r.token,
+      refreshExpiresAt: r.exp
+    };
+  }
+
+  /** 解析 + 验签 + 验代次 + 验类型 */
+  function parse(raw: string, typ: "access" | "refresh"): Payload | null {
     if (!raw) return null;
     const parts = raw.split(".");
-    if (parts.length !== 3 || parts[0] !== PREFIX) return null;
+    if (parts.length !== 3) return null;
+    const wantPrefix = typ === "access" ? PREFIX : PREFIX_REFRESH;
+    if (parts[0] !== wantPrefix) return null;
 
     const body = parts[1] ?? "";
     const want = sign(key, body);
     const got = parts[2] ?? "";
-    /* 定长比较，避免用 === 比签名 */
     if (got.length !== want.length) return null;
     if (!crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return null;
 
@@ -154,10 +192,21 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
       if (p.exp <= nowSec()) return null;
       /* 代次对不上 = 这一波会话已经被登出作废了 */
       if (p.gen !== store.gen()) return null;
+      /* 老票据没有 typ；只有 refresh 需要严格匹配 */
+      if (typ === "refresh" && p.typ !== "refresh") return null;
       return p;
     } catch {
       return null;
     }
+  }
+
+  function refresh(raw: string): Issued | null {
+    const p = parse(raw, "refresh");
+    return p ? issue() : null;
+  }
+
+  function read(req: FastifyRequest): Payload | null {
+    return parse(tokenFrom(req), "access");
   }
 
   function verify(req: FastifyRequest): boolean {
@@ -174,8 +223,9 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     store.bump();
   }
 
-  return { issue, read, verify, shouldRenew, revokeAll };
+  return { issue, read, verify, shouldRenew, refresh, revokeAll };
 }
 
 /** 供前端显示的 TTL（秒） */
 export const SESSION_TTL_SEC = TTL_SEC;
+export const SESSION_REFRESH_TTL_SEC = REFRESH_TTL_SEC;

@@ -184,7 +184,9 @@ ok("响应带 data/msg/time/rid 五件套",
   typeof loginBody.time === "number" && typeof loginBody.rid === "string");
 ok("票据是签名串而不是密钥明文", !logged.text.includes(ADMIN_KEY), logged.text.slice(0, 60));
 ok("票据形如 p1.<payload>.<sig>", /^p1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(loginBody.data.token));
-ok("有效期 12 小时", loginBody.data.ttl === 12 * 3600, String(loginBody.data.ttl));
+/* access 缩短到 2 小时，长命的是 refresh（见 session.test.ts） */
+ok("access 有效期 2 小时", loginBody.data.ttl === 2 * 3600, String(loginBody.data.ttl));
+ok("同时发了 refresh", typeof loginBody.data.refreshToken === "string" && loginBody.data.refreshToken.startsWith("r1."));
 ok("没有发 Cookie（改用独立请求头）", !/set-cookie/i.test(logged.text));
 
 SESSION = loginBody.data.token;

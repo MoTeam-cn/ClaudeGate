@@ -45,7 +45,16 @@ async function ensureSigner(): Promise<SignerFn> {
   await injectPre();
   /* pre.js 把「找清单 + 加载脚本」包成一个 Promise，这里等它 */
   const ready = w().__cgPreReady;
-  if (ready) await ready;
+  if (ready) {
+    try {
+      await ready;
+    } catch (e) {
+      /* 失败的 Promise 会一直挂在那儿，不清掉就再也等不到成功的了。
+         清掉之后下一次调用会重新注入 pre.js 重试。 */
+      delete w().__cgPreReady;
+      throw e;
+    }
+  }
   const fn = w().__cgSign;
   if (typeof fn !== "function") throw new Error("签名脚本没有挂载 __cgSign");
   return fn;
@@ -80,7 +89,20 @@ export async function signHeaders(
   return { "X-Sign": out.sign, "X-Timestamp": ts, "X-Nonce": n };
 }
 
-/** 票据换过（重新登录）后清掉，下次重新取清单与脚本 */
+/**
+ * 预热：把脚本准备好再放行后续请求。
+ * 登录成功后立刻调一次，避免「跳转后第一个请求没带签名」。
+ * 失败不抛 —— 真出问题时服务端会回明确错误，不该卡住登录流程。
+ */
+export async function warmSigner(): Promise<void> {
+  try {
+    await ensureSigner();
+  } catch (e) {
+    console.warn("[sign] 预热失败，稍后重试：", e);
+  }
+}
+
+/** 登出后清掉，下次重新取清单与脚本 */
 export function resetSigner(): void {
   const win = w();
   delete win.__cgSign;

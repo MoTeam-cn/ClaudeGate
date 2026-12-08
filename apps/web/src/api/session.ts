@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 
-import { get, post, del, getTicket, setTicket } from "./client";
+import { del, get, getTicket, post, saveSession, setTicket, clearTokens } from "./client";
 /** 登录成功后的清理钩子（入口注入：重置签名脚本缓存） */
 let afterLogin: (() => void) | null = null;
 
@@ -33,9 +33,16 @@ export async function ensureSession(force = false): Promise<boolean> {
     return false;
   }
   try {
-    const r = await get<{ authed: boolean; renewed: boolean; token?: string; expiresAt: number; version?: string }>("/session");
-    /* 续期时服务端会回一张新票据 */
-    if (r.token) setTicket(r.token);
+    const r = await get<{
+      authed: boolean;
+      renewed: boolean;
+      token?: string;
+      expiresAt: number;
+      refreshToken?: string;
+      version?: string;
+    }>("/session");
+    /* 续期时服务端会回一组新票据 */
+    if (r.token) saveSession(r);
     authed.value = r.authed;
     expiresAt.value = r.expiresAt;
     if (r.version) backendVersion.value = r.version;
@@ -48,13 +55,20 @@ export async function ensureSession(force = false): Promise<boolean> {
 
 /** 唯一一次传管理员密钥的地方 */
 export async function login(key: string): Promise<void> {
-  afterLogin?.();
-  const r = await post<{ token: string; expiresAt: number; version?: string }>("/session", { key });
-  setTicket(r.token);
+  const r = await post<{
+    token: string;
+    expiresAt: number;
+    refreshToken?: string;
+    refreshExpiresAt?: number;
+    version?: string;
+  }>("/session", { key });
+  saveSession(r);
   authed.value = true;
   expiresAt.value = r.expiresAt;
   if (r.version) backendVersion.value = r.version;
   checked = true;
+  /* 票据就位之后再预热签名：顺序不能反，否则预热带的是旧票（或干脆没票） */
+  afterLogin?.();
 }
 
 export async function logout(): Promise<void> {
@@ -63,14 +77,14 @@ export async function logout(): Promise<void> {
   } catch {
     /* 票据可能已经过期了，照样把本地状态清掉 */
   }
-  setTicket("");
+  clearTokens();
   authed.value = false;
   checked = true;
 }
 
 /** 会话失效时把状态翻回去（由 client.ts 的 401 回调触发） */
 export function markUnauthenticated(): void {
-  setTicket("");
+  clearTokens();
   authed.value = false;
   checked = true;
 }

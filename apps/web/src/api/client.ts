@@ -1,9 +1,6 @@
 import axios from "axios";
 
-/**
- * 签名提供者由入口注入（main.ts）。这样 client.ts 本身不依赖签名实现 ——
- * Node 里跑的单测只 import 这个文件，不会把浏览器专属的签名脚本逻辑拉进来。
- */
+/** 签名提供者由入口注入（main.ts）—— client.ts 不依赖签名实现，Node 单测才能只 import 它 */
 export type SignProvider = (
   ticket: string,
   method: string,
@@ -18,59 +15,91 @@ export function setSignProvider(fn: SignProvider | null): void {
 }
 import { reactive } from "vue";
 
-/*
- * 票据的本地存取就放在这个文件里，不单独拆模块。
- *
- * 拆出去过一版，结果 apps/web/test/tracker.test.ts 在 Node 里直接跑 client.ts，
- * 而 Node 的 ESM 解析器不吃无扩展名的相对 import（"../token" 找不到 "../token.ts"），
- * Vite 那边又不能用带 .ts 的写法。放一起就绕开了这个两边都不讨好的地方。
- * 存取只有十行，不值得为它引入构建期/运行时的分歧。
- */
-const TICKET_KEY = "cg_ticket";
+/* ===== 令牌存取 =====
+ * 双令牌：access（每请求带，短）+ refresh（换 access 用，长）。
+ * 就放这里不拆文件 —— Node 的单测直接跑这个文件，拆出去要解决
+ * 「Node 要 .ts 后缀、vue-tsc 不许 .ts 后缀」的分歧，不值当。 */
+const K_ACCESS = "cg_ticket";
+const K_REFRESH = "cg_refresh";
+const K_EXP = "cg_exp";
+let accessMemo: string | null = null;
+let refreshMemo: string | null = null;
 
-let ticketMemo: string | null = null;
-
-/** 当前会话票据；没有就空串 */
-export function getTicket(): string {
-  if (ticketMemo === null) {
-    try {
-      ticketMemo = localStorage.getItem(TICKET_KEY) ?? "";
-    } catch {
-      /* 隐私模式下 localStorage 可能抛异常，当作没有票据 */
-      ticketMemo = "";
-    }
+/** localStorage 读写包一层：隐私模式下会抛异常 */
+function ls(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
   }
-  return ticketMemo;
+}
+
+function ss(key: string, value: string): void {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* 存不进去就只留内存那份 */
+  }
+}
+
+export function getTicket(): string {
+  if (accessMemo === null) accessMemo = ls(K_ACCESS);
+  return accessMemo;
 }
 
 export function setTicket(token: string): void {
-  ticketMemo = token;
-  try {
-    if (token) localStorage.setItem(TICKET_KEY, token);
-    else localStorage.removeItem(TICKET_KEY);
-  } catch {
-    /* 存不进去就只留内存里的这份，刷新要重登，可以接受 */
+  accessMemo = token;
+  ss(K_ACCESS, token);
+}
+
+/** 长票据，只在刷新时用 */
+export function getRefresh(): string {
+  if (refreshMemo === null) refreshMemo = ls(K_REFRESH);
+  return refreshMemo;
+}
+
+/** access 过期时刻（秒）；0 = 未知 */
+export function getExpiresAt(): number {
+  const n = Number(ls(K_EXP));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** 存一整组（登录 / 续期 / 刷新都走这个） */
+export function saveSession(s: {
+  token?: string;
+  expiresAt?: number;
+  refreshToken?: string;
+}): void {
+  if (s.token) setTicket(s.token);
+  if (typeof s.expiresAt === "number" && s.expiresAt > 0) ss(K_EXP, String(s.expiresAt));
+  if (s.refreshToken) {
+    refreshMemo = s.refreshToken;
+    ss(K_REFRESH, s.refreshToken);
   }
+}
+
+/** 全清 */
+export function clearTokens(): void {
+  setTicket("");
+  refreshMemo = "";
+  ss(K_REFRESH, "");
+  ss(K_EXP, "");
 }
 
 /**
  * 控制台 API 客户端。
  *
- * ===== 鉴权 =====
- * 密钥只在登录时 POST 一次，服务端回一张 12 小时过期的票据；
- * 之后每个请求带 `Authorization: Bearer <票据>`。
- * 不用 Cookie —— 面板多半跑在 http 上，Secure Cookie 发不出去，
- * 反代改写 Host/Path 也容易把 Cookie 作用域配错（表现为「登录成功但一刷新又回登录页」）。
+ * 鉴权：登录一次换两张票（access 2h / refresh 30d），之后每请求带 access；
+ * 快过期时拦截器拿 refresh 静默换新，401 时也先换再重放原请求 —— 用户永远不用重登。
+ * 不用 Cookie：面板常跑在 http 上，Secure Cookie 发不出去。
  */
 export const http = axios.create({
   baseURL: "/api",
   timeout: 30000
 });
 
-/* ===== 后端统一的响应信封 =====
- *   { code, data, msg, time, rid }
- * code 是稳定的机器标识，前端拿它查自己的词条；msg 是后端按 Accept-Language 出的白话，
- * 只在没有对应词条时兜底。rid 是请求 id，出问题时让用户贴这个就能定位。 */
+/* 统一信封 { code, data, msg, time, rid }：code 查词条，msg 兜底，rid 用于定位 */
 export interface Envelope<T> {
   code: string;
   data: T | null;
@@ -97,17 +126,14 @@ export class ApiError extends Error {
   }
 }
 
-/* ===== 401 处理 =====
- * 不在这里直接跳转 —— client 不该知道路由长什么样（而且会和 router 循环依赖）。
- * 注册一个回调，由 router 那边决定怎么跳。 */
+/* 401 不直接跳转：client 不该知道路由（还会和 router 循环依赖），由外部注册回调 */
 let unauthorizedHandler: (() => void) | null = null;
 
 export function setUnauthorizedHandler(fn: (() => void) | null): void {
   unauthorizedHandler = fn;
 }
 
-/* ===== 全局请求追踪 =====
- * 顶部进度条、右上角转圈图标都看这一份状态。 */
+/* 全局请求追踪：顶部进度条、右上角转圈都读这份 */
 export interface RequestState {
   pending: number;
   total: number;
@@ -127,17 +153,32 @@ export const requestState = reactive<RequestState>({
 
 const startedAt = new WeakMap<object, number>();
 
+/* 静默刷新实现在 api/refresh.ts（它要 import 本文件取令牌，放这会循环依赖），入口注入 */
+export type Refresher = () => Promise<boolean>;
+let refresher: Refresher | null = null;
+export function setRefresher(fn: Refresher | null): void {
+  refresher = fn;
+}
+const doRefresh = (): Promise<boolean> => (refresher ? refresher() : Promise.resolve(false));
+
+/** 快过期了（<90 秒）就该提前换票 */
+function expiringSoon(): boolean {
+  const exp = getExpiresAt();
+  if (!exp) return false;
+  return exp * 1000 - Date.now() < 90_000;
+}
+
 http.interceptors.request.use(async (cfg) => {
+  const url = String(cfg.url ?? "");
+  const skip = url.startsWith("/session");
+  /* 提前换票：等它过期再换就会有一次注定失败的请求 */
+  if (!skip && getRefresh() && expiringSoon()) await doRefresh();
+
   const ticket = getTicket();
   if (ticket) cfg.headers.set("Authorization", "Bearer " + ticket);
 
-  /*
-   * 请求签名：X-Sign / X-Timestamp / X-Nonce。
-   * 脚本从 /api/sign.js 拉（算法公开、票据是密钥、nonce 一次性）；
-   * 票据都还没有的时候（登录请求）跳过 —— 那时也签不出来。
-   * 签名失败不阻断请求：让服务端决定（SIGN_MODE=warn 时照样能过），
-   * 否则脚本加载抖动会把整个面板锁死。
-   */
+  /* 签名头 X-Sign / X-Timestamp / X-Nonce；没有票据（登录请求）时跳过。
+     失败不阻断：SIGN_MODE=warn 时服务端照样放行，硬拦会把面板锁死。 */
   if (ticket && cfg.url && signProvider) {
     try {
       const body =
@@ -146,11 +187,8 @@ http.interceptors.request.use(async (cfg) => {
           : typeof cfg.data === "string"
             ? cfg.data
             : JSON.stringify(cfg.data);
-      /*
-       * 把 body 固化下来：签名覆盖的是「实际发出去的字节」，所以先自己序列化，
-       * 再让 axios 直接发这个字符串 —— 否则 axios 的 transformRequest 与这里的
-       * JSON.stringify 万一对不上，后端算出的 bodyHash 就永远不一致。
-       */
+      /* 先自己序列化再交给 axios 发：签名覆盖「实际发出的字节」，
+         transformRequest 与 JSON.stringify 一旦不同，bodyHash 就永远对不上 */
       if (body && cfg.data !== null && typeof cfg.data === "object") {
         cfg.data = body;
         cfg.headers.set("Content-Type", "application/json");
@@ -160,8 +198,7 @@ http.interceptors.request.use(async (cfg) => {
       const h = await signProvider(ticket, cfg.method ?? "get", fullPath, body);
       for (const [k, v] of Object.entries(h)) cfg.headers.set(k, v);
     } catch (e) {
-      /* 拿不到签名脚本就先不签；服务端会回 401 BAD_SIGNATURE 并说明原因。
-         这里留一行日志 —— 静默吞掉过一次，排查花了不少时间。 */
+      /* 静默吞掉过一次，排查花了不少时间 —— 至少留一行日志 */
       console.warn("[sign] 签名失败，本次请求不带签名头：", e);
     }
   }
@@ -196,7 +233,7 @@ function isSessionProbe(rawUrl: string): boolean {
 http.interceptors.response.use(
   (r) => {
     settle(r.config as object, false);
-    /* 滑动续期：服务端快过期时会顺手发一张新的，这里悄悄换掉 */
+    /* 兼容旧服务端的滑动续期头 */
     const renewed = r.headers["x-cg-renew-token"];
     if (typeof renewed === "string" && renewed) setTicket(renewed);
     return r;
@@ -204,25 +241,35 @@ http.interceptors.response.use(
   (err) => {
     settle(err?.config as object | undefined, true);
     const status = err?.response?.status as number | undefined;
-    /* /session 的 401 是「没登录」，由登录流程自己处理 */
-    if (status === 401 && !isSessionProbe(String(err?.config?.url ?? ""))) {
-      setTicket("");
+    const url = String(err?.config?.url ?? "");
+    const cfg = err?.config as (Record<string, unknown> & { __retried?: boolean }) | undefined;
+    /* 401 先别登出：多半只是 access 过期。换一张再重放一次，刷新也失败才算掉线。
+       __retried 防止「刷新成功但仍 401」时无限重放。 */
+    if (status === 401 && !isSessionProbe(url) && cfg && !cfg.__retried) {
+      cfg.__retried = true;
+      return doRefresh().then((ok) => {
+        if (ok) return http.request(cfg as never);
+        setTicket("");
+        clearTokens();
+        unauthorizedHandler?.();
+        return Promise.reject(err);
+      });
+    }
+    if (status === 401 && !isSessionProbe(url)) {
+      clearTokens();
       unauthorizedHandler?.();
     }
     return Promise.reject(err);
   }
 );
 
-/**
- * 发出请求并拆掉信封。
- * 非 OK 的 code 一律抛 ApiError —— 调用方只用处理「成功拿到 data」和「catch」两种。
- */
+/** 发请求并拆信封：非 OK 一律抛 ApiError，调用方只管 data 与 catch */
 async function send<T>(fn: () => Promise<{ data: Envelope<T>; status: number }>): Promise<T> {
   let res: { data: Envelope<T>; status: number };
   try {
     res = await fn();
   } catch (e) {
-    /* 走到这里说明 HTTP 层面就失败了（401/403/500…），信封可能是空的 */
+    /* HTTP 层就失败了（401/403/500…），信封可能为空 */
     const ax = e as { response?: { status?: number; data?: Partial<Envelope<unknown>> } };
     const env = ax.response?.data;
     if (env && typeof env.code === "string") {

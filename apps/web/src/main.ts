@@ -7,14 +7,22 @@ import { router } from "./router";
 import { i18n } from "./i18n";
 import claudeIcon from "./assets/claude.svg";
 import "./styles.scss";
-import { setSignProvider } from "@/api/client";
+import { setRefresher, setSignProvider } from "@/api/client";
+import { refreshSession } from "@/api/refresh";
 import { setAfterLogin } from "@/api/session";
-import { resetSigner, signHeaders } from "@/api/sign";
+import { signHeaders, warmSigner } from "@/api/sign";
 
 /* 签名能力在这里注入 —— client.ts / session.ts 不直接依赖签名实现，
    这样 Node 里跑的单测可以只 import 它们而不拖进浏览器专属代码。 */
 setSignProvider(signHeaders);
-setAfterLogin(resetSigner);
+setRefresher(refreshSession);
+/*
+ * 登录成功后**立刻预热**签名脚本，而不是清缓存。
+ * 之前这里挂的是重置：登录一成功就把脚本丢掉，紧接着跳转触发的第一个请求
+ * （overview）赶在脚本重新加载完之前发出 → 没带签名 → 401 → 被当成掉线踢回登录页。
+ * 表现为「第一次登录必出岔子，第二次正常」。
+ */
+setAfterLogin(warmSigner);
 
 /**
  * 把地址栏收敛成 <面板路径>/#/<页面>。

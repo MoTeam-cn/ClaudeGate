@@ -2,8 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Readable } from "node:stream";
-
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fastifyStatic from "@fastify/static";
@@ -15,6 +13,7 @@ import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerSessionRoutes } from "./routes/session.ts";
 import { createSignGuard } from "./sign.ts";
+import { installBodyCache } from "./body-cache.ts";
 import { PRE_JS } from "./pre-js.ts";
 import { matchesScript, signManifest, signScript } from "./sign-script.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
@@ -73,30 +72,8 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     done(null, payload);
   });
 
-  /*
-   * ===== 管理接口的 body 缓存 =====
-   * 签名要覆盖请求体（防「签名对、body 被换掉」），可 onRequest 阶段 body 还没来，
-   * 处理器又是直接从 req.raw 读流。所以在 preParsing 这里接住：读成 Buffer 存一份，
-   * 再把内容原样包成新流交下去 —— 下游行为完全不变。
-   *
-   * 只对 /api/* 做：那是管理接口，body 都是小 JSON。转发面 /v1/* 一个字节都不碰
-   * （那边可能有几十 MB 的 prompt，缓冲会毁掉流式与内存）。
-   */
-  app.addHook("preParsing", async (req: FastifyRequest, _reply: FastifyReply, payload) => {
-    const path = (req.raw.url ?? "").split("?")[0] ?? "";
-    if (!path.startsWith("/api/")) return payload;
-    const chunks: Buffer[] = [];
-    try {
-      for await (const chunk of payload) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
-      }
-    } catch {
-      /* 读失败当作空 body，交给签名那一层去报错 */
-    }
-    const buf = Buffer.concat(chunks);
-    (req as FastifyRequest & { rawBody?: Buffer }).rawBody = buf;
-    return Readable.from(buf) as typeof payload;
-  });
+  /* 管理接口的 body 先缓存一份，签名要用（见 body-cache.ts） */
+  installBodyCache(app);
 
   /* 每个请求一个 rid，响应头 x-request-id 与响应体里的 rid 一致 */
   installRequestId(app);
@@ -120,7 +97,8 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     /* 这两个必须无鉴权：
        · /api/hello 是 Claude Code 网关契约点名的端点，也是 Docker 健康检查打的地址
        · /api/session 自己就是登录入口，不能要求先登录 */
-    if (url === "/api/session" || url === "/api/hello") return;
+    /* 登录入口、健康检查、静默续期（access 已过期才来换，此时它自己就是唯一凭证） */
+    if (url === "/api/session" || url === "/api/hello" || url === "/api/session/refresh") return;
 
     if (!sessions.verify(req)) {
       await fail(req, reply, "UNAUTHORIZED", 401);
@@ -151,7 +129,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   app.addHook("preValidation", async (req: FastifyRequest, reply: FastifyReply) => {
     const url = (req.raw.url ?? "").split("?")[0] ?? "";
     if (!url.startsWith("/api/")) return;
-    if (url === "/api/session" || url === "/api/hello") return;
+    if (url === "/api/session" || url === "/api/hello" || url === "/api/session/refresh") return;
     /* preSign 是「签名的来源」，当然不能要求它先有签名 */
     if (url.startsWith("/api/preSign/")) return;
     const raw = (req as FastifyRequest & { rawBody?: Buffer }).rawBody ?? Buffer.alloc(0);
@@ -311,7 +289,8 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   if (cfg.panelRootRedirect) {
     app.get("/", (_req: FastifyRequest, reply: FastifyReply) => reply.redirect(panelBase, 302));
   } else {
-    app.get("/", (req: FastifyRequest, reply: FastifyReply) => fail(req, reply, "NOT_FOUND", 404));
+    /* 没有面板跳转时，/ 就是一条不存在的路径：404，不带 body */
+    app.get("/", (_req: FastifyRequest, reply: FastifyReply) => reply.code(404).send());
   }
   app.get("/favicon.ico", (_req: FastifyRequest, reply: FastifyReply) => reply.code(204).send());
 

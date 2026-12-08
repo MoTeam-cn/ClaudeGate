@@ -10,6 +10,8 @@ import { RefreshOutline } from "@vicons/ionicons5";
 import { useOverview } from "@/composables/useOverview";
 import ChartArea from "@/components/ChartArea.vue";
 import TraceGraph from "./parts/TraceGraph.vue";
+import OverviewPies from "./parts/OverviewPies.vue";
+import StuckList from "./parts/StuckList.vue";
 import { useIsMobile } from "@/composables/useMedia";
 import { useNow } from "@/composables/useNow";
 import { countdown, fmtTime, timeAgo } from "@/utils/format";
@@ -31,6 +33,7 @@ onMounted(() => void refresh());
 const pool = computed(() => data.value?.pool ?? null);
 const metrics = computed(() => data.value?.metrics ?? null);
 const traceRows = computed(() => metrics.value?.traces ?? []);
+
 const refreshInfo = computed(() => data.value?.tokenRefresh ?? null);
 
 const health = computed(() => {
@@ -69,19 +72,6 @@ const poolRows = computed(() => {
     .map((r) => ({ ...r, pct: Math.round((r.n / p.total) * 100) }));
 });
 
-/** 被卡住的号：冷却中 + 额度用尽，带倒计时 */
-const stuck = computed(() => {
-  const p = pool.value;
-  if (!p) return [];
-  const out: Array<{ key: string; label: string; until: number; why: string; type: "warning" | "error" }> = [];
-  for (const a of p.coolingList ?? []) {
-    out.push({ key: "c" + a.id, label: a.label, until: a.until, why: t("accounts.statusCooling"), type: "warning" });
-  }
-  for (const a of p.exhaustedList ?? []) {
-    out.push({ key: "e" + a.id, label: a.label, until: a.until, why: a.reason || t("accounts.statusExhausted"), type: "error" });
-  }
-  return out.sort((x, y) => x.until - y.until);
-});
 </script>
 
 <template>
@@ -155,48 +145,14 @@ const stuck = computed(() => {
       </n-grid>
 
       <n-grid cols="1 900:2" responsive="screen" :x-gap="14" :y-gap="14" item-responsive>
-        <!-- 号池构成 -->
-        <n-gi>
-          <n-card size="small" :title="t('overview.poolTitle')">
-            <div v-if="poolRows.length" class="stack" style="gap: 10px;">
-              <div v-for="r in poolRows" :key="r.key">
-                <div class="row" style="justify-content: space-between; font-size: 12.5px;">
-                  <span>{{ r.label }}</span>
-                  <span class="num dim">{{ r.n }} · {{ r.pct }}%</span>
-                </div>
-                <n-progress
-                  type="line"
-                  :percentage="r.pct"
-                  :color="r.color"
-                  :height="6"
-                  :border-radius="3"
-                  :show-indicator="false"
-                />
-              </div>
-            </div>
-            <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.hintEmpty") }}</div>
-          </n-card>
+        <!-- 三张占比图：号池 / 结果 / 模型 -->
+        <n-gi :span="3">
+          <overview-pies :pool="pool" :stats="data?.stats ?? null" :traces="traceRows" />
         </n-gi>
 
-        <!-- 卡住的号：带倒计时，能直接看出还要等多久 -->
+        <!-- 卡住的号 -->
         <n-gi>
-          <n-card size="small" :title="t('overview.stuckTitle')">
-            <div v-if="stuck.length" class="stack" style="gap: 8px;">
-              <div v-for="s in stuck" :key="s.key" class="row" style="justify-content: space-between; gap: 8px;">
-                <div class="cell-line" style="min-width: 0;">
-                  <n-tag size="tiny" :bordered="false" :type="s.type">{{ s.why }}</n-tag>
-                  <span style="font-size: 12.5px;">{{ s.label }}</span>
-                </div>
-                <n-tooltip>
-                  <template #trigger>
-                    <span class="num dim">{{ countdown(s.until * 1000, now) }}</span>
-                  </template>
-                  {{ fmtTime(s.until * 1000, true) }}
-                </n-tooltip>
-              </div>
-            </div>
-            <div v-else class="dim" style="font-size: 12.5px;">{{ t("overview.stuckNone") }}</div>
-          </n-card>
+          <stuck-list :pool="pool" />
         </n-gi>
       </n-grid>
 
@@ -301,11 +257,16 @@ const stuck = computed(() => {
       </n-space>
     </template>
     <template v-if="metrics && metrics.minute.length > 1">
-      <chart-area :data="metrics.minute.map(b => b.requests)" :height="88" color="#4c8dff" :label="t('overview.rpmHint')" />
+      <chart-area
+        :data="metrics.minute.map(b => b.requests)"
+        :times="metrics.minute.map(b => b.at)"
+        :height="96" color="#4c8dff" :label="t('overview.rpmHint')"
+      />
       <chart-area
         :data="metrics.minute.map(b => b.tokensIn + b.tokensOut)"
-        :height="88" color="#18a058" :label="t('overview.tpmHint')"
-        style="margin-top: 10px"
+        :times="metrics.minute.map(b => b.at)"
+        :height="96" color="#18a058" :label="t('overview.tpmHint')"
+        style="margin-top: 14px"
       />
     </template>
     <n-skeleton v-else text :repeat="2" />
