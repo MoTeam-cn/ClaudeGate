@@ -19,6 +19,10 @@ export const LOG_MESSAGES: Record<string, Entry> = {
     "zh-CN": "面板：新建账号 {id}（{kind}）",
     "en-US": "panel: account created {id} (kind={kind})"
   },
+  "panel.tokenRefreshedForUsage": {
+    "zh-CN": "账号 {id} 的 access_token 已过期，额度查询前先换了一次票",
+    "en-US": "account {id}: access token had expired, refreshed before the usage query"
+  },
   "panel.accountRenamed": {
     "zh-CN": "面板：账号 {id} 名称补全为 {name}",
     "en-US": "panel: account {id} display name filled in as {name}"

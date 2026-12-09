@@ -56,8 +56,12 @@ export function createUsageLoop(
     busy = true;
     lastRunAt = Date.now();
     try {
-      /* 只有 oauth 号有可查的额度；Console Key 静态无窗口 */
-      const targets = accounts.list().filter((a) => a.kind === "oauth" && a.status !== "disabled");
+      /*
+       * 只有 oauth 号有可查的额度；Console Key 静态无窗口。
+       * 停用的号也查 —— 额度窗口是「上游侧的消耗状态」，停用期间照样在走时间，
+       * 不查的话启用时看到的是几小时前的旧快照，可能都已经打满了。
+       */
+      const targets = accounts.list().filter((a) => a.kind === "oauth");
       let failed = 0;
       for (const acc of targets) {
         try {

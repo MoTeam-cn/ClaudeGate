@@ -28,7 +28,7 @@ import { lines, tip } from "@/utils/tooltip";
 import { usageLabel, usagePct } from "@/utils/usage";
 import { get, post, patch, del } from "@/api/client";
 import { extractOAuth } from "./logic";
-import { buildAccountsColumns } from "./use-accounts-columns";
+import { buildAccountsColumns, type ActionItem } from "./use-accounts-columns";
 import type { Account } from "./types";
 import RenameAccountModal from "./parts/RenameAccountModal.vue";
 import AccountDetailModal from "./parts/AccountDetailModal.vue";
@@ -180,21 +180,32 @@ async function shareDevice(a: Account): Promise<void> {
   if (r.ok) await load(true);
 }
 
-function moreOptions(a: Account) {
+/**
+ * 账号的全部操作 —— **唯一清单**。
+ *
+ * primary 的那几项在宽屏直接露成按钮，其余收进 ⋯；手机端全部收进 ⋯。
+ * 以前手机用的是一份独立的 moreOptions，里面漏了「详情」「查用量」，
+ * 导致手机上根本没有这两个最常用的操作。以后加操作只改这里一处。
+ */
+function actionsOf(a: Account): ActionItem[] {
   return [
-    { label: t("accounts.shareDevice"), key: "share", disabled: !a.deviceId },
-    { label: t("accounts.token"), key: "token", disabled: !a.hasRefreshToken },
-    { label: t("accounts.relogin"), key: "relogin", disabled: a.kind !== "oauth" },
-    { type: "divider", key: "d1" },
-    { label: t("accounts.revive"), key: "revive" },
+    { key: "detail", label: t("accounts.detailTitle"), primary: true },
+    { key: "usage", label: t("accounts.queryUsage"), primary: true, busyKey: "usage:" + a.id },
+    { key: "token", label: t("accounts.token"), primary: true, disabled: !a.hasRefreshToken, busyKey: "token:" + a.id },
+    { key: "relogin", label: t("accounts.relogin"), primary: true, disabled: a.kind !== "oauth" },
     {
+      key: "status",
       label: a.status === "disabled" ? t("accounts.enable") : t("accounts.disable"),
-      key: "status"
+      primary: true,
+      busyKey: "status:" + a.id
     },
-    { label: t("accounts.reset"), key: "reset" },
-    { label: t("accounts.rename"), key: "rename" },
-    { type: "divider", key: "d2" },
-    { label: t("accounts.remove"), key: "remove" }
+    { key: "d1", label: "", divider: true },
+    { key: "share", label: t("accounts.shareDevice"), disabled: !a.deviceId, busyKey: "share:" + a.id },
+    { key: "revive", label: t("accounts.revive"), busyKey: "revive:" + a.id },
+    { key: "reset", label: t("accounts.reset"), busyKey: "reset:" + a.id },
+    { key: "rename", label: t("accounts.rename") },
+    { key: "d2", label: "", divider: true },
+    { key: "remove", label: t("common.delete"), danger: true, busyKey: "delete:" + a.id }
   ];
 }
 
@@ -203,6 +214,7 @@ function onMore(a: Account, key: string): void {
     detailTarget.value = a;
     detailShow.value = true;
   }
+  else if (key === "usage") void op(a, "usage", "accounts.usageDone");
   else if (key === "share") void shareDevice(a);
   else if (key === "token") void op(a, "token", "accounts.tokenDone");
   else if (key === "relogin") {
@@ -225,7 +237,7 @@ const isMobile = useIsMobile();
 const { allColumns, columns, scrollX } = buildAccountsColumns({
   t, now, isBusy, wide, isMobile,
   op, shareDevice, toggleStatus, remove, openRename,
-  displayStatus, countdownOf, moreOptions, onMore,
+  displayStatus, countdownOf, actionsOf, onMore,
   openDetail: (a: Account) => {
     detailTarget.value = a;
     detailShow.value = true;

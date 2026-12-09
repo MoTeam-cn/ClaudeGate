@@ -31,15 +31,28 @@ export interface ColumnsContext {
   openRename: (a: Account) => void;
   displayStatus: (a: Account) => string;
   countdownOf: (a: Account) => string;
-  moreOptions: (a: Account) => any[];
+  /* 操作清单的唯一来源：宽屏按钮、窄屏 ⋯ 下拉都从它派生，保证两端一致 */
+  actionsOf: (a: Account) => ActionItem[];
   onMore: (a: Account, key: string) => void;
   openRelogin: (a: Account) => void;
   openDetail: (a: Account) => void;
 }
 
+/** 一条可执行的操作；primary 的会在宽屏直接露成按钮 */
+export interface ActionItem {
+  key: string;
+  label: string;
+  primary?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+  /** 进行中的 busy key（对应 isBusy 的参数） */
+  busyKey?: string;
+  divider?: boolean;
+}
+
 export function buildAccountsColumns(ctx: ColumnsContext) {
   const { t, now, isBusy, wide, isMobile, displayStatus, countdownOf,
-    op, shareDevice, toggleStatus, remove, openRename, moreOptions, onMore, openRelogin, openDetail } = ctx;
+    actionsOf, onMore, openDetail } = ctx;
 const allColumns = computed<DataTableColumns<Account>>(() => [
   {
     title: t("accounts.colAccount"),
@@ -197,74 +210,50 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
     align: "right",
     fixed: "right" as const,
     render: (a) => {
-      const primary = [
+      const items = actionsOf(a);
+      const btn = (it: ActionItem) =>
         h(NButton, {
           size: "tiny",
-          onClick: () => ctx.openDetail(a)
-        }, { default: () => t("accounts.detailTitle") }),
-        h(NButton, {
-          size: "tiny",
-          loading: isBusy("usage:" + a.id),
-          onClick: () => void op(a, "usage", "accounts.usageDone")
-        }, { default: () => t("accounts.queryUsage") }),
-        h(NButton, {
-          size: "tiny",
-          disabled: !a.hasRefreshToken || isBusy("token:" + a.id),
-          loading: isBusy("token:" + a.id),
-          onClick: () => void op(a, "token", "accounts.tokenDone")
-        }, { default: () => t("accounts.token") }),
-        h(NButton, {
-          size: "tiny",
-          disabled: a.kind !== "oauth",
-          onClick: () => {
-            ctx.openRelogin(a);
-          }
-        }, { default: () => t("accounts.relogin") }),
-        h(NButton, {
-          size: "tiny",
-          quaternary: a.status !== "disabled",
-          loading: isBusy("status:" + a.id),
-          onClick: () => void toggleStatus(a)
-        }, { default: () => (a.status === "disabled" ? t("accounts.enable") : t("accounts.disable")) })
-      ];
-      /* 手机上没有空间铺按钮：全部收进 ⋯ 下拉。
-         注意 NDropdown 的触发器是 default slot，写成 trigger slot 会渲染成空白 —— 
-         之前「操作列没了」就是这么来的 */
+          quaternary: it.key !== "remove",
+          type: it.danger ? "error" : "default",
+          ghost: it.danger,
+          disabled: it.disabled,
+          loading: it.busyKey ? isBusy(it.busyKey) : false,
+          onClick: () => onMore(a, it.key)
+        }, { default: () => it.label });
+      const toOption = (it: ActionItem) =>
+        it.divider ? { type: "divider" as const, key: it.key } : { label: it.label, key: it.key, disabled: it.disabled };
+
+      /*
+       * 手机上以前挂的是另一份 moreOptions 清单，里面**没有「详情」和「查用量」** ——
+       * 于是手机看到的是另一个版本的操作栏，最关键的两个操作直接消失。
+       * 现在两端都从 actionsOf() 派生：宽屏把 primary 铺成按钮、其余进 ⋯；
+       * 手机全部收进 ⋯，条目、顺序、禁用条件与电脑端完全一致。
+       */
       if (isMobile.value) {
         return h(NDropdown, {
           trigger: "click",
-          options: moreOptions(a),
+          options: items.map(toOption),
           onSelect: (k: string) => onMore(a, k)
         }, {
           default: () => h(NButton, { size: "tiny", quaternary: true, circle: true }, { default: () => "\u22ef" })
         });
       }
+      const primaryBtns = items.filter((it) => it.primary).map(btn);
       if (wide.value) {
         return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
-          default: () => [
-            ...primary,
-            h(NButton, { size: "tiny", quaternary: true, loading: isBusy("revive:" + a.id), onClick: () => void op(a, "revive", "accounts.reviveDone") }, { default: () => t("accounts.revive") }),
-            h(NButton, {
-              size: "tiny",
-              quaternary: true,
-              disabled: !a.deviceId,
-              loading: isBusy("share:" + a.id),
-              onClick: () => void shareDevice(a)
-            }, { default: () => t("accounts.shareDevice") }),
-            h(NButton, { size: "tiny", quaternary: true, onClick: () => openRename(a) }, { default: () => t("accounts.rename") }),
-            h(NButton, { size: "tiny", type: "error", ghost: true, loading: isBusy("delete:" + a.id), onClick: () => void remove(a) }, { default: () => t("common.delete") })
-          ]
+          default: () => [...primaryBtns, ...items.filter((it) => !it.primary && !it.divider).map(btn)]
         });
       }
       return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
         default: () => [
-          ...primary,
+          ...primaryBtns,
           h(NDropdown, {
             trigger: "click",
-            options: moreOptions(a),
+            options: items.filter((it) => !it.primary).map(toOption),
             onSelect: (k: string) => onMore(a, k)
           }, {
-            /* default 才是触发器插槽；写成 trigger 会渲染成空白 */
+            /** default 才是触发器插槽；写成 trigger 会渲染成空白 */
             default: () => h(NButton, { size: "tiny", quaternary: true, circle: true }, { default: () => "\u22ef" })
           })
         ]

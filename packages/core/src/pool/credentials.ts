@@ -59,7 +59,12 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
        * 上面 markError 记下的真实原因（HTTP 400 invalid_grant 之类）会被盖掉，
        * 面板上就只剩一句通用文案，没法判断到底是哪种拒绝。必须把详情带过去。
        */
-      if (dead) {
+      /*
+       * 停用的号刷新失败只记 last_error，**不改 status**：
+       * setStatus 是整列覆盖，会把 disabled 写成 error，用户回头想启用时
+       * 看到的是一堆「出错」的号，分不清哪个是他自己停的。
+       */
+      if (dead && account.status !== "disabled") {
         accounts.setStatus(account.id, "error", "refresh token rejected: " + msg.slice(0, 240));
       }
       return account;
@@ -69,8 +74,7 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
   function needsRefresh(account: Account, leadSec: number = DEFAULT_REFRESH_LEAD_SEC): boolean {
     if (account.kind !== "oauth") return false;
     if (!account.refreshToken) return false;
-    /* 停用的号不刷 —— 刷了也没人用，还白耗刷新令牌 */
-    if (account.status === "disabled") return false;
+    /* 停用也要刷：停用≠不用维护凭据，重新启用时不能是过期票（见 refresh-loop 里的说明） */
     /* 没有 expires_at 说明建号时没拿到 expires_in，只能等请求路径兜底 */
     if (!account.expiresAt) return false;
     return account.expiresAt - nowSec() <= leadSec;

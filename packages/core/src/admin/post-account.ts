@@ -51,14 +51,30 @@ export async function postAccount(
         return true;
       }
       const out: Array<Record<string, unknown>> = [];
-      for (const acc of targets) {
+      for (const before of targets) {
+        /*
+         * 手动刷新要先把票换掉。
+         *
+         * 以前这里只看 acc.accessToken 有没有值 —— 粘贴 refresh_token 建出来的号
+         * 建号时拿不到 access_token，于是点「刷新」永远只回一句「先去查一次用量」，
+         * 用户点了半天什么也没发生。停用的号同理：后台巡检以前也跳过它们，
+         * 票早过期了，手动点也不会换。这里主动换一次，顺带把过期情况兜住。
+         */
+        let acc = before;
+        if (acc.kind === "oauth" && acc.refreshToken) {
+          try {
+            acc = await deps.ctx.credentials.refreshNow(acc);
+          } catch {
+            /* 换票失败不致命，下面照常按现有 access_token 试一次 */
+          }
+        }
         let name: string | null = null;
         let email: string | null = null;
         let plan: string | null = null;
         let profileError: string | null = null;
         if (acc.kind === "oauth") {
           if (!acc.accessToken) {
-            profileError = "这个号还没有 access_token（先去查一次用量让它刷新）";
+            profileError = "这个号还没有 access_token（refresh_token 换票也失败了，看一眼 last_error）";
           } else {
             const prof = await fetchOauthProfile(cfg, acc.accessToken, 10000);
             if (!prof) {

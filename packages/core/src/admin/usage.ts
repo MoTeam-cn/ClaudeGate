@@ -26,8 +26,33 @@ export function createRefreshUsage(ctx: GatewayContext) {
   const { cfg, accounts } = ctx;
   /* 实际只用到这两个字段（log 经闭包转发）—— 见 server.ts 的提前装配 */
 
-  return async function refreshUsage(acc: Account, timeoutMs = 15000): Promise<UsageRefresh> {
-    const snap = await fetchOauthUsage(cfg, acc, timeoutMs);
+  /** 额度接口 401 = access_token 过期或被吊销（不是「查不到额度」） */
+  const isAuthError = (err: string | null | undefined): boolean => !!err && /\b401\b/.test(err);
+
+  return async function refreshUsage(input: Account, timeoutMs = 15000): Promise<UsageRefresh> {
+    let acc = input;
+    let snap = await fetchOauthUsage(cfg, acc, timeoutMs);
+
+    /*
+     * 额度接口回 401 时先换票再重试一次。
+     *
+     * 以前这里直接把 "HTTP 401" 当成「查询失败」记进 last_error，于是面板上
+     * 一个明明能用的号显示成「额度查询失败」，而真正的问题是 access_token 过期了 ——
+     * 后台巡检要等到 expires_at 到点才换票，中间这段时间全在报假错。
+     */
+    if (!snap.ok && isAuthError(snap.error) && acc.refreshToken) {
+      try {
+        const fresh = await ctx.credentials.refreshNow(acc);
+        if (fresh.accessToken && fresh.accessToken !== acc.accessToken) {
+          acc = fresh;
+          snap = await fetchOauthUsage(cfg, acc, timeoutMs);
+          ctx.log.info(L("panel.tokenRefreshedForUsage", { id: acc.id }));
+        }
+      } catch {
+        /* 换票失败就保留原始 401，真因比「刷新失败」更有用 */
+      }
+    }
+
     accounts.saveUsage(acc.id, snap);
 
     /* 名字还是占位的话顺手把档案拉回来。

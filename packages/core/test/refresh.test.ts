@@ -5,7 +5,8 @@
  * 验的是「不等请求来才刷」这件事：
  *   - 剩余有效期不足 lead 的号，sweep 会主动刷掉
  *   - 还有很久的号一次都不碰（不浪费刷新令牌的轮换）
- *   - 停用 / 没有 refresh_token / apikey 都跳过
+ *   - 停用的号**照样刷**（停用≠不用维护凭据，重新启用时不能是过期票）
+ *   - 没有 refresh_token / apikey 跳过
  *   - 刷新失败会计数并记 lastError，不吞掉
  *   - 面板 account.token 单个与全部都工作，缺 id 400、不存在 404
  *
@@ -116,7 +117,7 @@ ok("剩余 60 秒、lead 600 —— 该刷", cm.needsRefresh(gw.accounts.get(exp
 ok("剩余 60 秒、lead 30 —— 不该刷", !cm.needsRefresh(gw.accounts.get(expiring.id)!, 30));
 ok("剩余 3600 秒、lead 600 —— 不该刷", !cm.needsRefresh(gw.accounts.get(fresh.id)!, 600));
 ok("没有 refresh_token —— 不刷", !cm.needsRefresh(gw.accounts.get(noRT.id)!, 600));
-ok("停用的号 —— 不刷", !cm.needsRefresh(gw.accounts.get(disabled.id)!, 600));
+ok("停用的号也要刷（停用不维护凭据 → 启用即过期）", cm.needsRefresh(gw.accounts.get(disabled.id)!, 600));
 ok("apikey —— 不刷", !cm.needsRefresh(gw.accounts.get(apiKeyAcc.id)!, 600));
 
 /* ================= B. sweep 只刷该刷的 ================= */
@@ -124,8 +125,9 @@ console.log("\n=== B. sweep ===");
 tokenCalls = 0;
 const swept = await gw.tokenRefresh.sweep(false);
 eq("scanned 是号池总数", swept.scanned, 5);
-eq("只刷了 1 个", swept.refreshed, 1);
-eq("令牌端点只被打了一次", tokenCalls, 1);
+/* 快到期 1 个 + 停用 1 个：停用的号也要换票，不能等启用时才过期为时已晚 */
+eq("刷了 2 个（快到期 + 停用）", swept.refreshed, 2);
+eq("令牌端点被打两次", tokenCalls, 2);
 ok("刷的是即将过期的那个", swept.results.some((r) => r.id === expiring.id && r.ok));
 
 const afterExpiring = gw.accounts.get(expiring.id)!;
@@ -207,7 +209,29 @@ const allRes = await request(addr.port, "/admin/api?action=account.token&key=" +
 eq("全部刷新 200", allRes.status, 200);
 const allData = (allRes.json as { data?: Record<string, unknown> }).data ?? {};
 ok("全部刷新有 refreshed 字段", typeof allData.refreshed === "number");
-ok("全部刷新跳过了 apikey 与停用号", (allData.skipped as number) >= 2, "skipped=" + String(allData.skipped));
+ok("全部刷新只跳过 apikey（停用号照刷）", (allData.skipped as number) >= 1, "skipped=" + String(allData.skipped));
+
+/* ================= E. 停用号刷新失败不能把 disabled 覆盖成 error ================= */
+/* 放在最后：这轮 forced sweep 会把所有号都换成新票，前面的断言依赖初始值 */
+console.log("\n=== 停用号刷新失败 ===");
+{
+  /*
+   * 用 401 而不是 400：只有 invalid_grant / invalid_client / 401 / 403 才算「这个
+   * refresh_token 死了」，会走 setStatus(error) 那条分支 —— 而停用号恰恰不能被它覆盖。
+   * 用 400 测不到这条路径（400 只 markError 不动 status），测试会假绿。
+   */
+  tokenStatus = 401;
+  eq("刷新前是停用", gw.accounts.get(disabled.id)!.status, "disabled");
+  await gw.tokenRefresh.sweep(true);
+  const after = gw.accounts.get(disabled.id)!;
+  eq("刷新失败后仍然是停用（没被 setStatus 覆盖）", after.status, "disabled");
+  ok("失败原因记进了 lastError", !!after.lastError, String(after.lastError));
+  tokenStatus = 200;
+  /* 其它号被这轮 401 打成了 error，复位免得影响后面的断言 */
+  for (const a of gw.accounts.list()) if (a.status === "error") gw.accounts.setStatus(a.id, "active", null);
+  await gw.tokenRefresh.sweep(true);
+}
+
 
 /* ================= F. overview 带巡检状态 ================= */
 console.log("\n=== F. overview ===");
