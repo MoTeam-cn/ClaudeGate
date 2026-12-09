@@ -60,11 +60,11 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
        * 面板上就只剩一句通用文案，没法判断到底是哪种拒绝。必须把详情带过去。
        */
       /*
-       * 停用的号刷新失败只记 last_error，**不改 status**：
-       * setStatus 是整列覆盖，会把 disabled 写成 error，用户回头想启用时
-       * 看到的是一堆「出错」的号，分不清哪个是他自己停的。
+       * 用户手动设的 disabled / suspended 不能被覆盖：
+       * setStatus 是整列覆盖，会把它们写成 error，用户回头想启用时
+       * 看到的是一堆「出错」的号，分不清哪个是自己停的。
        */
-      if (dead && account.status !== "disabled") {
+      if (dead && account.status !== "disabled" && account.status !== "suspended") {
         accounts.setStatus(account.id, "error", "refresh token rejected: " + msg.slice(0, 240));
       }
       return account;
@@ -74,7 +74,8 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
   function needsRefresh(account: Account, leadSec: number = DEFAULT_REFRESH_LEAD_SEC): boolean {
     if (account.kind !== "oauth") return false;
     if (!account.refreshToken) return false;
-    /* 停用也要刷：停用≠不用维护凭据，重新启用时不能是过期票（见 refresh-loop 里的说明） */
+    /* 禁用（disabled）不刷：那是「彻底不用了」；停用（suspended）照刷，见 refresh-loop 里的说明 */
+    if (account.status === "disabled") return false;
     /* 没有 expires_at 说明建号时没拿到 expires_in，只能等请求路径兜底 */
     if (!account.expiresAt) return false;
     return account.expiresAt - nowSec() <= leadSec;

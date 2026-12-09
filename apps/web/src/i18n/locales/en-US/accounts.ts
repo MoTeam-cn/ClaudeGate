@@ -1,5 +1,9 @@
 /* English — accounts domain */
 export default {
+    "suspendScheduling": "Suspend (keep refreshing credentials)",
+    "resumeScheduling": "Resume scheduling",
+    "suspendedDone": "Suspended: out of rotation, credentials still refreshed",
+    "resumedDone": "Back in rotation",
     "detailInsight": "Quota insight",
     "insightCapacity": "Full value ≈",
     "insightNoSample": "not enough samples",
@@ -61,6 +65,7 @@ export default {
     "statusActive": "Available",
     "statusCooling": "Cooling",
     "statusExhausted": "Exhausted",
+    "statusSuspended": "Suspended",
     "statusDisabled": "Disabled",
     "statusError": "Errored",
     "requests": "{n} req",

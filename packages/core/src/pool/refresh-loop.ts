@@ -97,11 +97,11 @@ export function createTokenRefreshLoop(
           continue;
         }
         /*
-         * 已经停用的号照样刷新。停用只是「不参与调度」，不代表凭据不用维护 ——
-         * 停用期间不换票，等重新启用时 access_token 早就过期了，第一个请求必然失败，
-         * 而面板上给用户的感觉是「一启用就坏」。
+         * 只有 disabled（禁用）跳过；suspended（停用）照刷。
+         * 停用只是暂时不参与调度，不代表凭据不用维护 —— 停用期间不换票，
+         * 重新启用时 access_token 早就过期，第一个请求必然失败。
          */
-        if (!acc.refreshToken) {
+        if (!acc.refreshToken || acc.status === "disabled") {
           out.skipped++;
           continue;
         }

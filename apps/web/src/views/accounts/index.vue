@@ -170,6 +170,22 @@ async function toggleStatus(a: Account): Promise<void> {
 }
 
 /**
+ * 停用 / 恢复调度。
+ *
+ * 与「禁用」的区别在于凭据要不要继续维护：
+ *   停用 suspended → 不参与调度，但 access_token 照换、额度照查
+ *   禁用 disabled  → 彻底不管，什么都不做
+ * 所以这里绝不能复用 toggleStatus —— 两者写的是不同状态。
+ */
+async function toggleSuspend(a: Account): Promise<void> {
+  const next = a.status === "suspended" ? "active" : "suspended";
+  const r = await exec("suspend:" + a.id, () => patch("/accounts/" + a.id, { status: next }), {
+    success: next === "suspended" ? "accounts.suspendedDone" : "accounts.resumedDone"
+  });
+  if (r.ok) await load(true);
+}
+
+/**
  * 把某个号已经在用的 device_id 定为「全池共用」的那一个。
  *
  * 为什么需要手动指定：从「按号分配」切到「共用」时，如果网关自己生成一个新的，
@@ -199,6 +215,11 @@ function actionsOf(a: Account): ActionItem[] {
       primary: true,
       busyKey: "status:" + a.id
     },
+    {
+      key: "suspend",
+      label: a.status === "suspended" ? t("accounts.resumeScheduling") : t("accounts.suspendScheduling"),
+      busyKey: "suspend:" + a.id
+    },
     { key: "d1", label: "", divider: true },
     { key: "share", label: t("accounts.shareDevice"), disabled: !a.deviceId, busyKey: "share:" + a.id },
     { key: "revive", label: t("accounts.revive"), busyKey: "revive:" + a.id },
@@ -222,6 +243,7 @@ function onMore(a: Account, key: string): void {
     reloginShow.value = true;
   } else if (key === "revive") void op(a, "revive", "accounts.reviveDone");
   else if (key === "status") void toggleStatus(a);
+  else if (key === "suspend") void toggleSuspend(a);
   else if (key === "reset") void op(a, "reset", "accounts.resetDone");
   else if (key === "rename") openRename(a);
   else if (key === "remove") void remove(a);

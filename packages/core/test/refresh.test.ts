@@ -117,15 +117,23 @@ ok("剩余 60 秒、lead 600 —— 该刷", cm.needsRefresh(gw.accounts.get(exp
 ok("剩余 60 秒、lead 30 —— 不该刷", !cm.needsRefresh(gw.accounts.get(expiring.id)!, 30));
 ok("剩余 3600 秒、lead 600 —— 不该刷", !cm.needsRefresh(gw.accounts.get(fresh.id)!, 600));
 ok("没有 refresh_token —— 不刷", !cm.needsRefresh(gw.accounts.get(noRT.id)!, 600));
-ok("停用的号也要刷（停用不维护凭据 → 启用即过期）", cm.needsRefresh(gw.accounts.get(disabled.id)!, 600));
+ok("禁用的号不刷（彻底不管）", !cm.needsRefresh(gw.accounts.get(disabled.id)!, 600));
 ok("apikey —— 不刷", !cm.needsRefresh(gw.accounts.get(apiKeyAcc.id)!, 600));
+
+/* 停用 vs 禁用：只有禁用才完全不管。这个号也是快过期的，后面 sweep 会连它一起刷 */
+const suspended = gw.accounts.create({
+  label: "停用但维护", kind: "oauth",
+  refreshToken: "rt_sus", accessToken: "at_sus", expiresAt: Math.floor(Date.now() / 1000) + 60
+});
+gw.accounts.setStatus(suspended.id, "suspended", "暂时不调度");
+ok("停用的号要刷（不调度但仍维护凭据）", cm.needsRefresh(gw.accounts.get(suspended.id)!, 600));
 
 /* ================= B. sweep 只刷该刷的 ================= */
 console.log("\n=== B. sweep ===");
 tokenCalls = 0;
 const swept = await gw.tokenRefresh.sweep(false);
-eq("scanned 是号池总数", swept.scanned, 5);
-/* 快到期 1 个 + 停用 1 个：停用的号也要换票，不能等启用时才过期为时已晚 */
+eq("scanned 是号池总数", swept.scanned, 6);
+/* 快到期 1 个 + 停用 1 个：停用的号也要换票，不能等启用时才过期为时已晚；禁用的不刷 */
 eq("刷了 2 个（快到期 + 停用）", swept.refreshed, 2);
 eq("令牌端点被打两次", tokenCalls, 2);
 ok("刷的是即将过期的那个", swept.results.some((r) => r.id === expiring.id && r.ok));

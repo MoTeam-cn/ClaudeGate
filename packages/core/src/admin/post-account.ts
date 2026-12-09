@@ -61,7 +61,8 @@ export async function postAccount(
          * 票早过期了，手动点也不会换。这里主动换一次，顺带把过期情况兜住。
          */
         let acc = before;
-        if (acc.kind === "oauth" && acc.refreshToken) {
+        /* 禁用的号彻底不管（不换票）；停用的照换 —— 启用时要是新鲜票 */
+        if (acc.kind === "oauth" && acc.refreshToken && acc.status !== "disabled") {
           try {
             acc = await deps.ctx.credentials.refreshNow(acc);
           } catch {
@@ -156,7 +157,11 @@ export async function postAccount(
       if (body.weight !== undefined) patch.weight = clampInt(body.weight, 1, 1, 10);
       if (body.status !== undefined) {
         const s = str(body.status);
-        if (s === "active" || s === "disabled" || s === "error") patch.status = s;
+        /*
+         * 这里是白名单，漏一个值就会被**静默丢弃** —— 前端点了「停用」不会报错，
+         * 只是什么都没发生。上一版加 suspended 时差点就栽在这（现在有断言盯着）。
+         */
+        if (s === "active" || s === "disabled" || s === "suspended" || s === "error") patch.status = s;
       }
       const next = accounts.update(id, patch as never);
       /* 手动启用要把「额度耗尽」的封印一并解除 */

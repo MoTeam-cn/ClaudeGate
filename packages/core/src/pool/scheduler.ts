@@ -248,12 +248,14 @@ export function createScheduler(
     const cooling = all.filter((a) => a.cooldownUntil && a.cooldownUntil * 1000 > now);
     const exhausted = all.filter((a) => a.status === "exhausted");
     const disabled = all.filter((a) => a.status === "disabled");
+    const suspended = all.filter((a) => a.status === "suspended");
     const errored = all.filter((a) => a.status === "error");
 
     const parts: string[] = [];
     if (cooling.length) parts.push(cooling.length + " 个冷却中");
     if (exhausted.length) parts.push(exhausted.length + " 个额度耗尽");
-    if (disabled.length) parts.push(disabled.length + " 个已停用");
+    if (suspended.length) parts.push(suspended.length + " 个已停用");
+    if (disabled.length) parts.push(disabled.length + " 个已禁用");
     if (errored.length) parts.push(errored.length + " 个出错");
     const detail = parts.length ? "（" + parts.join("、") + "）" : "";
 

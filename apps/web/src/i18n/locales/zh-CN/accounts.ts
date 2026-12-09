@@ -1,5 +1,9 @@
 /* 简体中文 —— accounts 域 */
 export default {
+    "suspendScheduling": "停用（仅不调度，继续维护凭据）",
+    "resumeScheduling": "恢复调度",
+    "suspendedDone": "已停用：不再参与调度，token 与额度照常维护",
+    "resumedDone": "已恢复调度",
     "detailInsight": "额度洞察",
     "insightCapacity": "满额约值",
     "insightNoSample": "样本不足",
@@ -61,7 +65,8 @@ export default {
     "statusActive": "可用",
     "statusCooling": "冷却中",
     "statusExhausted": "额度耗尽",
-    "statusDisabled": "已停用",
+    "statusSuspended": "已停用",
+    "statusDisabled": "已禁用",
     "statusError": "出错",
     "requests": "{n} 次",
     "errors": "错 {n}",

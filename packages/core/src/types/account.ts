@@ -1,5 +1,13 @@
 export type AccountKind = "oauth" | "apikey";
-export type AccountStatus = "active" | "disabled" | "error" | "exhausted";
+/**
+ * 账号状态。
+ *
+ * disabled 与 suspended 的区别是**要不要继续维护凭据**：
+ *   disabled  禁用：彻底不管 —— 不调度、不换票、不查额度（一般用于封号/不用了）
+ *   suspended 停用：只是暂时不参与调度，access_token 照换、额度照查
+ *               （重新启用时是新鲜票，不会「一启用就坏」）
+ */
+export type AccountStatus = "active" | "disabled" | "suspended" | "error" | "exhausted";
 export type FingerprintMode = "claude_code" | "passthrough";
 export type Outcome = "ok" | "blocked" | "error";
 

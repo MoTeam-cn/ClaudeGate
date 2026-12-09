@@ -13,6 +13,7 @@ const TYPE: Record<string, "success" | "warning" | "error" | "default"> = {
   cooling: "warning",
   exhausted: "error",
   error: "error",
+  suspended: "warning",
   disabled: "default"
 };
 
@@ -21,6 +22,7 @@ const LABEL_KEY: Record<string, string> = {
   cooling: "accounts.statusCooling",
   exhausted: "accounts.statusExhausted",
   error: "accounts.statusError",
+  suspended: "accounts.statusSuspended",
   disabled: "accounts.statusDisabled"
 };
 
