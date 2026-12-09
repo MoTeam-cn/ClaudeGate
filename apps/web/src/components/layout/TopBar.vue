@@ -33,6 +33,11 @@ const { pending, active, label } = useNetActivity();
 const { info: updateInfo, hasUpdate, checkForUpdate } = useUpdateCheck();
 const { t, locale, setLocale } = useAppLocale();
 
+/** 重看新手引导：直接发事件，不用把状态从 App 一层层传下来 */
+function startTour(): void {
+  window.dispatchEvent(new CustomEvent("cg:start-tour"));
+}
+
 const menuOptions = computed(() => NAV.map((n) => ({ label: t("nav." + n.name), key: n.name })));
 /* 顶栏挂一次检查即可：命中 6 小时缓存时不会发请求 */
 onMounted(() => {
@@ -113,6 +118,13 @@ const langOptions = [
           </span>
         </template>
         {{ active ? label : t("nav.idle") }}
+      </n-tooltip>
+
+      <n-tooltip placement="bottom">
+        <template #trigger>
+          <n-button size="tiny" quaternary circle @click="startTour">?</n-button>
+        </template>
+        {{ t("tour.replay") }}
       </n-tooltip>
 
       <n-tooltip placement="bottom">

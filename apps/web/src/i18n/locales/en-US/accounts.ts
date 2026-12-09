@@ -1,6 +1,6 @@
 /* English — accounts domain */
 export default {
-    "suspendScheduling": "Suspend (keep refreshing credentials)",
+    "suspendScheduling": "Suspend",
     "resumeScheduling": "Resume scheduling",
     "suspendedDone": "Suspended: out of rotation, credentials still refreshed",
     "resumedDone": "Back in rotation",

@@ -1,0 +1,26 @@
+/* 中文 — 新手引导 */
+export default {
+  welcomeTitle: "欢迎使用 ClaudeGate",
+  welcomeBody: "这是 Claude Code 的转发网关：把多个账号（订阅号 / Console Key）汇成一个号池，按需调度、做指纹与守卫、还能看到每个请求的完整链路。跟着走一遍，两分钟就能用起来。",
+  throughputTitle: "吞吐曲线",
+  throughputBody: "最近一小时的 RPM / TPM。重启后会自动从请求日志回填，不会凭空清零。",
+  traceTitle: "请求链路",
+  traceBody: "每个请求走了哪个 Key、落到哪个账号、最后打到哪个上游。被本地拦下的请求会标成「本地拦截（未出网）」，不占流量。",
+  accountsTitle: "号池",
+  accountsBody: "这里是你的所有账号。加号支持两种：粘贴 refresh_token（订阅号，能查额度）或直接填 Console Key。每个号都能看额度窗口和剩余时间。",
+  dispatchTitle: "调度",
+  dispatchBody: "会话粘性：同一个 Claude Code 会话尽量钉在同一个账号上，行为更像真人。拖拽右侧的把手就能把会话换到别的号。",
+  logsTitle: "请求日志",
+  logsBody: "每个请求一行：模型、token、耗时、状态、走的哪个号。按结果类型和 Key 筛选，排查线上问题时先看这里。",
+  keysTitle: "API Key",
+  keysBody: "给客户端用的密钥。一个 Key 可以限定模型、协议、速率和每日额度，并且各自决定指纹策略。",
+  backupTitle: "自动备份",
+  backupBody: "数据库每天凌晨四点自动备份，默认保留三份。库文件是 SQLite，备份走 VACUUM INTO，连 WAL 里未落盘的部分一起折进去。",
+  doneTitle: "就这些",
+  doneBody: "剩下的自己逛吧。想再看一遍，点右上角的「?」。遇到问题先看「运行日志」，那里有启动自检和每一步的失败原因。",
+  replay: "重看使用引导",
+  next: "下一步",
+  prev: "上一步",
+  skip: "跳过",
+  finish: "开始使用"
+};

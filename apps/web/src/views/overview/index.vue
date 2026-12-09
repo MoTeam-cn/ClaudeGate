@@ -254,7 +254,7 @@ const poolRows = computed(() => {
       </n-card>
 
   <!-- 吞吐：RPM/TPM 一分钟桶，双线一张图 -->
-  <n-card size="small" :title="t('overview.throughput')">
+  <n-card size="small" :title="t('overview.throughput')" data-tour="overview-throughput">
     <template #header-extra>
       <n-space :size="10">
         <n-tag size="tiny" :bordered="false" type="info">RPM {{ metrics?.rpm ?? 0 }}</n-tag>
@@ -266,7 +266,7 @@ const poolRows = computed(() => {
   </n-card>
 
   <!-- 请求链路：桑基图，带宽 = 请求量，颜色 = 成功率 -->
-  <n-card size="small" :title="t('overview.traces')">
+  <n-card size="small" :title="t('overview.traces')" data-tour="overview-trace">
     <template #header-extra>
       <span class="dim" style="font-size: 11.5px">{{ t("overview.traceSamples", { n: traceRows.length }) }}</span>
     </template>

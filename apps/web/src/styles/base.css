@@ -329,3 +329,67 @@ code {
   background: #1b1f28;
   color: #a8d8ff;
 }
+
+/* ---- 新手引导 ---- */
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+}
+
+.tour-mask {
+  position: fixed;
+  background: rgba(8, 10, 14, 0.62);
+  pointer-events: auto;
+}
+
+/* 高亮圈只描边不挡视线 */
+.tour-hole {
+  position: fixed;
+  border: 2px solid #4c8dff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px rgba(76, 141, 255, 0.22);
+  pointer-events: none;
+  transition: left 0.18s ease, top 0.18s ease, width 0.18s ease, height 0.18s ease;
+}
+
+.tour-pop {
+  position: fixed;
+  padding: 14px 16px 12px;
+  border-radius: 10px;
+  background: #1b1f27;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  color: #e6e8ee;
+}
+
+.tour-step {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.5;
+  margin-bottom: 4px;
+}
+
+.tour-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.tour-body {
+  font-size: 12.5px;
+  line-height: 1.65;
+  opacity: 0.82;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.tour-right {
+  display: flex;
+  gap: 6px;
+}

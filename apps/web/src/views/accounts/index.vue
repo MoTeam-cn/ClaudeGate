@@ -278,7 +278,7 @@ onMounted(() => void load());
     <n-card size="small" :title="t('accounts.subtitle', { n: rows.length })">
       <template #header-extra>
         <n-space align="center" :size="8">
-          <n-button size="small" type="primary" @click="addShow = true">{{ t("accounts.add") }}</n-button>
+          <n-button size="small" type="primary" data-tour="accounts-add" @click="addShow = true">{{ t("accounts.add") }}</n-button>
           <n-button size="small" @click="batchShow = true">{{ t("accounts.batchImport") }}</n-button>
           <n-button size="small" :loading="isBusy('bulk-usage')" :disabled="isBusy('bulk-token')" @click="bulk('usage')">
             {{ t("accounts.usageAll") }}

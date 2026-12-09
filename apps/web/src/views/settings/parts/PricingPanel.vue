@@ -44,7 +44,7 @@ const { t } = useI18n();
 function sourceText(s: string): string {
   if (s === "override") return t("settings.pricingSourceOverride");
   if (s === "cached") return t("settings.pricingSourceCached");
-  if (s === "compiled") return t("settings.pricingSourceCompiled");
+  if (s === "compiled" || s === "builtin") return t("settings.pricingSourceCompiled");
   return s;
 }
 const dialog = dialogBox.api;

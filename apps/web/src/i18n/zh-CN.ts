@@ -19,6 +19,7 @@ import sticky from "./locales/zh-CN/sticky";
 import dispatch from "./locales/zh-CN/dispatch";
 import signals from "./locales/zh-CN/signals";
 import alerts from "./locales/zh-CN/alerts";
+import tour from "./locales/zh-CN/tour";
 
 /* 简体中文全集：按域拆在 locales/zh-CN/，这里只做拼装 */
 export default {
@@ -43,4 +44,5 @@ export default {
   dispatch,
   signals,
   alerts,
+  tour,
 };

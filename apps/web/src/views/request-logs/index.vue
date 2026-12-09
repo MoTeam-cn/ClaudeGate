@@ -249,7 +249,7 @@ onMounted(() => void load());
       <n-spin v-else-if="loading && !rows.length" style="display: block; margin: 30px auto" />
       <n-empty v-else-if="!rows.length" :description="t('requestLogs.empty')" style="padding: 30px 0" />
 
-      <n-data-table
+      <n-data-table data-tour="logs-table"
         v-else-if="!isMobile"
         :columns="columnsWithDetail"
         :data="rows"

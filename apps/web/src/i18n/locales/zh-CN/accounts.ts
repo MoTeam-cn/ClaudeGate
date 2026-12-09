@@ -1,6 +1,6 @@
 /* 简体中文 —— accounts 域 */
 export default {
-    "suspendScheduling": "停用（仅不调度，继续维护凭据）",
+    "suspendScheduling": "停用",
     "resumeScheduling": "恢复调度",
     "suspendedDone": "已停用：不再参与调度，token 与额度照常维护",
     "resumedDone": "已恢复调度",
@@ -48,7 +48,7 @@ export default {
     "token": "刷新凭证",
     "relogin": "重新授权",
     "revive": "恢复额度",
-    "reset": "重置状态（清冷却与错误计数）",
+    "reset": "重置状态",
     "rename": "改备注名",
     "remove": "删除账号",
     "removeConfirm": "删除「{name}」后不可恢复，确定？",

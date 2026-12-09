@@ -168,7 +168,7 @@ onMounted(() => {
     <n-card size="small" :title="t('keys.count', { n: rows.length })">
       <template #header-extra>
         <n-space align="center" :size="8">
-          <n-button size="small" type="primary" @click="openCreate">{{ t("common.create") }}</n-button>
+          <n-button size="small" type="primary" data-tour="keys-add" @click="openCreate">{{ t("common.create") }}</n-button>
           <n-button size="small" quaternary :loading="loading" @click="load">{{ t("common.refresh") }}</n-button>
         </n-space>
       </template>

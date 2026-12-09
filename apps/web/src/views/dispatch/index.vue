@@ -19,6 +19,8 @@ const { t } = useI18n();
     <n-alert type="info" :bordered="false" class="dispatch-tip">
       {{ t("dispatch.tip") }}
     </n-alert>
-    <sticky-board />
+    <div data-tour="dispatch-board">
+      <sticky-board />
+    </div>
   </div>
 </template>

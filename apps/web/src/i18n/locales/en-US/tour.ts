@@ -1,0 +1,25 @@
+/* English — onboarding */
+export default {
+  welcomeTitle: "Welcome to ClaudeGate",
+  welcomeBody: "A forwarding gateway for Claude Code: many accounts (subscription or Console keys) behind one pool, with scheduling, fingerprinting, guards and full per-request tracing. Two minutes to walk through.",
+  throughputTitle: "Throughput",
+  throughputBody: "RPM / TPM over the last hour. After a restart it is rebuilt from the request log, so it never resets to zero.",
+  traceTitle: "Request trace",
+  traceBody: "Which key, which account, which upstream. Requests blocked locally show as blocked locally and never count as upstream traffic.",
+  accountsTitle: "Account pool",
+  accountsBody: "All your accounts. Add by refresh_token (subscription, supports usage queries) or a Console key. Each one shows its usage windows.",
+  dispatchTitle: "Dispatch",
+  dispatchBody: "Session stickiness: one Claude Code session prefers the same account. Drag the handle to move a session elsewhere.",
+  logsTitle: "Request log",
+  logsBody: "One row per request: model, tokens, latency, status, account. Filter by outcome and key — the first place to look when debugging.",
+  keysTitle: "API keys",
+  keysBody: "Keys for your clients. Each can restrict models, protocols, rate and daily quota, and choose its own fingerprint mode.",
+  backupTitle: "Automatic backups",
+  backupBody: "Daily at 04:00, keeping the last three by default. Backups use VACUUM INTO so un-checkpointed WAL pages come along.",
+  doneTitle: "That's it",
+  doneBody: "Explore the rest. Click the question mark up top to replay this. When something breaks, check Runtime logs first — startup self-checks and every failure reason land there.",
+  next: "Next",
+  prev: "Back",
+  skip: "Skip",
+  finish: "Get started"
+};

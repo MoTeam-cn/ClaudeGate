@@ -208,7 +208,7 @@ onMounted(() => {
         </n-collapse-item>
 
         <!-- 日志 -->
-        <n-collapse-item :title="t('settings.backupTitle')" name="backup">
+        <n-collapse-item :title="t('settings.backupTitle')" name="backup" data-tour="settings-backup">
           <backup-panel />
         </n-collapse-item>
 

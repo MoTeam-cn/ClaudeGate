@@ -2,13 +2,14 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
-  NConfigProvider, NDialogProvider, NDrawer, NDrawerContent, NMenu, NMessageProvider,
-  NNotificationProvider, darkTheme, dateEnUS, dateZhCN, enUS, zhCN
+  NBackTop, NConfigProvider, NDialogProvider, NDrawer, NDrawerContent, NMenu, NMessageProvider,
+  NNotificationProvider, NTooltip, darkTheme, dateEnUS, dateZhCN, enUS, zhCN
 } from "naive-ui";
 
 import TopBar from "./components/layout/TopBar.vue";
 import ProgressTop from "./components/layout/ProgressTop.vue";
 import UiBridge from "./components/UiBridge.vue";
+import AppTour from "./components/AppTour.vue";
 import { NAV } from "./navigation";
 import { authed, backendVersion, logout as apiLogout, markUnauthenticated } from "./api/session";
 import { setUnauthorizedHandler } from "./api/client";
@@ -113,6 +114,11 @@ const themeOverrides = {
               </router-view>
             </main>
           </div>
+
+          <!-- 长页（日志 / 号池）滑到底后一键回顶 -->
+          <n-back-top :right="18" :bottom="18" :visibility-height="220" />
+
+          <app-tour v-if="authed && !isLogin" />
 
           <n-drawer v-model:show="drawerOpen" :width="220" placement="left">
             <n-drawer-content title="ClaudeGate" closable>

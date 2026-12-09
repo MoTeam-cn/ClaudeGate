@@ -19,6 +19,7 @@ import sticky from "./locales/en-US/sticky";
 import dispatch from "./locales/en-US/dispatch";
 import signals from "./locales/en-US/signals";
 import alerts from "./locales/en-US/alerts";
+import tour from "./locales/en-US/tour";
 
 /* English全集：按域拆在 locales/en-US/，这里只做拼装 */
 export default {
@@ -43,4 +44,5 @@ export default {
   dispatch,
   signals,
   alerts,
+  tour,
 };
