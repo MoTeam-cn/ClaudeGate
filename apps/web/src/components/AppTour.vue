@@ -4,6 +4,8 @@ import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
 import { useI18n } from "vue-i18n";
 
+import { toast } from "@/ui";
+
 /**
  * 新手引导。
  *
@@ -28,6 +30,8 @@ const { t } = useI18n();
 const router = useRouter();
 
 const open = ref(false);
+/** 一路走到最后一步了吗（用来区分「看完」和「跳过」） */
+const finishedAll = ref(false);
 const index = ref(0);
 const rect = ref<DOMRect | null>(null);
 const viewport = ref({ w: 0, h: 0 });
@@ -82,17 +86,43 @@ function finish(): void {
   } catch {
     /* 隐私模式下写不了，下次还会弹，可接受 */
   }
+  /*
+   * 走完了给一句正反馈。这条 toast 只在「真的看完」时出 ——
+   * 中途点跳过走的是 skip()，两种语气不该混。
+   */
+  if (finishedAll.value) toast.success(t("tour.doneToast"));
+  finishedAll.value = false;
+}
+
+/** 跳过和走完是两回事：跳过不祝贺，只告诉他在哪能重看 */
+function skip(): void {
+  finishedAll.value = false;
+  open.value = false;
+  try {
+    localStorage.setItem(STORAGE_KEY, "1");
+  } catch {
+    /* 同上 */
+  }
+  toast.info(t("tour.skippedToast"));
 }
 
 function next(): void {
-  if (isLast.value) finish();
-  else void goTo(index.value + 1);
+  if (isLast.value) {
+    finishedAll.value = true;
+    finish();
+  } else void goTo(index.value + 1);
 }
 
-function start(): void {
+/**
+ * @param manual 用户主动点「?」触发 —— 只有这种情况才提「重看」，
+ *               首次进站自动弹的那次不该说这两个字
+ */
+function start(manual = false): void {
   index.value = 0;
+  finishedAll.value = false;
   open.value = true;
   void goTo(0);
+  if (manual) toast.info(t("tour.replayToast"));
 }
 
 /* 遮罩四块：上下左右各一块，中间留出目标区域 */
@@ -133,6 +163,10 @@ const pop = computed(() => {
   return { left: left + "px", top: top + "px", width: W + "px" };
 });
 
+function onStartEvent(): void {
+  start(true);
+}
+
 function onKey(e: KeyboardEvent): void {
   if (!open.value) return;
   if (e.key === "Escape") finish();
@@ -143,7 +177,7 @@ function onKey(e: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener("resize", measure);
   window.addEventListener("keydown", onKey);
-  window.addEventListener("cg:start-tour", start as EventListener);
+  window.addEventListener("cg:start-tour", onStartEvent);
   let done = "1";
   try {
     done = localStorage.getItem(STORAGE_KEY) ?? "";
@@ -151,13 +185,13 @@ onMounted(() => {
     return;
   }
   /* 首次进来等概览数据到位再开，避免引导框量到空页面 */
-  if (!done) setTimeout(start, 1200);
+  if (!done) setTimeout(() => start(false), 1200);
 });
 
 onUnmounted(() => {
   window.removeEventListener("resize", measure);
   window.removeEventListener("keydown", onKey);
-  window.removeEventListener("cg:start-tour", start as EventListener);
+  window.removeEventListener("cg:start-tour", onStartEvent);
 });
 </script>
 
@@ -166,12 +200,15 @@ onUnmounted(() => {
     <div v-if="open" class="tour-root">
       <div v-for="(m, i) in mask" :key="i" class="tour-mask" :style="m" />
       <div class="tour-hole" :style="hole" />
-      <div class="tour-pop" :style="pop">
+      <div class="tour-pop" :style="pop" :key="index">
+        <div class="tour-bar">
+          <div class="tour-bar-fill" :style="{ width: ((index + 1) / steps.length) * 100 + '%' }" />
+        </div>
         <div class="tour-step">{{ index + 1 }} / {{ steps.length }}</div>
         <div class="tour-title">{{ current.title }}</div>
         <div class="tour-body">{{ current.body }}</div>
         <div class="tour-actions">
-          <n-button size="tiny" quaternary @click="finish">{{ t("tour.skip") }}</n-button>
+          <n-button size="tiny" quaternary @click="skip">{{ t("tour.skip") }}</n-button>
           <div class="tour-right">
             <n-button v-if="!isFirst" size="tiny" quaternary @click="goTo(index - 1)">{{ t("tour.prev") }}</n-button>
             <n-button size="tiny" type="primary" @click="next">{{ isLast ? t("tour.finish") : t("tour.next") }}</n-button>
