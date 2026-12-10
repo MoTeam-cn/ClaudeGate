@@ -67,7 +67,19 @@ export function parsePricing(html) {
   for (let i = 0; i < cells.length; i++) {
     const label = cells[i];
     if (!/^Claude [A-Z][A-Za-z]+( \d+(\.\d+)?)?$/.test(label)) continue;
-    if (label.includes("Code") || label.includes("Platform")) continue;
+    /* 这几个是产品名，不是模型 —— 「Claude Code」「Claude Console」「Claude Platform」
+       都匹配模型名正则，但页面上没有它们的价目表，留着只会让日志多一条假警告 */
+    if (label.includes("Code") || label.includes("Platform") || label.includes("Console")) continue;
+
+    /*
+     * 先做一次廉价的形态判断：真模型名后面紧跟的就是价格格（"\$15"、"/"、"MTok"）。
+     * 产品名（Claude Cowork、Claude Console…）后面跟的是描述文字。
+     *
+     * 不加这一层的话，页面上每个产品名都会走完整扫描然后失败告警，
+     * 而它们根本不是模型 —— 报警等于自欺。
+     */
+    const nextCell = cells[i + 1] ?? "";
+    if (!/^\$[0-9]/.test(nextCell) && nextCell !== "/" && nextCell !== "MTok") continue;
 
     /* 从名字往后找五个价格：input / output / write5m / write1h / read */
     let j = i + 1;
