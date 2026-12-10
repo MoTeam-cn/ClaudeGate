@@ -138,6 +138,7 @@ export function createMetrics(): Metrics {
 
 interface WarmRow {
   ts: number;
+  upstream_model: string | null;
   api_key_name: string | null;
   api_key_id: string | null;
   account_id: string | null;
@@ -169,7 +170,7 @@ export function warmMetrics(metrics: Metrics, raw: DatabaseSync, sinceMs: number
     const floor = Math.min(sinceMs, Math.floor(sinceMs / 1000));
     rows = raw
       .prepare(
-        "SELECT ts, api_key_name, api_key_id, account_id, account_label, model, status, outcome, duration_ms, prompt_tokens, completion_tokens " +
+        "SELECT ts, api_key_name, api_key_id, account_id, account_label, model, upstream_model, status, outcome, duration_ms, prompt_tokens, completion_tokens " +
           "FROM request_logs WHERE ts >= ? ORDER BY ts ASC LIMIT 20000"
       )
       .all(...bind([floor])) as unknown as WarmRow[];
@@ -187,7 +188,8 @@ export function warmMetrics(metrics: Metrics, raw: DatabaseSync, sinceMs: number
       at,
       key: r.api_key_name || r.api_key_id || "未认证",
       account: r.account_label || r.account_id || "未分配",
-      model: r.model ?? "",
+      /* 上游模型名兜底：有些早期日志只记了 upstream_model，不兜底就成了「未知模型」 */
+      model: r.model || r.upstream_model || "",
       status: Number(r.status ?? 0),
       tokensIn: Number(r.prompt_tokens ?? 0),
       tokensOut: Number(r.completion_tokens ?? 0),

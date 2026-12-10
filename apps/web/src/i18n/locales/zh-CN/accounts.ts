@@ -109,7 +109,7 @@ export default {
     "refreshToken": "refresh_token",
     "apiKey": "API Key（sk-ant-api03-...）",
     "reloginTitle": "重新授权：{name}",
-    "reloginHint": "授权页已自动打开。登录后把回调地址或 code 粘到下面。",
+    "reloginHint": "浏览器不会自动弹出来（弹窗常被拦，之前那句「已自动打开」是错的）。复制下面这条链接，在新标签页里打开并登录同一账号，最后把地址栏的整条回调地址粘回来。",
     "finishRelogin": "完成重新授权",
     "added": "账号已添加",
     "relogined": "已重新授权",

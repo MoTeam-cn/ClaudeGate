@@ -47,7 +47,16 @@ const resultSlices = computed<Slice[]>(() => {
 
 const modelSlices = computed<Slice[]>(() => {
   const acc = new Map<string, number>();
-  for (const tr of props.traces) acc.set(tr.model || "—", (acc.get(tr.model || "—") ?? 0) + 1);
+  /*
+   * 没有模型名的请求不进这张图。
+   *
+   * 以前是 `tr.model || "—"` —— 一条杂项就把所有空模型聚成一个「—」扇区，
+   * 看起来像「未知模型」占了一大块，其实只是被拒的请求（连 body 都没解析）。
+   */
+  for (const tr of props.traces) {
+    if (!tr.model) continue;
+    acc.set(tr.model, (acc.get(tr.model) ?? 0) + 1);
+  }
   return [...acc.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)

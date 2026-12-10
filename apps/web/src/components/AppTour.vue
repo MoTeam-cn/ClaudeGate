@@ -42,7 +42,8 @@ const steps = computed<Step[]>(() => [
   { route: "overview", sel: '[data-tour="overview-trace"]', title: t("tour.traceTitle"), body: t("tour.traceBody") },
   { route: "accounts", sel: '[data-tour="accounts-add"]', title: t("tour.accountsTitle"), body: t("tour.accountsBody") },
   { route: "dispatch", sel: '[data-tour="dispatch-board"]', title: t("tour.dispatchTitle"), body: t("tour.dispatchBody") },
-  { route: "request-logs", sel: '[data-tour="logs-table"]', title: t("tour.logsTitle"), body: t("tour.logsBody") },
+  { route: "request-logs", /* data-table 处在 v-else-if 链里，不能包 div，直接按类定位 */
+    sel: ".page .n-data-table", title: t("tour.logsTitle"), body: t("tour.logsBody") },
   { route: "keys", sel: '[data-tour="keys-add"]', title: t("tour.keysTitle"), body: t("tour.keysBody") },
   { route: "settings", sel: '[data-tour="settings-backup"]', title: t("tour.backupTitle"), body: t("tour.backupBody") },
   { title: t("tour.doneTitle"), body: t("tour.doneBody") }
@@ -70,12 +71,29 @@ async function goTo(i: number): Promise<void> {
     if (router.currentRoute.value.name !== route) await router.push({ name: route });
     /* 等一帧渲染再量，否则量到的是上一页的位置 */
     await nextTick();
-    await new Promise((r) => setTimeout(r, 420));
+    await new Promise((r) => setTimeout(r, 320));
   }
   measure();
   const el = current.value.sel ? document.querySelector(current.value.sel) : null;
-  el?.scrollIntoView({ block: "center", behavior: "smooth" });
-  await new Promise((r) => setTimeout(r, 260));
+  if (el) {
+    /*
+     * 滚动要等它**真的停下**再量。
+     *
+     * 之前用 smooth + 固定 260ms：长页面上滚动动画还没结束就量了坐标，
+     * 高亮框和气泡全停在滚动中途的位置，看起来就是「框错了」。
+     * 现在先瞬时滚（behavior:auto，不产生动画），再等两帧确认布局稳定。
+     */
+    el.scrollIntoView({ block: "center", behavior: "auto" });
+    await settle();
+  }
+  measure();
+}
+
+/** 等两帧 + 一次 scroll 事件落定；页面若有过渡动画也能被这个覆盖掉 */
+async function settle(): Promise<void> {
+  await nextTick();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await new Promise((r) => setTimeout(r, 60));
   measure();
 }
 
@@ -129,7 +147,7 @@ function start(manual = false): void {
 const mask = computed(() => {
   const { w, h } = viewport.value;
   const r = rect.value;
-  const pad = 6;
+  const pad = 4;
   if (!r) return [{ inset: "0" }, { display: "none" }, { display: "none" }, { display: "none" }];
   const top = Math.max(0, r.top - pad);
   const left = Math.max(0, r.left - pad);
@@ -146,7 +164,7 @@ const mask = computed(() => {
 const hole = computed(() => {
   const r = rect.value;
   if (!r) return { display: "none" };
-  const pad = 6;
+  const pad = 4;
   return { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" };
 });
 

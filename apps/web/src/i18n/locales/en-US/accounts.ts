@@ -109,7 +109,7 @@ export default {
     "refreshToken": "refresh_token",
     "apiKey": "API key (sk-ant-api03-...)",
     "reloginTitle": "Re-authorize: {name}",
-    "reloginHint": "The consent page has been opened. Paste the callback URL or code below.",
+    "reloginHint": "Nothing opens automatically (popups get blocked — the old wording claimed it did). Copy the link below, open it in a new tab, sign in to the same account, then paste the full callback URL back here.",
     "finishRelogin": "Finish re-authorization",
     "added": "Account added",
     "relogined": "Re-authorized",

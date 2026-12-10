@@ -76,8 +76,17 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
     if (!account.refreshToken) return false;
     /* 禁用（disabled）不刷：那是「彻底不用了」；停用（suspended）照刷，见 refresh-loop 里的说明 */
     if (account.status === "disabled") return false;
-    /* 没有 expires_at 说明建号时没拿到 expires_in，只能等请求路径兜底 */
-    if (!account.expiresAt) return false;
+    /*
+     * 没有 expires_at 的号**必须刷**。
+     *
+     * 粘贴 refresh_token 建出来的号建号时拿不到 access_token / expires_in，
+     * 以前这里 return false —— 意思是「不知道什么时候过期，所以永远不主动刷」，
+     * 于是这类号只有被真正用到（请求路径 ensure）才会换票。
+     * 长期不用的号就一直躺着，直到 refresh_token 自己过期，然后彻底救不回来
+     * （用户看到的就是 Refresh token expired）。
+     * 刷一次就会写回 expires_at，之后走正常的时间判断，不会反复刷。
+     */
+    if (!account.expiresAt) return true;
     return account.expiresAt - nowSec() <= leadSec;
   }
 
