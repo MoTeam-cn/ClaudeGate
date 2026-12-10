@@ -206,7 +206,7 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
     title: t("accounts.colActions"),
     key: "act",
     /* 固定居右：横滑时操作按钮永远在眼前，不用划到最右 */
-    width: 520,
+    width: 400,
     align: "right",
     fixed: "right" as const,
     render: (a) => {
@@ -239,15 +239,17 @@ const allColumns = computed<DataTableColumns<Account>>(() => [
           default: () => h(NButton, { size: "tiny", quaternary: true, circle: true }, { default: () => "\u22ef" })
         });
       }
-      const primaryBtns = items.filter((it) => it.primary).map(btn);
-      if (wide.value) {
-        return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
-          default: () => [...primaryBtns, ...items.filter((it) => !it.primary && !it.divider).map(btn)]
-        });
-      }
+      /*
+       * 宽屏也只在外面铺 primary 那几项，其余全部收进 ⋯。
+       *
+       * 上一版为了「两端一致」在宽屏把所有非分隔项都铺成按钮 —— 11 个按钮
+       * 加起来远超列宽，溢出后压到相邻列上，横滑到底也被挡。实际操作频率
+       * 高的就那五个，剩下的进 ⋯ 才是对的。
+       */
+      void wide;
       return h(NSpace, { size: 4, wrap: false, justify: "end" }, {
         default: () => [
-          ...primaryBtns,
+          ...items.filter((it) => it.primary).map(btn),
           h(NDropdown, {
             trigger: "click",
             options: items.filter((it) => !it.primary).map(toOption),

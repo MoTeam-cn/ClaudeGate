@@ -205,7 +205,7 @@ async function shareDevice(a: Account): Promise<void> {
  */
 function actionsOf(a: Account): ActionItem[] {
   return [
-    { key: "detail", label: t("accounts.detailTitle"), primary: true },
+    { key: "detail", label: t("accounts.actionDetail"), primary: true },
     { key: "usage", label: t("accounts.queryUsage"), primary: true, busyKey: "usage:" + a.id },
     { key: "token", label: t("accounts.token"), primary: true, disabled: !a.hasRefreshToken, busyKey: "token:" + a.id },
     { key: "relogin", label: t("accounts.relogin"), primary: true, disabled: a.kind !== "oauth" },

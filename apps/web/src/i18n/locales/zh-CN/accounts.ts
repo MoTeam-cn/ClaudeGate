@@ -1,5 +1,6 @@
 /* 简体中文 —— accounts 域 */
 export default {
+    "actionDetail": "详情",
     "suspendScheduling": "停用",
     "resumeScheduling": "恢复调度",
     "suspendedDone": "已停用：不再参与调度，token 与额度照常维护",
