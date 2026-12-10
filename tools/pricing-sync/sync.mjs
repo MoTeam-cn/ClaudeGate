@@ -41,14 +41,23 @@ async function main() {
   const html = await res.text();
   if (html.length < 50_000) throw new Error("页面过短（" + html.length + " 字节），可能被重定向到错误页");
 
-  const { models, warnings } = parsePricing(html);
+  const { models, warnings, skipped } = parsePricing(html);
+  /*
+   * 先把「抓到了什么、解析出多少」打在一行里。
+   * 以前出问题时要靠警告条数猜，而警告里混着大量导航/示例文本的噪音 ——
+   * 看到一堆「只读到 0 个价格」根本分不清是真坏还是页面变热闹了。
+   */
+  const hashFull = crypto.createHash("sha256").update(html).digest("hex");
+  const hash = hashFull.slice(0, 12);
+  console.log("抓取 " + html.length + " 字节，内容指纹 " + hash);
+  console.log("解析出 " + models.length + " 个模型，忽略 " + skipped + " 处疑似模型名（无完整价格）");
   for (const w of warnings) console.log("警告：" + w);
 
   const table = {
     schema: 1,
     asOf: new Date().toISOString(),
     sourceUrl: URL_SRC,
-    sourceHash: "sha256:" + crypto.createHash("sha256").update(html).digest("hex"),
+    sourceHash: "sha256:" + hashFull,
     models
   };
 

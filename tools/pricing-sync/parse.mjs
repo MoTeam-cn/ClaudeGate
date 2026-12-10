@@ -53,6 +53,16 @@ export function parsePricing(html) {
   const models = [];
   const warnings = [];
   const seen = new Set();
+  /*
+   * 观察到的现象：页面里「Claude Xxx」这种字样到处都有 —— 导航栏、产品介绍、
+   * 示例文案、脚注。逐个往后扫价格必然读不满五个，于是每个位置都告警，
+   * 日志看上去像全线崩了，而真正需要看的只有「最后拿到几个模型」。
+   *
+   * 所以把「读到价格的模型名」和「纯噪音位置」分开计数：
+   * 同一模型名只对第一次失败告警一次，其余静默计数。
+   */
+  const failedOnce = new Set();
+  let skipped = 0;
 
   for (let i = 0; i < cells.length; i++) {
     const label = cells[i];
@@ -76,7 +86,11 @@ export function parsePricing(html) {
       guard++;
     }
     if (prices.length < 5) {
-      warnings.push(label + " 只读到 " + prices.length + " 个价格");
+      skipped++;
+      if (!failedOnce.has(label)) {
+        failedOnce.add(label);
+        warnings.push(label + " 只读到 " + prices.length + " 个价格（可能出现在导航/示例/脚注里）");
+      }
       continue;
     }
 
@@ -93,7 +107,7 @@ export function parsePricing(html) {
     models.push(entry);
   }
 
-  return { models, warnings };
+  return { models, warnings, skipped };
 }
 
 /** 校验：任何一条不过就不该写文件 */
