@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   NAlert, NButton, NCard, NInput, NModal, NSpace, NSpin, NTag
@@ -41,6 +41,24 @@ async function open(a: Account): Promise<void> {
   relogin.value.url = r.value.authorizeUrl;
 }
 
+
+/*
+ * 弹窗一打开就把 start 请求打出去。
+ *
+ * 父组件只是把 show 置 true，从来没调用过下面的 open() —— 于是
+ * POST /oauth/relogin/start 一次都没发过，authorizeUrl 永远是空，
+ * 弹窗里那句「授权页已自动打开」纯属凭空捏造。这就是「后端啥请求都没有」的原因。
+ */
+watch(
+  () => show.value,
+  async (v) => {
+    if (!v) return;
+    const a = props.account;
+    if (!a) return;
+    await open(a as never);
+  },
+  { immediate: false }
+);
 
 async function finishRelogin(): Promise<void> {
   const picked = extractOAuth(relogin.value.code);

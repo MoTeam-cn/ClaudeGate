@@ -120,6 +120,24 @@ ok("没有 refresh_token —— 不刷", !cm.needsRefresh(gw.accounts.get(noRT.i
 ok("禁用的号不刷（彻底不管）", !cm.needsRefresh(gw.accounts.get(disabled.id)!, 600));
 ok("apikey —— 不刷", !cm.needsRefresh(gw.accounts.get(apiKeyAcc.id)!, 600));
 
+/* 保活：access_token 还很久才过期，但 8 天没换过票 —— 也要刷，否则 refresh_token 会被上游判过期 */
+{
+  const idle = gw.accounts.create({
+    label: "很久没换票", kind: "oauth",
+    refreshToken: "rt_idle", accessToken: "at_idle",
+    expiresAt: Math.floor(Date.now() / 1000) + 7200,
+    lastRefreshedAt: Math.floor(Date.now() / 1000) - 8 * 24 * 3600
+  });
+  ok("8 天没换过票 —— 要刷（保活）", cm.needsRefresh(gw.accounts.get(idle.id)!, 600));
+  const fresh2 = gw.accounts.create({
+    label: "刚换过票", kind: "oauth",
+    refreshToken: "rt_fresh", accessToken: "at_fresh",
+    expiresAt: Math.floor(Date.now() / 1000) + 7200,
+    lastRefreshedAt: Math.floor(Date.now() / 1000) - 3600
+  });
+  ok("1 小时前换过、还剩 2 小时 —— 不刷", !cm.needsRefresh(gw.accounts.get(fresh2.id)!, 600));
+}
+
 /* 停用 vs 禁用：只有禁用才完全不管。这个号也是快过期的，后面 sweep 会连它一起刷 */
 const suspended = gw.accounts.create({
   label: "停用但维护", kind: "oauth",
@@ -132,10 +150,10 @@ ok("停用的号要刷（不调度但仍维护凭据）", cm.needsRefresh(gw.acc
 console.log("\n=== B. sweep ===");
 tokenCalls = 0;
 const swept = await gw.tokenRefresh.sweep(false);
-eq("scanned 是号池总数", swept.scanned, 6);
-/* 快到期 1 个 + 停用 1 个：停用的号也要换票，不能等启用时才过期为时已晚；禁用的不刷 */
-eq("刷了 2 个（快到期 + 停用）", swept.refreshed, 2);
-eq("令牌端点被打两次", tokenCalls, 2);
+eq("scanned 是号池总数", swept.scanned, 8);
+/* 快到期 1 + 停用 1 + 保活 1（8 天没换过票）：禁用的不刷，「刚换过票」的也不刷 */
+eq("刷了 3 个（快到期 + 停用 + 保活）", swept.refreshed, 3);
+eq("令牌端点被打三次", tokenCalls, 3);
 ok("刷的是即将过期的那个", swept.results.some((r) => r.id === expiring.id && r.ok));
 
 const afterExpiring = gw.accounts.get(expiring.id)!;

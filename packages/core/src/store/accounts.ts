@@ -68,8 +68,8 @@ export function createAccountStore(db: Database): AccountStore {
     const id = "acc_" + randHex(8);
     raw
       .prepare(
-        "INSERT INTO accounts (id, label, kind, access_token, refresh_token, api_key, expires_at, scope, client_id, mode, account_uuid, email, status, last_error, error_count, request_count, weight, cooldown_until, created_at, updated_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, 0, 0, ?, NULL, ?, ?)"
+        "INSERT INTO accounts (id, label, kind, access_token, refresh_token, api_key, expires_at, last_refresh_at, scope, client_id, mode, account_uuid, email, status, last_error, error_count, request_count, weight, cooldown_until, created_at, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, 0, 0, ?, NULL, ?, ?)"
       )
       .run(
         ...bind([
@@ -80,6 +80,7 @@ export function createAccountStore(db: Database): AccountStore {
           input.refreshToken ?? null,
           input.apiKey ?? null,
           input.expiresAt ?? null,
+          input.lastRefreshedAt ?? null,
           input.scope ?? null,
           input.clientId ?? null,
           input.mode ?? null,
@@ -106,6 +107,7 @@ export function createAccountStore(db: Database): AccountStore {
       refreshToken: patch.refreshToken !== undefined ? patch.refreshToken : cur.refreshToken,
       apiKey: patch.apiKey !== undefined ? patch.apiKey : cur.apiKey,
       expiresAt: patch.expiresAt !== undefined ? patch.expiresAt : cur.expiresAt,
+      lastRefreshedAt: patch.lastRefreshedAt !== undefined ? patch.lastRefreshedAt : (cur.lastRefreshedAt ?? null),
       scope: patch.scope !== undefined ? patch.scope : cur.scope,
       clientId: patch.clientId !== undefined ? patch.clientId : cur.clientId,
       mode: patch.mode !== undefined ? patch.mode : cur.mode,
@@ -116,7 +118,7 @@ export function createAccountStore(db: Database): AccountStore {
     };
     raw
       .prepare(
-        "UPDATE accounts SET label = ?, kind = ?, access_token = ?, refresh_token = ?, api_key = ?, expires_at = ?, scope = ?, client_id = ?, mode = ?, account_uuid = ?, email = ?, weight = ?, status = ?, updated_at = ? WHERE id = ?"
+        "UPDATE accounts SET label = ?, kind = ?, access_token = ?, refresh_token = ?, api_key = ?, expires_at = ?, last_refresh_at = ?, scope = ?, client_id = ?, mode = ?, account_uuid = ?, email = ?, weight = ?, status = ?, updated_at = ? WHERE id = ?"
       )
       .run(
         ...bind([
@@ -126,6 +128,7 @@ export function createAccountStore(db: Database): AccountStore {
           next.refreshToken,
           next.apiKey,
           next.expiresAt,
+          next.lastRefreshedAt,
           next.scope,
           next.clientId,
           next.mode,

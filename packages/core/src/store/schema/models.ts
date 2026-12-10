@@ -19,6 +19,9 @@ export const MODELS: TableModel[] = [
       refresh_token: { type: "text" },
       api_key: { type: "text" },
       expires_at: { type: "integer" },
+      /* 上次成功换票的时刻（秒）。refresh_token 长期不用会被上游判过期，
+         所以除了「access_token 快到期」之外，还要有一条「太久没换过票」的保活规则 */
+      last_refresh_at: { type: "integer" },
       scope: { type: "text" },
       client_id: { type: "text" },
       mode: { type: "text" },

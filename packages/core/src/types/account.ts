@@ -65,6 +65,8 @@ export interface Account {
   refreshToken: string | null;
   apiKey: string | null;
   expiresAt: number | null;
+  /** 上次成功换票的时刻（秒）；null 表示从建号起就没刷过 */
+  lastRefreshedAt?: number | null;
   scope: string | null;
   clientId: string | null;
   mode: string | null;
@@ -100,6 +102,8 @@ export interface AccountInput {
   refreshToken?: string | null;
   apiKey?: string | null;
   expiresAt?: number | null;
+  /** 上次成功换票的时刻（秒）—— 换票成功后由 credentials 写入 */
+  lastRefreshedAt?: number | null;
   scope?: string | null;
   clientId?: string | null;
   mode?: string | null;

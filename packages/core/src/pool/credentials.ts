@@ -25,6 +25,9 @@ const REFRESH_WINDOW_SEC = 180;
  */
 export const DEFAULT_REFRESH_LEAD_SEC = 600;
 
+/** refresh_token 保活间隔：7 天没换过票就强制刷一次 */
+const KEEPALIVE_SEC = 7 * 24 * 3600;
+
 export function createCredentialManager(cfg: Config, log: Logger, accounts: AccountStore): CredentialManager {
   const inFlight = new Map<string, Promise<Account>>();
   let requestPathRefreshes = 0;
@@ -43,6 +46,7 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
         accessToken: tok.access_token,
         refreshToken: tok.refresh_token ?? account.refreshToken,
         expiresAt,
+        lastRefreshedAt: nowSec(),
         scope: tok.scope ?? account.scope
       });
       accounts.markOk(account.id);
@@ -87,6 +91,16 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
      * 刷一次就会写回 expires_at，之后走正常的时间判断，不会反复刷。
      */
     if (!account.expiresAt) return true;
+
+    /*
+     * 保活：太久没换过票就强制刷一次。
+     *
+     * access_token 的有效期通常 8 小时，正常巡检每 8 小时换一次；
+     * 但如果一个号长期没被用到、又被停用/冷却挡在巡检外，
+     * refresh_token 本身会被上游按「长期不活跃」判过期（invalid_grant: Refresh token expired）,
+     * 那时候再想刷已经没救了。7 天一次的成本极低，换的是「这个号还能救」。
+     */
+    if (account.lastRefreshedAt && nowSec() - account.lastRefreshedAt > KEEPALIVE_SEC) return true;
     return account.expiresAt - nowSec() <= leadSec;
   }
 
