@@ -113,6 +113,8 @@ export function createAccountStore(db: Database): AccountStore {
       apiKey: patch.apiKey !== undefined ? patch.apiKey : cur.apiKey,
       expiresAt: patch.expiresAt !== undefined ? patch.expiresAt : cur.expiresAt,
       lastRefreshedAt: patch.lastRefreshedAt !== undefined ? patch.lastRefreshedAt : (cur.lastRefreshedAt ?? null),
+      plan: patch.plan !== undefined ? patch.plan : (cur.plan ?? null),
+      planAt: patch.planAt !== undefined ? patch.planAt : (cur.planAt ?? null),
       scope: patch.scope !== undefined ? patch.scope : cur.scope,
       clientId: patch.clientId !== undefined ? patch.clientId : cur.clientId,
       mode: patch.mode !== undefined ? patch.mode : cur.mode,
@@ -123,7 +125,7 @@ export function createAccountStore(db: Database): AccountStore {
     };
     raw
       .prepare(
-        "UPDATE accounts SET label = ?, kind = ?, access_token = ?, refresh_token = ?, api_key = ?, expires_at = ?, last_refresh_at = ?, scope = ?, client_id = ?, mode = ?, account_uuid = ?, email = ?, weight = ?, status = ?, updated_at = ? WHERE id = ?"
+        "UPDATE accounts SET label = ?, kind = ?, access_token = ?, refresh_token = ?, api_key = ?, expires_at = ?, last_refresh_at = ?, plan = ?, plan_at = ?, scope = ?, client_id = ?, mode = ?, account_uuid = ?, email = ?, weight = ?, status = ?, updated_at = ? WHERE id = ?"
       )
       .run(
         ...bind([
@@ -134,6 +136,8 @@ export function createAccountStore(db: Database): AccountStore {
           next.apiKey,
           next.expiresAt,
           next.lastRefreshedAt,
+          next.plan,
+          next.planAt,
           next.scope,
           next.clientId,
           next.mode,

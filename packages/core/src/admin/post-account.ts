@@ -87,6 +87,11 @@ export async function postAccount(
               const patch: Record<string, unknown> = {};
               if (name) patch.label = name;
               if (email) patch.email = email;
+              /* 档位存下来：以后即使用量接口不返回 subscription_type，面板也有得显示 */
+              if (plan) {
+                patch.plan = plan;
+                patch.planAt = Date.now();
+              }
               if (Object.keys(patch).length) accounts.update(acc.id, patch as never);
             }
           }

@@ -22,6 +22,10 @@ export const MODELS: TableModel[] = [
       /* 上次成功换票的时刻（秒）。refresh_token 长期不用会被上游判过期，
          所以除了「access_token 快到期」之外，还要有一条「太久没换过票」的保活规则 */
       last_refresh_at: { type: "integer" },
+      /* 档位（pro / max / ultra…）来自 OAuth 档案接口；以前只从用量接口拿，
+         而用量接口经常不返回 subscription_type，于是面板上一直是 null */
+      plan: { type: "text" },
+      plan_at: { type: "integer" },
       scope: { type: "text" },
       client_id: { type: "text" },
       mode: { type: "text" },

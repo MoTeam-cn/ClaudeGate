@@ -55,16 +55,30 @@ export function createRefreshUsage(ctx: GatewayContext) {
 
     accounts.saveUsage(acc.id, snap);
 
-    /* 名字还是占位的话顺手把档案拉回来。
-       粘贴 refresh_token 建的号在创建时没有 access_token，只有走到这里才拿得到真名 */
-    if (acc.kind === "oauth" && acc.accessToken && isPlaceholderLabel(acc.label)) {
+    /*
+     * 顺手把档案拉回来，补两样东西：真名、档位。
+     *
+     * 档位（pro / max / ultra）以前只从用量接口的 subscription_type 取，
+     * 而那个接口经常不返回这个字段 —— 于是面板上「档位」永远是 null。
+     * 档案接口（/api/oauth/claude_cli/roles 之类）有完整的 plan_display_name /
+     * rate_limit_tier，是更靠谱的来源。名字是占位或是档位缺失时都值得拉一次。
+     */
+    if (acc.kind === "oauth" && acc.accessToken && (isPlaceholderLabel(acc.label) || !acc.plan)) {
       const prof = await fetchOauthProfile(cfg, acc.accessToken, 8000);
-      const name = prof ? profileLabel(prof) : null;
-      if (name) {
-        const patch: Record<string, unknown> = { label: name };
-        if (prof && prof.email && !acc.email) patch.email = prof.email;
-        accounts.update(acc.id, patch as never);
-        ctx.log.info(L("panel.accountRenamed", { id: acc.id, name }));
+      if (prof) {
+        const patch: Record<string, unknown> = {};
+        const name = profileLabel(prof);
+        if (name && isPlaceholderLabel(acc.label)) {
+          patch.label = name;
+          ctx.log.info(L("panel.accountRenamed", { id: acc.id, name }));
+        }
+        if (prof.email && !acc.email) patch.email = prof.email;
+        const plan = prof.planDisplayName ?? prof.subscriptionType;
+        if (plan) {
+          patch.plan = plan;
+          patch.planAt = Date.now();
+        }
+        if (Object.keys(patch).length) accounts.update(acc.id, patch as never);
       }
     }
 

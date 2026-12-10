@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { buildAuthorizeUrl, exchangeCode, credentialFromToken, createApiKey } from "./oauth.ts";
 import { fetchOauthProfile, profileLabel } from "./pool/profile.ts";
+import type { OauthProfile } from "./pool/profile.ts";
 import { b64url, randHex } from "./utils.ts";
 import type { Account, GatewayContext } from "./types.ts";
 
@@ -54,7 +55,7 @@ export interface FinishedOAuth {
   /** 档案里拿到的展示名，没有就是 null */
   displayName: string | null;
   /** 原始档案，给面板显示订阅档位用 */
-  profile: unknown;
+  profile: OauthProfile | null;
   scope: string | null;
   apiKey: string | null;
 }
@@ -72,7 +73,7 @@ interface RedeemedCode {
   apiKey: string | null;
   email: string | null;
   displayName: string | null;
-  profile: unknown;
+  profile: OauthProfile | null;
 }
 
 /**
@@ -158,7 +159,10 @@ export async function finishOAuth(
     scope: r.scope,
     clientId: r.clientId,
     mode: r.mode,
-    email: r.email
+    email: r.email,
+    /* 授权那一刻档案里就有档位，直接存下来 —— 别等用量接口（它经常不返回 subscription_type） */
+    plan: r.profile?.planDisplayName ?? r.profile?.subscriptionType ?? null,
+    planAt: r.profile ? Date.now() : null
   });
 
   return {
@@ -213,7 +217,9 @@ export async function reloginOAuth(
     scope: r.scope,
     clientId: r.clientId,
     mode: r.mode,
-    email: r.email ?? before.email
+    email: r.email ?? before.email,
+    plan: r.profile?.planDisplayName ?? r.profile?.subscriptionType ?? before.plan ?? null,
+    planAt: r.profile ? Date.now() : (before.planAt ?? null)
   });
   if (!account) throw new Error("写回账号失败");
 

@@ -67,6 +67,10 @@ export interface Account {
   expiresAt: number | null;
   /** 上次成功换票的时刻（秒）；null 表示从建号起就没刷过 */
   lastRefreshedAt?: number | null;
+  /** 档位（pro / max / ultra…），来自 OAuth 档案接口 */
+  plan?: string | null;
+  /** 档位是什么时候拿到的 */
+  planAt?: number | null;
   scope: string | null;
   clientId: string | null;
   mode: string | null;
@@ -108,6 +112,9 @@ export interface AccountInput {
   expiresAt?: number | null;
   /** 上次成功换票的时刻（秒）—— 换票成功后由 credentials 写入 */
   lastRefreshedAt?: number | null;
+  /** 档位（pro / max / ultra…）—— 档案接口拿到后写入 */
+  plan?: string | null;
+  planAt?: number | null;
   scope?: string | null;
   clientId?: string | null;
   mode?: string | null;

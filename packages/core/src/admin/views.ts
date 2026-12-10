@@ -31,9 +31,10 @@ export function publicAccount(a: Account, ctx?: GatewayContext): Record<string, 
     },
     usageAt: a.usageAt,
     /* 「档位」：pro / max / ultra / team / enterprise —— 与 kind（oauth/apikey）是两件事 */
-    plan: a.usage?.subscriptionType ?? null,
+    /* 优先用档案接口拿到的档位；用量接口的 subscription_type 经常是空的 */
+    plan: a.plan ?? a.usage?.subscriptionType ?? null,
     /* 档位来自上一次成功刷新的快照，面板据此提示「可能已变化」 */
-    planAt: a.usage?.fetchedAt ?? a.usageAt ?? null,
+    planAt: a.planAt ?? a.usage?.fetchedAt ?? a.usageAt ?? null,
     rateLimit: a.rateLimit
       ? {
           unifiedStatus: a.rateLimit.unifiedStatus,

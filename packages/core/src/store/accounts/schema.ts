@@ -13,6 +13,8 @@ export interface Row {
   api_key: string | null;
   expires_at: number | null;
   last_refresh_at: number | null;
+  plan: string | null;
+  plan_at: number | null;
   scope: string | null;
   client_id: string | null;
   mode: string | null;
@@ -56,6 +58,8 @@ export function toAccount(r: Row): Account {
     apiKey: r.api_key,
     expiresAt: r.expires_at,
     lastRefreshedAt: r.last_refresh_at ?? null,
+    plan: r.plan,
+    planAt: r.plan_at,
     scope: r.scope,
     clientId: r.client_id,
     mode: r.mode,
