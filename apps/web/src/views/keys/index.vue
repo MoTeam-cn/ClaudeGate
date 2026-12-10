@@ -146,6 +146,9 @@ function quotaText(k: KeyRecord): string {
 
 const { columns } = buildKeysColumns({ t, isBusy, resetSecret, toggle, remove, quotaText, isMobile, openEdit });
 
+/* 列宽加起来才是真实需要的宽度；写死数字在裁剪列之后会留一大片空白可滑 */
+const scrollX = computed(() => columns.value.reduce((sum, c) => sum + Number((c as { width?: number }).width ?? 120), 0));
+
 const saveKey = computed(() => (editing.value ? "save:" + editing.value.id : "create"));
 
 async function loadCatalog(): Promise<void> {
@@ -182,7 +185,7 @@ onMounted(() => {
         :bordered="false"
         size="small"
         :row-key="(k: KeyRecord) => k.id"
-        :scroll-x="860"
+        :scroll-x="scrollX"
       />
     </n-card>
 

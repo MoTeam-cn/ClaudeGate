@@ -86,6 +86,10 @@ export interface Account {
   exhaustedUntil: number | null;
   /** 为什么被标记为耗尽，给人看的 */
   exhaustedReason: string | null;
+  /** 结构的封禁原因码（前端翻译用）；老数据只有 reason 没有 code */
+  exhaustedCode?: string | null;
+  /** code 的占位参数，JSON 字符串 */
+  exhaustedParams?: string | null;
   /** 最近一次用量快照 */
   usage: UsageSnapshot | null;
   usageAt: number | null;

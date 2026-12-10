@@ -29,7 +29,12 @@ export interface AccountStore {
   clearCooldowns(): void;
   countByStatus(): Record<string, number>;
   /** 额度耗尽：标记为 exhausted 并记下恢复时刻 */
-  markExhausted(id: string, reason: string, untilSec: number): void;
+  markExhausted(
+    id: string,
+    reason: string,
+    untilSec: number,
+    detail?: { code: string; params?: Record<string, string | number> }
+  ): void;
   /** 把到期的 exhausted 账号放回 active，返回放回的数量 */
   reviveDue(nowSec: number): number;
   /** 手动解除耗尽 */

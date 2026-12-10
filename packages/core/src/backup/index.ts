@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { L } from "#core/i18n/log";
+
 import type { Config, Logger } from "#core/types";
 import type { Database } from "#core/store/db";
 import type { SettingsStore } from "#core/store/settings";
@@ -104,9 +106,9 @@ export function createBackupLoop(cfg: Config, db: Database, settings: SettingsSt
     for (const f of files.slice(keep)) {
       try {
         fs.unlinkSync(path.join(dir, f.name));
-        log.info("备份清理：删除 " + f.name);
+        log.info(L("backup.pruned", { name: f.name }));
       } catch (e) {
-        log.warn("备份清理失败 " + f.name + "：" + (e instanceof Error ? e.message : String(e)));
+        log.warn(L("backup.pruneFailed", { name: f.name, error: e instanceof Error ? e.message : String(e) }));
       }
     }
   }
@@ -132,12 +134,12 @@ export function createBackupLoop(cfg: Config, db: Database, settings: SettingsSt
       lastFile = name;
       lastError = null;
       const st = fs.statSync(file);
-      log.info("备份完成：" + name + "（" + Math.round(st.size / 1024) + " KB）");
+      log.info(L("backup.done", { name, kb: Math.round(st.size / 1024) }));
       prune(keep);
       return { name, bytes: st.size, at: st.mtimeMs };
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
-      log.error("备份失败：" + lastError);
+      log.error(L("backup.failed", { error: lastError ?? "" }));
       throw e instanceof Error ? e : new Error(String(e));
     }
   }
@@ -167,7 +169,7 @@ export function createBackupLoop(cfg: Config, db: Database, settings: SettingsSt
   return {
     start(): void {
       const { enabled, hour, keep } = conf();
-      log.info("自动备份：" + (enabled ? "on，每天 " + hour + ":00，保留 " + keep + " 份 → " + dir : "off"));
+      log.info(L("backup.scheduled", { state: enabled ? "on" : "off", hour, keep, dir }));
       schedule();
     },
     stop(): void {

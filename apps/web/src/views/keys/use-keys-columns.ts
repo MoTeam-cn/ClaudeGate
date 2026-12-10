@@ -127,5 +127,18 @@ export function buildKeysColumns(ctx: KeysColumnsContext) {
   }
 
   ]);
-  return { columns };
+  /*
+   * 手机端只留四列：名称、今日用量、配额、开关 + 操作。
+   *
+   * 以前手机上是「全部列 + 横滑」，860px 的 scroll-x 在 380px 的屏幕上意味着
+   * 要横着拖三屏才看得到操作按钮 —— 等于没有。指纹模式、创建时间这些
+   * 进「编辑」弹窗看就行，不该占手机屏幕。
+   */
+  const MOBILE_KEYS = ["name", "usageToday", "enabled", "act"];
+  const mobileColumns = computed(() => {
+    if (!isMobile.value) return columns.value;
+    return columns.value.filter((c) => MOBILE_KEYS.includes(String((c as { key?: string }).key ?? "")));
+  });
+
+  return { columns: mobileColumns };
 }

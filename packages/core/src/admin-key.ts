@@ -24,6 +24,7 @@ import path from "node:path";
 
 import { randHex, nowSec } from "./utils.ts";
 import { upsertEnvVar } from "./env-file.ts";
+import { L } from "#core/i18n/log";
 
 const DERIVE_LABEL = "claude-gateway/panel-login-key/v1";
 export const LOGIN_KEY_PREFIX = "cgk_";
@@ -181,9 +182,9 @@ export function createAdminKey(opts: CreateAdminKeyOptions): AdminKey {
       };
       save();
       announce = key;
-      if (generated) opts.log.info("admin-key: 首次派发主密钥 -> " + keyFile);
-      else if (!hadState) opts.log.info("admin-key: 沿用 ADMIN_SECRET 派发登录密钥");
-      else opts.log.warn("admin-key: 主密钥变了（指纹 " + fp + "），登录密钥已重新派生");
+      if (generated) opts.log.info(L("adminkey.generated", { file: keyFile }));
+      else if (!hadState) opts.log.info(L("adminkey.fromSecret"));
+      else opts.log.warn(L("adminkey.rotated", { fp }));
     }
 
     /* 尽力把主密钥镜像进 .env，方便查看与备份。写不进去不影响运行。
@@ -198,7 +199,7 @@ export function createAdminKey(opts: CreateAdminKeyOptions): AdminKey {
     if (mayWriteEnv && mustDerive) {
       envMirrored = upsertEnvVar(opts.envFile, "ADMIN_SECRET", master);
       if (!envMirrored) {
-        opts.log.warn("admin-key: 写不进 " + opts.envFile + "，主密钥只在 " + keyFile);
+        opts.log.warn(L("adminkey.writeFailed", { env: opts.envFile, file: keyFile }));
       }
     }
   }

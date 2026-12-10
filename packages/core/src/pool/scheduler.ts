@@ -1,4 +1,5 @@
 import type { Account, AccountStore, Logger, RateLimitObservation } from "#core/types";
+import { L } from "#core/i18n/log";
 import type { SettingsStore } from "#core/store/settings";
 import { createStickyStore, UNNAMED, type StickySource, type StickyView } from "./sticky.ts";
 
@@ -44,7 +45,12 @@ export interface Scheduler {
   reportSuccess(accountId: string): void;
   reportFailure(accountId: string, status: number, message: string): void;
   /** 额度耗尽：标记并记下恢复时刻 */
-  reportExhausted(accountId: string, reason: string, resetAtSec: number): void;
+  reportExhausted(
+    accountId: string,
+    reason: string,
+    resetAtSec: number,
+    detail?: { code: string; params?: Record<string, string | number> }
+  ): void;
   /** 挑不到号时，说清是为什么 —— 别让用户看到「请先添加账号」却明明有账号 */
   unavailableReason(): { message: string; retryAfterSec: number | null };
   /** 暂存从响应头观察到的限流状态，批量落库 */
@@ -87,11 +93,11 @@ export function createScheduler(
     try {
       const n = accounts.reviveDue(nowSec);
       if (n > 0) {
-        log.info("revived " + n + " exhausted account(s) after quota reset");
+        log.info(L("pool.revived", { n }));
         return accounts.list();
       }
     } catch (e) {
-      log.warn("reviveDue failed: " + (e instanceof Error ? e.message : String(e)));
+      log.warn(L("pool.reviveFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
     return all;
   }
@@ -201,8 +207,13 @@ export function createScheduler(
     log.warn("account cooled down", { account: accountId, status, cooldownMs: cooldown });
   }
 
-  function reportExhausted(accountId: string, reason: string, resetAtSec: number): void {
-    accounts.markExhausted(accountId, reason, resetAtSec);
+  function reportExhausted(
+    accountId: string,
+    reason: string,
+    resetAtSec: number,
+    detail?: { code: string; params?: Record<string, string | number> }
+  ): void {
+    accounts.markExhausted(accountId, reason, resetAtSec, detail);
     dropStickyFor(accountId);
     log.warn("account marked exhausted", {
       account: accountId,
@@ -219,7 +230,7 @@ export function createScheduler(
       try {
         accounts.saveRateLimit(id, rl);
       } catch (e) {
-        log.warn("saveRateLimit failed: " + (e instanceof Error ? e.message : String(e)));
+        log.warn(L("pool.saveRateLimitFailed", { error: e instanceof Error ? e.message : String(e) }));
       }
     }
   }
@@ -285,7 +296,8 @@ export function createScheduler(
 
   function pin(sessionKey: string, accountId: string, label?: string): StickyView | null {
     const out = sticky.pin(sessionKey, accountId, label, accounts.list());
-    if (out) log.info("会话 " + out.label + " 已钉到账号 " + (out.accountLabel ?? accountId));
+    /* label 可能是「会话 abcd1234」，也可能只是 Key 名 —— 词条自己会补「会话」，先剥掉前缀 */
+    if (out) log.info(L("pool.sessionPinned", { session: out.label.replace(/^会话\s*/, ""), account: out.accountLabel ?? accountId }));
     return out;
   }
 

@@ -1,7 +1,7 @@
 import http from "node:http";
 
 import { loadConfig, configWarnings, applyRuntimeSettings } from "./config.ts";
-import { setLogLocale } from "#core/i18n/log";
+import { L, setLogLocale } from "#core/i18n/log";
 import { createLogger } from "./logger.ts";
 import { createStore } from "./store.ts";
 import { openDatabase } from "./store/db.ts";
@@ -165,7 +165,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     log
   });
   if (envLoaded.exists && envLoaded.applied > 0) {
-    log.debug("env: 从 " + envLoaded.path + " 补进 " + envLoaded.applied + " 项");
+    log.debug(L("boot.envLoaded", { path: envLoaded.path, n: envLoaded.applied }));
   }
 
   /* 老版本的单凭据文件自动迁移进号池，避免升级后凭空少一个号 */
@@ -205,10 +205,10 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     cfg.proxy = parseProxySpec(cfg.upstreamProxy);
   } catch (e) {
     /* 代理写错就直接拒绝启动，免得跑到线上才发现全都不通 */
-    log.error("出站代理配置有误：" + (e instanceof Error ? e.message : String(e)));
+    log.error(L("boot.proxyInvalid", { error: e instanceof Error ? e.message : String(e) }));
     throw e;
   }
-  if (cfg.proxy) log.info("出站代理 " + describeProxy(cfg.proxy));
+  if (cfg.proxy) log.info(L("boot.proxyActive", { proxy: describeProxy(cfg.proxy) }));
   cfg.agent = createAgent(cfg);
   cfg.agentHttp = createHttpAgent(cfg);
 
@@ -222,7 +222,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
    * 概览会显示「最近一小时没有任何请求」，看着像网关刚挂过。
    */
   const warmed = warmMetrics(metrics, db.raw, Date.now() - WARM_WINDOW_MS);
-  if (warmed > 0) log.info("吞吐曲线：从 request_logs 回填 " + warmed + " 条（近 1 小时）");
+  if (warmed > 0) log.info(L("boot.metricsWarmed", { n: warmed }));
 
   const pricing = createPricing(cfg, settings);
   /*
@@ -244,18 +244,18 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
    * 而那时唯一的线索就是这一行日志 —— 必须让人一眼看到。
    */
   if (db.fresh) {
-    log.warn("数据目录是空的，正在新建数据库：" + db.file);
-    log.warn("如果你是从旧版本升级，请确认 volume 挂到了 " + cfg.dataDir + "（docker inspect 看 Mounts）");
+    log.warn(L("boot.freshDb", { file: db.file }));
+    log.warn(L("boot.freshDbHint", { dir: cfg.dataDir }));
   } else {
-    log.info("数据库：" + db.file);
+    log.info(L("boot.dbOpened", { file: db.file }));
   }
 
   /* 自动迁移的结果要让人看见：加了几列、建了几个索引，出过什么告警 */
   {
     const m = db.migration();
     const changed = m.steps.filter((x) => x.action !== "create-index");
-    if (changed.length) log.info("数据库结构 v" + m.version + "：" + changed.map((x) => x.action + ":" + x.detail).join(" | "));
-    for (const w of m.steps.filter((x) => x.action === "warn")) log.warn("数据库：" + w.detail);
+    if (changed.length) log.info(L("boot.schemaMigrated", { v: m.version, steps: changed.map((x) => x.action + ":" + x.detail).join(" | ") }));
+    for (const w of m.steps.filter((x) => x.action === "warn")) log.warn(L("boot.schemaWarn", { detail: w.detail }));
   }
 
   const alerts = createAlertEngine(ctx, alertStore);

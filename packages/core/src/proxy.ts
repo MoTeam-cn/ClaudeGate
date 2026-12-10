@@ -15,6 +15,7 @@ import { collect, decodeStream } from "./upstream.ts";
 import { classifyUpstreamError } from "./pool/observe.ts";
 import { isUpstreamError } from "./types.ts";
 import type { Account, AuthState, GatewayContext, UpstreamOk, UpstreamResult } from "./types.ts";
+import { L } from "#core/i18n/log";
 
 export interface CallOptions {
   stream?: boolean;
@@ -98,7 +99,7 @@ export async function callUpstream(
         refreshTried.add(account.id);
         const fresh = await ctx.credentials.refreshNow(account);
         if (fresh.accessToken !== account.accessToken) {
-          ctx.log.warn("上游 401，刷新令牌后同号重试：" + (account.label || account.id));
+          ctx.log.warn(L("proxy.retryAfterRefresh", { account: account.label || account.id }));
           result = await sendOnce(ctx, req, auth, path, body, opts, fresh);
           if (!isUpstreamError(result)) last = result;
           if (!isUpstreamError(result) && result.status !== 401) return result;
@@ -150,7 +151,10 @@ async function penalize(ctx: GatewayContext, accountId: string, up: UpstreamOk):
 
   if (note?.rateLimit) ctx.scheduler.observeRateLimit(accountId, note.rateLimit);
   if (note?.exhausted && note.resetAt) {
-    ctx.scheduler.reportExhausted(accountId, note.reason || "额度耗尽", note.resetAt);
+    ctx.scheduler.reportExhausted(accountId, note.reason || "额度耗尽", note.resetAt, {
+      code: note.code ?? "proxy_note",
+      params: note.params
+    });
     return;
   }
   ctx.scheduler.reportFailure(accountId, up.status, "上游 " + up.status + (note?.message ? " " + note.message.slice(0, 120) : ""));
@@ -181,7 +185,7 @@ function authFailed(
         (rid ? " request_id: " + rid : "")
     }
   });
-  ctx.log.error("上游 401（令牌已失效）：" + who);
+  ctx.log.error(L("proxy.tokenDead", { who }));
   return {
     status: 401,
     headers: {

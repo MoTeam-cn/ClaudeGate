@@ -84,6 +84,9 @@ export interface RequestTracker {
   exhaustedUntil: number | null;
   /** 判定为额度耗尽的原因 */
   exhaustedReason: string | null;
+  /** 结构化原因码，透传给 markExhausted */
+  exhaustedCode?: string | null;
+  exhaustedParams?: Record<string, string | number> | null;
   /** 流式请求：收尾落库的钩子，由 server 设置 */
   finish?: (patch: Partial<RequestTracker>) => void;
 }

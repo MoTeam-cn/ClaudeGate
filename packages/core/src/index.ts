@@ -25,7 +25,7 @@ async function boot(): Promise<void> {
       const msg = "出口异常 —— " + chk.summary + "（IP_CHECK=" + gw.cfg.ipCheckMode + "）";
       if (gw.cfg.ipCheckMode === "block") {
         gw.log.error(msg);
-        gw.log.error("修好代理再启动，或用 IP_CHECK=off 显式跳过这项检查");
+        gw.log.error(L("boot.egressFatalHint"));
         process.exit(1);
       }
       gw.log.warn(msg);
@@ -37,7 +37,7 @@ async function boot(): Promise<void> {
   gw.tokenRefresh.start();
   gw.usageLoop.start();
   {
-    gw.log.info("claude-gateway listening on " + addr.address + ":" + addr.port);
+    gw.log.info(L("boot.listening", { addr: addr.address, port: addr.port }));
     gw.log.info(
       "guard=" + gw.cfg.guardMode +
       " injectMissing=" + gw.cfg.injectMissing +
@@ -67,13 +67,13 @@ async function boot(): Promise<void> {
     gw.log.info(L("panel.loginHint"));
     for (const w of gw.warnings) gw.log.warn(w);
     if (!gw.accounts.list().length) {
-      gw.log.warn("号池为空：打开面板添加账号，或访问 /login 走 OAuth 授权");
+      gw.log.warn(L("boot.poolEmpty"));
     }
   }
 }
 
 boot().catch((e: unknown) => {
-  gw.log.error("启动失败: " + (e instanceof Error && e.stack ? e.stack : String(e)));
+  gw.log.error(L("boot.startFailed", { error: e instanceof Error && e.stack ? e.stack : String(e) }));
   process.exit(1);
 });
 
@@ -81,7 +81,7 @@ let shuttingDown = false;
 function shutdown(sig: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
-  gw.log.info("received " + sig + ", shutting down");
+  gw.log.info(L("boot.shutdown", { sig }));
   gw.close().then(() => process.exit(0));
   setTimeout(() => process.exit(0), gw.cfg.shutdownGraceMs + 1000).unref();
 }

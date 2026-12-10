@@ -39,6 +39,9 @@ export const MODELS: TableModel[] = [
       cooldown_until: { type: "integer" },
       exhausted_until: { type: "integer" },
       exhausted_reason: { type: "text" },
+      /* 结构的封禁原因：code 由前端翻译，reason 只作兜底与日志 */
+      exhausted_code: { type: "text" },
+      exhausted_params: { type: "text" },
       usage_json: { type: "text" },
       usage_at: { type: "integer" },
       rate_limit_json: { type: "text" },

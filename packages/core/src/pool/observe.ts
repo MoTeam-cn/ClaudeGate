@@ -24,6 +24,9 @@ export function noteUpstream(ctx: GatewayContext, tracker: RequestTracker, up: U
 }
 
 export interface ErrorNote {
+  /** 结构化原因码（前端翻译用）；老调用方不传，前端会回退到 reason 原文 */
+  code?: string;
+  params?: Record<string, string | number>;
   message: string;
   errorType: string | null;
   exhausted: boolean;

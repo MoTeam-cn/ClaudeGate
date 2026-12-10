@@ -20,6 +20,7 @@ import dispatch from "./locales/en-US/dispatch";
 import signals from "./locales/en-US/signals";
 import alerts from "./locales/en-US/alerts";
 import tour from "./locales/en-US/tour";
+import exhausted from "./locales/en-US/exhausted";
 
 /* English全集：按域拆在 locales/en-US/，这里只做拼装 */
 export default {
@@ -45,4 +46,5 @@ export default {
   signals,
   alerts,
   tour,
+  exhausted,
 };

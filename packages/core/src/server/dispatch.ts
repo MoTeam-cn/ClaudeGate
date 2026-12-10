@@ -93,7 +93,9 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     errorMessage: null,
     errorType: null,
     exhaustedUntil: null,
-    exhaustedReason: null
+    exhaustedReason: null,
+    exhaustedCode: null,
+    exhaustedParams: null
   };
   setTracker(res, tracker);
 
@@ -152,7 +154,10 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
         scheduler.reportExhausted(
           tracker.accountId,
           tracker.exhaustedReason ?? "额度耗尽",
-          tracker.exhaustedUntil
+          tracker.exhaustedUntil,
+          tracker.exhaustedCode
+            ? { code: tracker.exhaustedCode, params: tracker.exhaustedParams ?? undefined }
+            : undefined
         );
       } else if (st === 401 || st === 403 || st === 429 || st >= 500) {
         scheduler.reportFailure(tracker.accountId, st, tracker.errorMessage ?? "");

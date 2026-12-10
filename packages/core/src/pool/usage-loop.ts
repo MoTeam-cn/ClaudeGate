@@ -9,6 +9,7 @@
  */
 import type { Account, AccountStore, Config, Logger } from "#core/types";
 import type { UsageRefresh } from "#core/admin/types";
+import { L } from "#core/i18n/log";
 
 export interface UsageLoopState {
   enabled: boolean;
@@ -76,10 +77,10 @@ export function createUsageLoop(
       lastOkAt = Date.now();
       lastError = null;
       totalRuns++;
-      log.info("额度轮询完成：" + targets.length + " 个号，失败 " + failed);
+      log.info(L("usage.sweepDone", { n: targets.length, failed }));
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
-      log.warn("额度轮询失败：" + lastError);
+      log.warn(L("usage.sweepFailed", { error: lastError ?? "" }));
     } finally {
       busy = false;
       if (timer) {
@@ -93,10 +94,10 @@ export function createUsageLoop(
   return {
     start(): void {
       if (!cfg.usageAutoRefresh) {
-        log.info("额度轮询：off");
+        log.info(L("usage.loopOff"));
         return;
       }
-      log.info("额度轮询：on，间隔 " + intervalSec + "s");
+      log.info(L("usage.loopOn", { sec: intervalSec }));
       /* 启动 30 秒后跑第一轮，错开令牌巡检 */
       timer = setTimeout(() => {
         void sweep();

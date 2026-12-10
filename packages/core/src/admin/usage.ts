@@ -91,7 +91,8 @@ export function createRefreshUsage(ctx: GatewayContext) {
         accounts.markExhausted(
           acc.id,
           "用量接口显示窗口已 rejected（" + fullNames.join("、") + "）",
-          capped
+          capped,
+          { code: "usage_window_rejected", params: { windows: fullNames.join("、") } }
         );
         sealed = capped;
       }

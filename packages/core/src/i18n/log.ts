@@ -14,6 +14,206 @@ import type { LogLocale } from "#core/types";
 type Entry = { "zh-CN": string; "en-US": string };
 
 export const LOG_MESSAGES: Record<string, Entry> = {
+  "catalog.fetched": {
+    "zh-CN": "模型清单：拉到 {n} 个模型（version {version}）",
+    "en-US": "catalog: fetched {n} model(s) (version {version})"
+  },
+  "req.modelNotInCatalog": {
+    "zh-CN": "[{rid}] 模型不在清单里：{model}",
+    "en-US": "[{rid}] model not in catalog: {model}"
+  },
+  "req.compactSkipGuard": {
+    "zh-CN": "[{rid}] 压缩请求，跳过上下文检查（约 {n} tokens）",
+    "en-US": "[{rid}] compaction request, skipping context guard (~{n} tokens)"
+  },
+  "req.egressBlocked": {
+    "zh-CN": "[{rid}] 出口异常，已拒绝转发：{why}",
+    "en-US": "[{rid}] egress check failed, refusing to forward: {why}"
+  },
+  "req.upstreamError": {
+    "zh-CN": "[{rid}] 上游 {status}：{msg}",
+    "en-US": "[{rid}] upstream {status}: {msg}"
+  },
+  "req.abortedBeforeFirstByte": {
+    "zh-CN": "[{rid}] 重试后仍在首字节前中断：{msg}",
+    "en-US": "[{rid}] aborted before first byte even after retry: {msg}"
+  },
+  "boot.egressFatalHint": {
+    "zh-CN": "修好代理再启动，或用 IP_CHECK=off 显式跳过这项检查",
+    "en-US": "fix the proxy and restart, or skip this check explicitly with IP_CHECK=off"
+  },
+  "boot.listening": {
+    "zh-CN": "已监听 {addr}:{port}",
+    "en-US": "listening on {addr}:{port}"
+  },
+  "boot.poolEmpty": {
+    "zh-CN": "号池为空：打开面板添加账号，或访问 /login 走 OAuth 授权",
+    "en-US": "pool is empty: add an account in the panel, or visit /login to authorise via OAuth"
+  },
+  "boot.startFailed": {
+    "zh-CN": "启动失败：{error}",
+    "en-US": "startup failed: {error}"
+  },
+  "boot.shutdown": {
+    "zh-CN": "收到 {sig}，正在退出",
+    "en-US": "received {sig}, shutting down"
+  },
+  "usage.sweepDone": {
+    "zh-CN": "额度轮询完成：{n} 个号，失败 {failed}",
+    "en-US": "usage sweep: {n} account(s), {failed} failed"
+  },
+  "usage.sweepFailed": {
+    "zh-CN": "额度轮询失败：{error}",
+    "en-US": "usage sweep failed: {error}"
+  },
+  "usage.loopOff": {
+    "zh-CN": "额度轮询：关闭",
+    "en-US": "usage polling: off"
+  },
+  "usage.loopOn": {
+    "zh-CN": "额度轮询：开启，间隔 {sec}s",
+    "en-US": "usage polling: on, every {sec}s"
+  },
+  "proxy.retryAfterRefresh": {
+    "zh-CN": "上游 401，换票后同号重试：{account}",
+    "en-US": "upstream 401, refreshed token and retrying on the same account: {account}"
+  },
+  "proxy.tokenDead": {
+    "zh-CN": "上游 401（令牌已失效）：{who}",
+    "en-US": "upstream 401 (token dead): {who}"
+  },
+  "pool.reviveFailed": {
+    "zh-CN": "解除额度封印失败：{error}",
+    "en-US": "pool: revive failed: {error}"
+  },
+  "pool.saveRateLimitFailed": {
+    "zh-CN": "保存限流快照失败：{error}",
+    "en-US": "pool: saving rate-limit snapshot failed: {error}"
+  },
+  "boot.envLoaded": {
+    "zh-CN": "env：从 {path} 补进 {n} 项",
+    "en-US": "env: {n} key(s) loaded from {path}"
+  },
+  "boot.proxyInvalid": {
+    "zh-CN": "出站代理配置有误：{error}",
+    "en-US": "outbound proxy misconfigured: {error}"
+  },
+  "boot.proxyActive": {
+    "zh-CN": "出站代理 {proxy}",
+    "en-US": "outbound proxy {proxy}"
+  },
+  "boot.metricsWarmed": {
+    "zh-CN": "吞吐曲线：从请求日志回填 {n} 条（近 1 小时）",
+    "en-US": "throughput: warmed {n} row(s) from the request log (last hour)"
+  },
+  "boot.freshDb": {
+    "zh-CN": "数据目录是空的，正在新建数据库：{file}",
+    "en-US": "data dir is empty, creating a fresh database: {file}"
+  },
+  "boot.freshDbHint": {
+    "zh-CN": "如果你是从旧版本升级，请确认 volume 挂到了 {dir}（docker inspect 看 Mounts）",
+    "en-US": "upgrading? make sure the volume is mounted at {dir} (see docker inspect Mounts)"
+  },
+  "boot.dbOpened": {
+    "zh-CN": "数据库：{file}",
+    "en-US": "database: {file}"
+  },
+  "boot.schemaMigrated": {
+    "zh-CN": "数据库结构 v{v}：{steps}",
+    "en-US": "schema v{v}: {steps}"
+  },
+  "boot.schemaWarn": {
+    "zh-CN": "数据库结构提示：{detail}",
+    "en-US": "schema notice: {detail}"
+  },
+  "catalog.loadedFromDisk": {
+    "zh-CN": "模型清单：从磁盘缓存装入 {n} 个模型",
+    "en-US": "catalog: loaded {n} model(s) from disk cache"
+  },
+  "catalog.cacheReadFailed": {
+    "zh-CN": "模型清单：缓存读取失败（忽略）：{error}",
+    "en-US": "catalog: cache read failed (ignored): {error}"
+  },
+  "catalog.cacheWriteFailed": {
+    "zh-CN": "模型清单：缓存写入失败（忽略）：{error}",
+    "en-US": "catalog: cache write failed (ignored): {error}"
+  },
+  "catalog.fetchFailed": {
+    "zh-CN": "模型清单：拉取失败 {error}",
+    "en-US": "catalog: fetch failed {error}"
+  },
+  "catalog.usingStale": {
+    "zh-CN": "模型清单：{error}，继续用旧数据",
+    "en-US": "catalog: {error}, keeping stale data"
+  },
+  "catalog.fetchError": {
+    "zh-CN": "模型清单：拉取出错：{error}",
+    "en-US": "catalog: fetch error: {error}"
+  },
+  "egress.fatal": {
+    "zh-CN": "出口异常：{summary}",
+    "en-US": "egress check failed: {summary}"
+  },
+  "egress.warn": {
+    "zh-CN": "出口提醒：{summary}",
+    "en-US": "egress warning: {summary}"
+  },
+  "egress.ok": {
+    "zh-CN": "出口自检：{summary}",
+    "en-US": "egress check: {summary}"
+  },
+  "adminkey.generated": {
+    "zh-CN": "登录密钥：首次派发主密钥 → {file}",
+    "en-US": "admin key: master secret generated → {file}"
+  },
+  "adminkey.fromSecret": {
+    "zh-CN": "登录密钥：沿用 ADMIN_SECRET 派发",
+    "en-US": "admin key: derived from ADMIN_SECRET"
+  },
+  "adminkey.rotated": {
+    "zh-CN": "登录密钥：主密钥变了（指纹 {fp}），已重新派生",
+    "en-US": "admin key: master secret changed ({fp}), re-derived"
+  },
+  "adminkey.writeFailed": {
+    "zh-CN": "登录密钥：写不进 {env}，主密钥只在 {file}",
+    "en-US": "admin key: cannot write {env}, master secret lives in {file}"
+  },
+  "backup.pruned": {
+    "zh-CN": "备份清理：删除 {name}",
+    "en-US": "backup: pruned {name}"
+  },
+  "backup.pruneFailed": {
+    "zh-CN": "备份清理失败 {name}：{error}",
+    "en-US": "backup: prune failed for {name}: {error}"
+  },
+  "backup.done": {
+    "zh-CN": "备份完成：{name}（{kb} KB）",
+    "en-US": "backup: done {name} ({kb} KB)"
+  },
+  "backup.failed": {
+    "zh-CN": "备份失败：{error}",
+    "en-US": "backup: failed: {error}"
+  },
+  "backup.scheduled": {
+    "zh-CN": "自动备份：{state}，每天 {hour}:00，保留 {keep} 份 → {dir}",
+    "en-US": "backup: {state}, daily at {hour}:00, keep {keep} → {dir}"
+  },
+  "alert.sendFailed": {
+    "zh-CN": "告警发送失败（{kind}）：{error}",
+    "en-US": "alert: send failed ({kind}): {error}"
+  },
+  "alert.recoverFailed": {
+    "zh-CN": "恢复通知发送失败（{kind}）：{error}",
+    "en-US": "alert: recovery notice failed ({kind}): {error}"
+  },
+  "pool.revived": {
+    "zh-CN": "额度重置后恢复了 {n} 个账号",
+    "en-US": "pool: revived {n} account(s) after quota reset"
+  },
+  "pool.sessionPinned": {
+    "zh-CN": "会话 {session} 已钉到账号 {account}",
+    "en-US": "pool: session {session} pinned to account {account}"
+  },
   /* ---------- 面板：账号 ---------- */
   "panel.accountCreated": {
     "zh-CN": "面板：新建账号 {id}（{kind}）",

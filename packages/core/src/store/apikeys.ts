@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { bind } from "./db.ts";
+import { dbTable } from "./orm/index.ts";
 import type { Database } from "./db.ts";
 import { randHex } from "#core/utils";
 import type { ApiKeyInput, ApiKeyRecord, ApiKeyUsage, FingerprintMode } from "#core/types";
@@ -7,7 +8,7 @@ import type { ApiKeyInput, ApiKeyRecord, ApiKeyUsage, FingerprintMode } from "#c
 const KEY_PREFIX = "sk-gw-";
 const KEY_BODY_BYTES = 24;
 
-interface Row {
+interface Row extends Record<string, unknown> {
   id: string;
   name: string;
   key_hash: string;
@@ -93,17 +94,31 @@ function dayString(ts = Date.now()): string {
   return new Date(ts).toISOString().slice(0, 10);
 }
 
+interface UsageRow extends Record<string, unknown> {
+  key_id: string;
+  day: string;
+  requests: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cache_tokens: number;
+}
+
 export function createApiKeyStore(db: Database): ApiKeyStore {
   const raw = db.raw;
+  /*
+   * api_keys 走 ORM；api_key_usage 只有两处需要手写 SQL ——
+   * 一个是 ON CONFLICT 累加（必须原子），一个是 GROUP BY 汇总。
+   */
+  const keys = dbTable<Row>(db, "api_keys");
+  const usageT = dbTable<UsageRow>(db, "api_key_usage");
 
   function get(id: string): ApiKeyRecord | null {
-    const row = raw.prepare("SELECT * FROM api_keys WHERE id = ?").get(...bind([id])) as Row | undefined;
+    const row = keys.where({ id }).first();
     return row ? toRecord(row) : null;
   }
 
   function list(): ApiKeyRecord[] {
-    const rows = raw.prepare("SELECT * FROM api_keys ORDER BY created_at ASC").all() as unknown as Row[];
-    return rows.map(toRecord);
+    return keys.orderBy("created_at").find().map(toRecord);
   }
 
   function insert(input: ApiKeyInput, plaintext: string): ApiKeyRecord {
@@ -189,23 +204,18 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
   }
 
   function remove(id: string): boolean {
-    raw.prepare("DELETE FROM api_key_usage WHERE key_id = ?").run(...bind([id]));
-    const r = raw.prepare("DELETE FROM api_keys WHERE id = ?").run(...bind([id]));
-    return Number(r.changes) > 0;
+    usageT.where({ key_id: id }).remove();
+    return keys.where({ id }).remove() > 0;
   }
 
   function findByPlaintext(plaintext: string): ApiKeyRecord | null {
     const hash = hashApiKey(plaintext);
-    const row = raw.prepare("SELECT * FROM api_keys WHERE key_hash = ?").get(...bind([hash])) as Row | undefined;
+    const row = keys.where({ key_hash: hash }).first();
     return row ? toRecord(row) : null;
   }
 
   function usage(keyId: string, day: string): ApiKeyUsage {
-    const row = raw
-      .prepare("SELECT * FROM api_key_usage WHERE key_id = ? AND day = ?")
-      .get(...bind([keyId, day])) as
-      | { key_id: string; day: string; requests: number; prompt_tokens: number; completion_tokens: number; cache_tokens: number }
-      | undefined;
+    const row = usageT.where({ key_id: keyId, day }).first();
     if (!row) return { keyId, day, requests: 0, promptTokens: 0, completionTokens: 0, cacheTokens: 0 };
     return {
       keyId: row.key_id,
@@ -240,9 +250,7 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
   }
 
   function usageDays(keyId: string, days: number): ApiKeyUsage[] {
-    const rows = raw
-      .prepare("SELECT * FROM api_key_usage WHERE key_id = ? ORDER BY day DESC LIMIT ?")
-      .all(...bind([keyId, days])) as unknown as Array<{
+    const rows = usageT.where({ key_id: keyId }).orderBy("day", "desc").limit(days).find() as unknown as Array<{
       key_id: string;
       day: string;
       requests: number;

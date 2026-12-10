@@ -8,6 +8,19 @@ import type { PoolStat } from "@/composables/useOverview";
 import { countdown, fmtTime } from "@/utils/format";
 
 /**
+ * 封禁原因：优先用后端给的结构化 code 翻译，翻不到才回退 reason 原文。
+ * 服务端没有语言上下文，reason 永远是中文 —— 直接显示就等于锁死中文。
+ */
+function reasonText(a: { reason?: string | null; code?: string | null; params?: Record<string, string | number> | null }): string {
+  if (a.code) {
+    const key = "exhausted." + a.code;
+    const out = t(key, a.params ?? {});
+    if (out !== key) return out;
+  }
+  return a.reason || t("accounts.statusExhausted");
+}
+
+/**
  * 卡住的号：冷却中 + 额度用尽，带倒计时。
  * 概览里最容易被忽略的一栏 —— 只剩数字的话用户还得自己去号池页翻。
  */
@@ -27,7 +40,7 @@ const stuck = computed(() => {
       key: "e" + a.id,
       label: a.label,
       until: a.until,
-      why: a.reason || t("accounts.statusExhausted"),
+      why: reasonText(a),
       type: "error"
     });
   }

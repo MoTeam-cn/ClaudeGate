@@ -24,6 +24,7 @@ import { isUpstreamError } from "#core/types";
 import type { AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnthropicDeps } from "./deps.ts";
+import { L } from "#core/i18n/log";
 export function createCountTokens(deps: AnthropicDeps) {
   const { cfg, log, ctx, blocked, rejectPolicy } = deps;
 
@@ -66,7 +67,7 @@ async function countTokens(req: IncomingMessage, res: ServerResponse, auth: Auth
       tracker.blockReason = "egress_blocked";
       tracker.blockDetail = egressWhy;
     }
-    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    log.error(L("req.egressBlocked", { rid: requestIdOf(res) ?? "-", why: egressWhy }));
     anthropicError(
       res,
       503,

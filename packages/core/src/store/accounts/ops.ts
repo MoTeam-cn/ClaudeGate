@@ -1,3 +1,4 @@
+import { dbTable, gt, inList, isNull, lte } from "#core/store/orm/index";
 import { bind } from "#core/store/db";
 import type { Database } from "#core/store/db";
 import { newDeviceId } from "#core/userid";
@@ -11,38 +12,57 @@ import type { AccountStatus, RateLimitObservation, UsageSnapshot } from "#core/t
  * 搬出来时在 createAccountOps 里重新定义 raw = db.raw，
  * 所以每个函数的函数体一字未改。
  */
+/** accounts 表里本模块用到的列（其余列由 store/accounts.ts 管） */
+interface Row extends Record<string, unknown> {
+  id: string;
+  status: string;
+  last_error: string | null;
+  error_count: number;
+  request_count: number;
+  cooldown_until: number | null;
+  exhausted_until: number | null;
+  exhausted_reason: string | null;
+  device_id: string | null;
+  cc_version: string | null;
+  usage_json: string | null;
+  rate_limit_json: string | null;
+  updated_at: number;
+}
+
 export function createAccountOps(db: Database) {
   const raw = db.raw;
+  /*
+   * 日常的单行改动走 ORM：列名写错立刻抛，改字段不用同步 SQL 里的列清单。
+   * 只剩两处留着手写 SQL —— countByStatus 是 GROUP BY，reviveDue 是
+   * 「status = exhausted 且 (until 为空或已过期)」的批量条件更新，
+   * 这两类硬塞进 DSL 只会更难读。
+   */
+  const acc = dbTable<Row>(db, "accounts");
+  const nowSec = (): number => Math.floor(Date.now() / 1000);
 
   function setStatus(id: string, status: AccountStatus, lastError?: string | null): void {
-    raw
-      .prepare("UPDATE accounts SET status = ?, last_error = ?, updated_at = ? WHERE id = ?")
-      .run(...bind([status, lastError ?? null, Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ status, last_error: lastError ?? null, updated_at: nowSec() });
   }
 
   function markOk(id: string): void {
-    raw
-      .prepare("UPDATE accounts SET error_count = 0, last_error = NULL, cooldown_until = NULL, updated_at = ? WHERE id = ?")
-      .run(...bind([Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ error_count: 0, last_error: null, cooldown_until: null, updated_at: nowSec() });
   }
 
   function markError(id: string, message: string, cooldownMs: number): void {
     const now = Math.floor(Date.now() / 1000);
     const cooldownUntil = cooldownMs > 0 ? now + Math.floor(cooldownMs / 1000) : null;
-    raw
-      .prepare(
-        "UPDATE accounts SET error_count = error_count + 1, last_error = ?, cooldown_until = ?, updated_at = ? WHERE id = ?"
-      )
-      .run(...bind([message.slice(0, 500), cooldownUntil, now, id]));
+    acc.where({ id }).update({ last_error: message.slice(0, 500), cooldown_until: cooldownUntil, updated_at: now });
+    /* 计数必须原子自增：读-改-写会在并发下丢数 */
+    acc.where({ id }).increment({ error_count: 1 });
   }
 
   function bumpRequest(id: string): void {
-    raw.prepare("UPDATE accounts SET request_count = request_count + 1, updated_at = ? WHERE id = ?")
-      .run(...bind([Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ updated_at: nowSec() });
+    acc.where({ id }).increment({ request_count: 1 });
   }
 
   function clearCooldowns(): void {
-    raw.prepare("UPDATE accounts SET cooldown_until = NULL").run();
+    acc.all().update({ cooldown_until: null });
   }
 
   function countByStatus(): Record<string, number> {
@@ -55,13 +75,23 @@ export function createAccountOps(db: Database) {
     return out;
   }
 
-  function markExhausted(id: string, reason: string, untilSec: number): void {
+  function markExhausted(
+    id: string,
+    reason: string,
+    untilSec: number,
+    detail?: { code: string; params?: Record<string, string | number> }
+  ): void {
     const now = Math.floor(Date.now() / 1000);
-    raw
-      .prepare(
-        "UPDATE accounts SET status = 'exhausted', exhausted_until = ?, exhausted_reason = ?, last_error = ?, cooldown_until = NULL, updated_at = ? WHERE id = ?"
-      )
-      .run(...bind([untilSec, reason.slice(0, 300), reason.slice(0, 500), now, id]));
+    acc.where({ id }).update({
+      status: "exhausted",
+      exhausted_until: untilSec,
+      exhausted_reason: reason.slice(0, 300),
+      exhausted_code: detail?.code ?? null,
+      exhausted_params: detail?.params ? JSON.stringify(detail.params) : null,
+      last_error: reason.slice(0, 500),
+      cooldown_until: null,
+      updated_at: now
+    });
   }
 
   function reviveDue(nowSec: number): number {
@@ -81,9 +111,7 @@ export function createAccountOps(db: Database) {
       | undefined;
     if (row?.device_id) return row.device_id;
     const fresh = newDeviceId();
-    raw
-      .prepare("UPDATE accounts SET device_id = ?, updated_at = ? WHERE id = ?")
-      .run(...bind([fresh, Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ device_id: fresh, updated_at: nowSec() });
     return fresh;
   }
 
@@ -139,9 +167,7 @@ export function createAccountOps(db: Database) {
   }
 
   function saveRateLimit(id: string, rl: RateLimitObservation): void {
-    raw
-      .prepare("UPDATE accounts SET rate_limit_json = ?, updated_at = ? WHERE id = ?")
-      .run(...bind([JSON.stringify(rl), Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ rate_limit_json: JSON.stringify(rl), updated_at: nowSec() });
   }
 
   return {

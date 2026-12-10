@@ -16,6 +16,7 @@ import path from "node:path";
 import { checkEgress } from "./ipcheck.ts";
 import type { EgressCheck } from "./ipcheck.ts";
 import type { Config, Logger } from "#core/types";
+import { L } from "#core/i18n/log";
 
 export interface EgressGuard {
   start(): void;
@@ -83,9 +84,9 @@ export function createEgressGuard(cfg: Config, log: Logger, intervalMs = 5 * 60 
       /* 只在「有变化」时说话，别每 5 分钟刷一条一样的 */
       const changed = !prev || prev.ip !== c.proxied.ip || c.verdict === "fatal";
       if (changed) {
-        if (c.verdict === "fatal") log.error("出口异常：" + c.summary);
-        else if (c.verdict === "warn") log.warn("出口提醒：" + c.summary);
-        else log.info("出口自检：" + c.summary);
+        if (c.verdict === "fatal") log.error(L("egress.fatal", { summary: c.summary }));
+        else if (c.verdict === "warn") log.warn(L("egress.warn", { summary: c.summary }));
+        else log.info(L("egress.ok", { summary: c.summary }));
       } else {
         log.debug?.("出口自检：" + c.summary);
       }

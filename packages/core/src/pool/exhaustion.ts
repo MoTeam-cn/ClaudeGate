@@ -2,8 +2,12 @@ import type { RateLimitObservation, UsageSnapshot } from "#core/types";
 
 export interface ExhaustionVerdict {
   exhausted: boolean;
-  /** 给人看的判定依据 */
+  /** 给人看的判定依据（中文，兜底用 —— 面板优先用 code 翻译） */
   reason: string;
+  /** 结构化原因码：upstream_type / window_full / rate_limit_rejected / window_claim / window_probe */
+  code?: string;
+  /** code 的占位参数 */
+  params?: Record<string, string | number>;
   /** 建议的恢复时刻（unix 秒） */
   resetAt: number | null;
 }
@@ -152,15 +156,25 @@ export function detectExhaustion(input: {
   const rl = input.rateLimit ?? null;
 
   let hit: string | null = null;
+  /*
+   * 结构化原因：code + params 交给前端翻译，reason 只作兜底（日志、老的 API 消费方）。
+   * 服务端不知道用户选的是哪国语言，硬拼中文进数据库就永远只能是中文。
+   */
+  let hitCode: string | null = null;
+  let hitParams: Record<string, string | number> | null = null;
 
   if (type && QUOTA_ERROR_TYPES.has(type)) {
     hit = "错误类型 " + type + "（上游判定为用量上限）";
+    hitCode = "upstream_type";
+    hitParams = { type };
   }
 
   if (!hit) {
     for (const [phrase, label] of QUOTA_PHRASES) {
       if (msg.includes(phrase)) {
         hit = label;
+        hitCode = "window_full";
+        hitParams = { window: label };
         break;
       }
     }
@@ -168,6 +182,7 @@ export function detectExhaustion(input: {
 
   if (!hit && input.status === 429 && rl?.unifiedStatus === "rejected") {
     hit = "上游限流头标记为 rejected（额度窗口已打满）";
+    hitCode = "rate_limit_rejected";
   }
 
   if (!hit) return { exhausted: false, reason: "", resetAt: null };
@@ -202,6 +217,8 @@ export function detectExhaustion(input: {
     return {
       exhausted: true,
       reason: hit + "（" + names + " 已打满）",
+      code: hitCode ?? "window_full",
+      params: { ...(hitParams ?? {}), windows: names },
       resetAt: Math.min(latest, now + MAX_WINDOW_DISABLE_SEC)
     };
   }
@@ -212,6 +229,8 @@ export function detectExhaustion(input: {
     return {
       exhausted: true,
       reason: hit + "（上游把约束窗口标成了" + windowLabel(claimWin.key) + "）",
+      code: hitCode ?? "window_claim",
+      params: { ...(hitParams ?? {}), window: windowLabel(claimWin.key) },
       resetAt: Math.min(claimWin.reset, now + MAX_WINDOW_DISABLE_SEC)
     };
   }
@@ -225,6 +244,8 @@ export function detectExhaustion(input: {
   return {
     exhausted: true,
     reason: hit + "（上游没给窗口利用率，按最早恢复的时刻试探）",
+    code: hitCode ?? "window_probe",
+    params: hitParams ?? undefined,
     resetAt: Math.min(earliest, now + MAX_DISABLE_SEC)
   };
 }

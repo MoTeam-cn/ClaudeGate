@@ -1,4 +1,5 @@
 import type { Config, GatewayContext, Logger } from "#core/types";
+import { L } from "#core/i18n/log";
 import { requestRaw } from "../net/request.ts";
 
 import type { AlertStore } from "./store.ts";
@@ -193,12 +194,12 @@ export function createAlertEngine(ctx: GatewayContext, store: AlertStore): Alert
         const ev = store.addEvent({ ruleId: rule.id, kind: rule.kind, payload: JSON.stringify(s.detail) });
         const sent = await send(rule.channelId, message(rule, s, false));
         store.markNotified(ev.id, sent.ok ? null : sent.error);
-        if (!sent.ok) log.warn("告警发送失败（" + rule.kind + "）：" + sent.error);
+        if (!sent.ok) log.warn(L("alert.sendFailed", { kind: rule.kind, error: sent.error ?? "" }));
         out.push(ev);
       } else if (open) {
         store.resolveEvent(open.id);
         const sent = await send(rule.channelId, message(rule, s, true));
-        if (!sent.ok) log.warn("恢复通知发送失败（" + rule.kind + "）：" + sent.error);
+        if (!sent.ok) log.warn(L("alert.recoverFailed", { kind: rule.kind, error: sent.error ?? "" }));
       }
     }
     lastRunAt = now;

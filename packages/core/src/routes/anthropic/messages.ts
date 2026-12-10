@@ -24,6 +24,7 @@ import { isUpstreamError } from "#core/types";
 import type { UpstreamOk, AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnthropicDeps } from "./deps.ts";
+import { L } from "#core/i18n/log";
 export function createMessages(deps: AnthropicDeps) {
   const { cfg, log, ctx, blocked, rejectPolicy } = deps;
 
@@ -72,7 +73,7 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
       tracker.blockReason = "model_not_found";
       tracker.blockDetail = mcheck.reason;
     }
-    log.warn("[" + (requestIdOf(res) ?? "-") + "] 模型不在清单里：" + String(model));
+    log.warn(L("req.modelNotInCatalog", { rid: requestIdOf(res) ?? "-", model: String(model) }));
     anthropicError(res, 400, mcheck.reason, "invalid_request_error", "model_not_found");
     return;
   }
@@ -129,7 +130,7 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
   if (ctx.cfg.contextGuard !== "off") {
     const ccheck = checkContext(ctx.cfg, model, body);
     if (ccheck.compaction) {
-      log.debug("[" + (requestIdOf(res) ?? "-") + "] 压缩请求，跳过上下文检查（约 " + ccheck.estimated + " tokens）");
+      log.debug(L("req.compactSkipGuard", { rid: requestIdOf(res) ?? "-", n: ccheck.estimated }));
     }
     if (!ccheck.ok) {
       log.warn(
@@ -160,7 +161,7 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
       tracker.blockReason = "egress_blocked";
       tracker.blockDetail = egressWhy;
     }
-    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    log.error(L("req.egressBlocked", { rid: requestIdOf(res) ?? "-", why: egressWhy }));
     anthropicError(
       res,
       503,
@@ -216,7 +217,7 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
     const text = buf.toString("utf8");
     const note = tracker ? noteUpstreamError(tracker, up, text, (up as UpstreamOk).account?.usage ?? null) : null;
   /* 上游报错要进运行日志：请求日志只留一列，塞不下完整响应体 */
-  log.warn("[" + (requestIdOf(res) ?? "-") + "] 上游 " + up.status + "：" + (note?.message ?? ""));
+  log.warn(L("req.upstreamError", { rid: requestIdOf(res) ?? "-", status: up.status, msg: note?.message ?? "" }));
     res.writeHead(up.status, passThroughHeaders(up));
     res.end(buf);
     return;
@@ -273,7 +274,7 @@ async function messages(req: IncomingMessage, res: ServerResponse, auth: AuthSta
           tracker.outcome = "error";
           tracker.errorMessage = msg2;
         }
-        log.warn("[" + (requestIdOf(res) ?? "-") + "] 重试后仍在首字节前中断：" + msg2);
+        log.warn(L("req.abortedBeforeFirstByte", { rid: requestIdOf(res) ?? "-", msg: msg2 }));
         anthropicError(res, 502, "upstream stream failed before the first byte: " + msg2, "api_error", "stream_head_failed");
         return;
       }

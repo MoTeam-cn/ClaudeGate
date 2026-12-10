@@ -28,6 +28,8 @@ export interface Row {
   cooldown_until: number | null;
   exhausted_until: number | null;
   exhausted_reason: string | null;
+  exhausted_code: string | null;
+  exhausted_params: string | null;
   usage_json: string | null;
   usage_at: number | null;
   rate_limit_json: string | null;
@@ -69,6 +71,8 @@ export function toAccount(r: Row): Account {
     cooldownUntil: r.cooldown_until,
     exhaustedUntil: r.exhausted_until,
     exhaustedReason: r.exhausted_reason,
+    exhaustedCode: r.exhausted_code,
+    exhaustedParams: r.exhausted_params,
     usage: parseJson<UsageSnapshot>(r.usage_json),
     usageAt: r.usage_at,
     rateLimit: parseJson<RateLimitObservation>(r.rate_limit_json),

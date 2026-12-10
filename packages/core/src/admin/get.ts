@@ -49,7 +49,10 @@ function overview(deps: AdminDeps): Record<string, unknown> {
           id: a.id,
           label: a.label,
           until: a.exhaustedUntil,
-          reason: a.exhaustedReason
+          reason: a.exhaustedReason,
+          /* 结构化原因：前端按 code 翻译，reason 只作兜底 */
+          code: a.exhaustedCode ?? null,
+          params: a.exhaustedParams ? JSON.parse(a.exhaustedParams) : null
         }))
     },
     keys: keys.list().length,

@@ -20,6 +20,7 @@ import dispatch from "./locales/zh-CN/dispatch";
 import signals from "./locales/zh-CN/signals";
 import alerts from "./locales/zh-CN/alerts";
 import tour from "./locales/zh-CN/tour";
+import exhausted from "./locales/zh-CN/exhausted";
 
 /* 简体中文全集：按域拆在 locales/zh-CN/，这里只做拼装 */
 export default {
@@ -45,4 +46,5 @@ export default {
   signals,
   alerts,
   tour,
+  exhausted,
 };

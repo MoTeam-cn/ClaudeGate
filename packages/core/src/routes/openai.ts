@@ -16,6 +16,7 @@ import { withBeta } from "#core/constants";
 import { isUpstreamError } from "#core/types";
 import type { UpstreamOk, AnthropicResponse, AuthState, GatewayContext, OpenAIChatRequest } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { L } from "#core/i18n/log";
 
 export function createOpenaiRoutes(ctx: GatewayContext) {
   const cfg = ctx.cfg;
@@ -82,7 +83,7 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
         tracker.blockReason = "model_not_found";
         tracker.blockDetail = mcheck.reason;
       }
-      log.warn("[" + (requestIdOf(res) ?? "-") + "] 模型不在清单里：" + String(requested));
+      log.warn(L("req.modelNotInCatalog", { rid: requestIdOf(res) ?? "-", model: String(requested) }));
       openaiError(res, 400, mcheck.reason, "invalid_request_error", "model_not_found");
       return;
     }
@@ -91,7 +92,7 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
     if (ctx.cfg.contextGuard !== "off") {
       const ccheck = checkContext(ctx.cfg, requested, payload);
       if (ccheck.compaction) {
-        log.debug("[" + (requestIdOf(res) ?? "-") + "] 压缩请求，跳过上下文检查（约 " + ccheck.estimated + " tokens）");
+        log.debug(L("req.compactSkipGuard", { rid: requestIdOf(res) ?? "-", n: ccheck.estimated }));
       }
       if (!ccheck.ok) {
         log.warn(
@@ -121,7 +122,7 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
       tracker.blockReason = "egress_blocked";
       tracker.blockDetail = egressWhy;
     }
-    log.error("[" + (requestIdOf(res) ?? "-") + "] 出口异常，已拒绝转发：" + egressWhy);
+    log.error(L("req.egressBlocked", { rid: requestIdOf(res) ?? "-", why: egressWhy }));
     openaiError(
       res,
       503,
@@ -177,7 +178,7 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
       const text = buf.toString("utf8");
       const note = tracker ? noteUpstreamError(tracker, up, text, (up as UpstreamOk).account?.usage ?? null) : null;
       /* 上游报错要进运行日志：请求日志只留一列，塞不下完整响应体 */
-      log.warn("[" + (requestIdOf(res) ?? "-") + "] 上游 " + up.status + "：" + (note?.message ?? ""));
+      log.warn(L("req.upstreamError", { rid: requestIdOf(res) ?? "-", status: up.status, msg: note?.message ?? "" }));
       openaiError(
         res,
         up.status,

@@ -30,6 +30,7 @@ import { requestRaw } from "./net/request.ts";
 import type { Config, Logger } from "./types.ts";
 import { builtinEntries, normalizeModelId, parseCatalog, stripDate } from "./model-catalog/builtin.ts";
 import type { CatalogEntry, ModelCatalogHandle, ModelCatalogState } from "./model-catalog/types.ts";
+import { L } from "#core/i18n/log";
 export * from "./model-catalog/types.ts";
 export * from "./model-catalog/builtin.ts";
 
@@ -95,9 +96,9 @@ export function createModelCatalog(cfg: Config, log: Logger): ModelCatalogHandle
         error: null
       };
       reindex();
-      log.info("model catalog: 从磁盘缓存装入 " + entries.length + " 个模型");
+      log.info(L("catalog.loadedFromDisk", { n: entries.length }));
     } catch (e) {
-      log.warn("model catalog: 缓存读取失败（忽略）：" + (e instanceof Error ? e.message : String(e)));
+      log.warn(L("catalog.cacheReadFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 
@@ -109,7 +110,7 @@ export function createModelCatalog(cfg: Config, log: Logger): ModelCatalogHandle
         { mode: 0o600 }
       );
     } catch (e) {
-      log.warn("model catalog: 缓存写入失败（忽略）：" + (e instanceof Error ? e.message : String(e)));
+      log.warn(L("catalog.cacheWriteFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 
@@ -130,13 +131,13 @@ export function createModelCatalog(cfg: Config, log: Logger): ModelCatalogHandle
       });
       if (!res.ok) {
         state = { ...state, error: "HTTP " + res.status + " " + res.text.slice(0, 160) };
-        log.warn("model catalog: 拉取失败 " + state.error);
+        log.warn(L("catalog.fetchFailed", { error: state.error ?? "" }));
         return state;
       }
       const parsed = parseCatalog(JSON.parse(res.text));
       if (!parsed.entries.length) {
         state = { ...state, error: "响应里没有任何 claude-* 模型" };
-        log.warn("model catalog: " + state.error + "，继续用旧数据");
+        log.warn(L("catalog.usingStale", { error: state.error ?? "" }));
         return state;
       }
       state = {
@@ -148,12 +149,11 @@ export function createModelCatalog(cfg: Config, log: Logger): ModelCatalogHandle
       };
       reindex();
       saveCache();
-      log.info("model catalog: 拉到 " + parsed.entries.length + " 个模型" +
-        (parsed.version === null ? "" : "（version " + parsed.version + "）"));
+      log.info(L("catalog.fetched", { n: parsed.entries.length, version: parsed.version === null ? "-" : parsed.version }));
       return state;
     } catch (e) {
       state = { ...state, error: e instanceof Error ? e.message : String(e) };
-      log.warn("model catalog: 拉取出错：" + state.error);
+      log.warn(L("catalog.fetchError", { error: state.error ?? "" }));
       return state;
     } finally {
       busy = false;
