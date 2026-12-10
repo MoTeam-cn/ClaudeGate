@@ -61,7 +61,7 @@ export function parsePricing(html) {
    * 所以把「读到价格的模型名」和「纯噪音位置」分开计数：
    * 同一模型名只对第一次失败告警一次，其余静默计数。
    */
-  const failedOnce = new Set();
+  const failedOnce = new Map();
   let skipped = 0;
 
   for (let i = 0; i < cells.length; i++) {
@@ -87,10 +87,7 @@ export function parsePricing(html) {
     }
     if (prices.length < 5) {
       skipped++;
-      if (!failedOnce.has(label)) {
-        failedOnce.add(label);
-        warnings.push(label + " 只读到 " + prices.length + " 个价格（可能出现在导航/示例/脚注里）");
-      }
+      if (!failedOnce.has(label)) failedOnce.set(label, prices.length);
       continue;
     }
 
@@ -105,6 +102,18 @@ export function parsePricing(html) {
     if (Math.abs(cacheWrite5m - input * 1.25) > 1e-9) entry.cacheWrite5m = cacheWrite5m;
     if (Math.abs(cacheWrite1h - input * 2) > 1e-9) entry.cacheWrite1h = cacheWrite1h;
     models.push(entry);
+  }
+
+  /*
+   * 只有「最终没进表」的模型名才值得告警。
+   *
+   * 同一个模型在页面上会出现好几次（导航、示例、正文表格），其中一次读满五个价格就算成功；
+   * 另外几次必然读不满 —— 那属于页面热闹，不是故障。以前把这些也报出来，
+   * 结果 22 条警告里没有一条是真问题，反而把「解析出 21 个模型」这个关键信息淹没了。
+   */
+  const okLabels = new Set(models.map((m) => m.label));
+  for (const [label, n] of failedOnce) {
+    if (!okLabels.has(label)) warnings.push(label + " 只读到 " + n + " 个价格");
   }
 
   return { models, warnings, skipped };
