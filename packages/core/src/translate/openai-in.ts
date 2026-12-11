@@ -1,6 +1,6 @@
 import { resolveModel } from "#core/models";
 import { clampInt, safeJson, randHex, toStr } from "#core/utils";
-import { textOf, imageBlock, toolToAnthropic, mapToolChoice } from "./shared.ts";
+import { textOf, imageBlock, toolToAnthropic, mapToolChoice } from "#core/translate/shared";
 import type { AnthropicContentBlock, AnthropicMessage, AnthropicRequest, Config, OpenAIChatRequest, OpenAIMessage } from "#core/types";
 
 /** OpenAI Chat Completions 请求体 -> Anthropic Messages 请求体 */

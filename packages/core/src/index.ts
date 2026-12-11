@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { createGateway } from "./server.ts";
+import { createGateway } from "#core/server";
 import { L } from "#core/i18n/log";
-import { effectiveTransport } from "./upstream.ts";
-import { isBun } from "./net/fetch.ts";
-import { createEgressGuard } from "./net/egress-guard.ts";
-import { printLoginKey } from "./boot-banner.ts";
+import { effectiveTransport } from "#core/upstream";
+import { isBun } from "#core/net/fetch";
+import { createEgressGuard } from "#core/net/egress-guard";
+import { printLoginKey } from "#core/boot-banner";
 
 const gw = createGateway(process.env);
 

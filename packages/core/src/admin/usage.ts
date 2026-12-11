@@ -2,7 +2,7 @@ import type { Account, GatewayContext } from "#core/types";
 import { L } from "#core/i18n/log";
 import { fetchOauthUsage } from "#core/pool/usage";
 import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
-import type { UsageRefresh } from "./types.ts";
+import type { UsageRefresh } from "#core/admin/types";
 
 /** 名字还是系统给的占位符？（这种才值得去上游补真名） */
 export function isPlaceholderLabel(label: string): boolean {

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { bind } from "../db.ts";
-import { assertColumn, quote, type CompiledQuery, type Op, type RawSource, type SqlValue, type TableMeta, type WhereInput, type WhereValue } from "./types.ts";
+import { bind } from "#core/store/db";
+import { assertColumn, quote, type CompiledQuery, type Op, type RawSource, type SqlValue, type TableMeta, type WhereInput, type WhereValue } from "#core/store/orm/types";
 
 /**
  * 链式查询构建器。
@@ -45,12 +45,63 @@ export interface QueryBuilder<T extends Record<string, unknown>> {
    */
   increment(deltas: Partial<Record<keyof T & string, number>>): number;
   remove(): number;
+
+  /**
+   * 有则累加、无则插入（`ON CONFLICT ... DO UPDATE`）。
+   *
+   * `add` 里列的列走「旧值 + 新值」，其余列直接覆盖。计数类字段必须用 add，
+   * 否则并发下后写的那次会把先写的覆盖掉。
+   */
+  upsert(row: Partial<T>, opts: { onConflict: Array<keyof T & string>; add?: Array<keyof T & string> }): number;
+
+  /** 按某列分组计数：SELECT col, COUNT(*) GROUP BY col */
+  groupCount(col: keyof T & string): Array<{ key: SqlValue; n: number }>;
+
+  /** 多列分组计数：每组返回各列的值加一个 n */
+  groupCountOf(cols: Array<keyof T & string>): Array<Record<string, SqlValue> & { n: number }>;
+
+  /** 多列求和：`{ total: ["a", "b"] }` → SUM(a + b) AS total */
+  sums(spec: Record<string, Array<keyof T & string>>): Record<string, number>;
 }
 
 interface Cond {
   sql: string;
   params: SqlValue[];
   joiner: "AND" | "OR";
+}
+
+/**
+ * 把若干条件渲染成 WHERE 子句。
+ *
+ * **括号不能省**：SQL 里 AND 优先级高于 OR，`a OR b AND c` 会被解析成 `a OR (b AND c)`。
+ * 以前是直接按 joiner 拼字符串，`where({x}).orWhere({a}).orWhere({b})` 这类写法会得到
+ * 完全错误的结果 —— 先把连续的 OR 项合成一组、整组加括号，才是调用方想要的意思。
+ */
+function buildWhere(conds: Cond[]): { sql: string; params: SqlValue[] } {
+  if (!conds.length) return { sql: "", params: [] };
+  const chunks: string[] = [];
+  const params: SqlValue[] = [];
+  let group: string[] = [];
+  const flushGroup = (): void => {
+    if (!group.length) return;
+    chunks.push(group.length === 1 ? group[0] : "(" + group.join(" OR ") + ")");
+    group = [];
+  };
+  for (let i = 0; i < conds.length; i++) {
+    const c = conds[i];
+    if (i === 0) {
+      group.push(c.sql);
+    } else if (c.joiner === "OR") {
+      group.push(c.sql);
+    } else {
+      flushGroup();
+      group.push(c.sql);
+    }
+    params.push(...c.params);
+  }
+  flushGroup();
+  /* 单个条件不加外层括号，SQL 读起来干净些 */
+  return { sql: chunks.length === 1 ? chunks[0] : chunks.join(" AND "), params };
 }
 
 function compileCond(meta: TableMeta, cond: WhereInput<Record<string, unknown>>): { sql: string; params: SqlValue[] } {
@@ -181,15 +232,12 @@ export function table<T extends Record<string, unknown>>(
 
     toSql() {
       const parts: string[] = ["SELECT * FROM " + quote(meta.name)];
-      const params: SqlValue[] = [];
-      if (conds.length) {
-        parts.push("WHERE " + conds.map((c, i) => (i === 0 ? c.sql : c.joiner + " " + c.sql)).join(" "));
-        for (const c of conds) params.push(...c.params);
-      }
+      const w = buildWhere(conds);
+      if (w.sql) parts.push("WHERE " + w.sql);
       if (order.length) parts.push("ORDER BY " + order.join(", "));
       if (limitN !== null) parts.push("LIMIT " + limitN);
       if (offsetN !== null) parts.push("OFFSET " + offsetN);
-      return { sql: parts.join(" "), params };
+      return { sql: parts.join(" "), params: w.params };
     },
 
     find() {
@@ -205,13 +253,9 @@ export function table<T extends Record<string, unknown>>(
     },
 
     count() {
-      const parts: string[] = ["SELECT COUNT(*) AS n FROM " + quote(meta.name)];
-      const params: SqlValue[] = [];
-      if (conds.length) {
-        parts.push("WHERE " + conds.map((c, i) => (i === 0 ? c.sql : c.joiner + " " + c.sql)).join(" "));
-        for (const c of conds) params.push(...c.params);
-      }
-      const row = raw.prepare(parts.join(" ")).get(...bind(params)) as unknown as { n: number } | undefined;
+      const w = buildWhere(conds);
+      const sql = "SELECT COUNT(*) AS n FROM " + quote(meta.name) + (w.sql ? " WHERE " + w.sql : "");
+      const row = raw.prepare(sql).get(...bind(w.params)) as unknown as { n: number } | undefined;
       return row?.n ?? 0;
     },
 
@@ -263,13 +307,9 @@ export function table<T extends Record<string, unknown>>(
         vals.push(bind([v])[0] ?? null);
       }
       if (!sets.length) return 0;
-      const params: SqlValue[] = [];
-      let whereSql = "";
-      if (conds.length) {
-        whereSql = " WHERE " + conds.map((c, i) => (i === 0 ? c.sql : c.joiner + " " + c.sql)).join(" ");
-        for (const c of conds) params.push(...c.params);
-      }
-      const res = raw.prepare("UPDATE " + quote(meta.name) + " SET " + sets.join(", ") + whereSql).run(...vals, ...bind(params));
+      const w = buildWhere(conds);
+      const whereSql = w.sql ? " WHERE " + w.sql : "";
+      const res = raw.prepare("UPDATE " + quote(meta.name) + " SET " + sets.join(", ") + whereSql).run(...vals, ...bind(w.params));
       return Number((res as { changes?: number }).changes ?? 0);
     },
 
@@ -285,13 +325,9 @@ export function table<T extends Record<string, unknown>>(
         vals.push(v);
       }
       if (!sets.length) return 0;
-      const params: SqlValue[] = [];
-      let whereSql = "";
-      if (conds.length) {
-        whereSql = " WHERE " + conds.map((c, i) => (i === 0 ? c.sql : c.joiner + " " + c.sql)).join(" ");
-        for (const c of conds) params.push(...c.params);
-      }
-      const res = raw.prepare("UPDATE " + quote(meta.name) + " SET " + sets.join(", ") + whereSql).run(...vals, ...bind(params));
+      const w = buildWhere(conds);
+      const whereSql = w.sql ? " WHERE " + w.sql : "";
+      const res = raw.prepare("UPDATE " + quote(meta.name) + " SET " + sets.join(", ") + whereSql).run(...vals, ...bind(w.params));
       return Number((res as { changes?: number }).changes ?? 0);
     },
 
@@ -299,14 +335,81 @@ export function table<T extends Record<string, unknown>>(
       if (!conds.length && !allowAll) {
         throw new Error("remove " + meta.name + "：没有 where 条件（真要清空请显式 .all()）");
       }
-      const params: SqlValue[] = [];
-      let whereSql = "";
-      if (conds.length) {
-        whereSql = " WHERE " + conds.map((c, i) => (i === 0 ? c.sql : c.joiner + " " + c.sql)).join(" ");
-        for (const c of conds) params.push(...c.params);
-      }
-      const res = raw.prepare("DELETE FROM " + quote(meta.name) + whereSql).run(...bind(params));
+      const w = buildWhere(conds);
+      const whereSql = w.sql ? " WHERE " + w.sql : "";
+      const res = raw.prepare("DELETE FROM " + quote(meta.name) + whereSql).run(...bind(w.params));
       return Number((res as { changes?: number }).changes ?? 0);
+    },
+
+    upsert(row, opts) {
+      const cols: string[] = [];
+      const vals: SqlValue[] = [];
+      for (const [k, v] of Object.entries(row)) {
+        if (!meta.columns.has(k) || v === undefined) continue;
+        cols.push(k);
+        vals.push(bind([v])[0] ?? null);
+      }
+      if (!cols.length) throw new Error("upsert " + meta.name + "：没有可写字段");
+      for (const c of opts.onConflict) assertColumn(meta, c);
+      const conflict = opts.onConflict.map((c) => quote(c)).join(", ");
+      const addSet = new Set((opts.add ?? []).map(String));
+      for (const c of addSet) assertColumn(meta, c);
+      /*
+       * 冲突时：add 里的列做加法，其余列覆盖。
+       * 一个都不更新的话（所有列都是冲突键）就 DO NOTHING，免得写空 SET 报语法错。
+       */
+      const updates = cols
+        .filter((c) => !opts.onConflict.includes(c as keyof T & string) && meta.columns.has(c))
+        .map((c) => quote(c) + " = " + (addSet.has(c) ? quote(c) + " + excluded." + quote(c) : "excluded." + quote(c)));
+      const tail = updates.length ? " DO UPDATE SET " + updates.join(", ") : " DO NOTHING";
+      const res = raw
+        .prepare(
+          "INSERT INTO " + quote(meta.name) + " (" + cols.map(quote).join(", ") + ") VALUES (" + cols.map(() => "?").join(", ") + ")" +
+            " ON CONFLICT(" + conflict + ")" + tail
+        )
+        .run(...vals);
+      return Number((res as { changes?: number }).changes ?? 0);
+    },
+
+    groupCount(col) {
+      assertColumn(meta, col);
+      const w = buildWhere(conds);
+      const whereSql = w.sql ? " WHERE " + w.sql : "";
+      const rows = raw
+        .prepare("SELECT " + quote(col) + " AS k, COUNT(*) AS n FROM " + quote(meta.name) + whereSql + " GROUP BY " + quote(col))
+        .all(...bind(w.params)) as unknown as Array<{ k: SqlValue; n: number }>;
+      return rows.map((r) => ({ key: r.k, n: r.n }));
+    },
+
+    groupCountOf(cols) {
+      if (!cols.length) throw new Error("groupCountOf " + meta.name + "：至少要一列");
+      for (const c of cols) assertColumn(meta, c);
+      const list = cols.map(quote).join(", ");
+      const w = buildWhere(conds);
+      const rows = raw
+        .prepare(
+          "SELECT " + list + ", COUNT(*) AS n FROM " + quote(meta.name) + (w.sql ? " WHERE " + w.sql : "") + " GROUP BY " + list
+        )
+        .all(...bind(w.params)) as unknown as Array<Record<string, SqlValue>>;
+      return rows.map((r) => ({ ...r, n: Number(r.n) })) as Array<Record<string, SqlValue> & { n: number }>;
+    },
+
+    sums(spec) {
+      const selects: string[] = [];
+      for (const [alias, cols] of Object.entries(spec)) {
+        if (!cols.length) continue;
+        for (const c of cols) assertColumn(meta, c);
+        selects.push("COALESCE(SUM(" + cols.map(quote).join(" + ") + "), 0) AS " + quote(alias));
+      }
+      if (!selects.length) return {};
+      const w = buildWhere(conds);
+      const whereSql = w.sql ? " WHERE " + w.sql : "";
+      const row = raw
+        .prepare("SELECT " + selects.join(", ") + " FROM " + quote(meta.name) + whereSql)
+        .get(...bind(w.params)) as unknown as Record<string, number> | undefined;
+      const out: Record<string, number> = {};
+      for (const alias of Object.keys(spec)) out[alias] = Number(row?.[alias] ?? 0);
+      return out;
     }
   };
 

@@ -25,14 +25,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { MODEL_ALIASES, MODEL_CATALOG, PROD } from "./constants.ts";
-import { requestRaw } from "./net/request.ts";
-import type { Config, Logger } from "./types.ts";
-import { builtinEntries, normalizeModelId, parseCatalog, stripDate } from "./model-catalog/builtin.ts";
-import type { CatalogEntry, ModelCatalogHandle, ModelCatalogState } from "./model-catalog/types.ts";
+import { MODEL_ALIASES, MODEL_CATALOG, PROD } from "#core/constants";
+import { requestRaw } from "#core/net/request";
+import type { Config, Logger } from "#core/types";
+import { builtinEntries, normalizeModelId, parseCatalog, stripDate } from "#core/model-catalog/builtin";
+import type { CatalogEntry, ModelCatalogHandle, ModelCatalogState } from "#core/model-catalog/types";
 import { L } from "#core/i18n/log";
-export * from "./model-catalog/types.ts";
-export * from "./model-catalog/builtin.ts";
+export * from "#core/model-catalog/types";
+export * from "#core/model-catalog/builtin";
 
 /**
  * 模型目录的句柄与刷新逻辑。

@@ -1,4 +1,4 @@
-import type { Outcome } from "./account.ts";
+import type { Outcome } from "#core/types/account";
 
 export interface RequestLogInput {
   id: string;

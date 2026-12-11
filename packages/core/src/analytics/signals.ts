@@ -1,4 +1,5 @@
 import type { Database } from "#core/store/db";
+import { dbTable, gte, lte, ne } from "#core/store/orm/index";
 
 /**
  * 风控信号。
@@ -56,7 +57,7 @@ function classify(status: number | null, outcome: string): "429" | "403" | "5xx"
   return "other";
 }
 
-interface Row {
+interface Row  extends Record<string, unknown> {
   ts: number;
   account_id: string | null;
   account_label: string | null;
@@ -70,12 +71,14 @@ export function failureBuckets(
   db: Database,
   opts: { from: number; to: number; groupBy: SignalGroupBy }
 ): FailureBucket[] {
-  const rows = db.raw
-    .prepare(
-      "SELECT ts, account_id, account_label, model, status, outcome, block_reason" +
-        " FROM request_logs WHERE ts >= ? AND ts <= ? AND (outcome != 'ok' OR status >= 400) ORDER BY ts"
-    )
-    .all(opts.from, opts.to) as unknown as Row[];
+  /* 「失败或状态码 >= 400」是一组 OR，builder 负责括起来，不会被前后 AND 切断 */
+  const rows = dbTable<Row>(db, "request_logs")
+    .where({ ts: gte(opts.from) })
+    .where({ ts: lte(opts.to) })
+    .where({ outcome: ne("ok") })
+    .orWhere({ status: gte(400) })
+    .orderBy("ts")
+    .find();
 
   const map = new Map<string, FailureBucket>();
   for (const r of rows) {
@@ -111,11 +114,9 @@ export function failureBuckets(
 /** 最近 24h 与「再往前 24h」对比，找出失败率涨幅最大的账号 */
 export function anomalies(db: Database, now = Date.now()): AnomalyRow[] {
   const day = 86_400_000;
-  const rows = db.raw
-    .prepare(
-      "SELECT ts, account_id, account_label, outcome FROM request_logs WHERE ts >= ?"
-    )
-    .all(now - 2 * day) as unknown as Array<{ ts: number; account_id: string | null; account_label: string | null; outcome: string }>;
+  const rows = dbTable<Row>(db, "request_logs")
+    .where({ ts: gte(now - 2 * day) })
+    .find() as unknown as Array<{ ts: number; account_id: string | null; account_label: string | null; outcome: string }>;
 
   const acc = new Map<string, AnomalyRow>();
   const touch = (id: string | null, label: string | null): AnomalyRow => {
@@ -157,12 +158,13 @@ export function anomalies(db: Database, now = Date.now()): AnomalyRow[] {
 
 /** 风控时间线：把「第一个 429 / 403 / 5xx」按小时聚出来 */
 export function timeline(db: Database, opts: { from: number; to: number }): TimelineEvent[] {
-  const rows = db.raw
-    .prepare(
-      "SELECT ts, status, outcome, block_reason, account_label FROM request_logs" +
-        " WHERE ts >= ? AND ts <= ? AND (outcome != 'ok' OR status >= 400) ORDER BY ts"
-    )
-    .all(opts.from, opts.to) as unknown as Row[];
+  const rows = dbTable<Row>(db, "request_logs")
+    .where({ ts: gte(opts.from) })
+    .where({ ts: lte(opts.to) })
+    .where({ outcome: ne("ok") })
+    .orWhere({ status: gte(400) })
+    .orderBy("ts")
+    .find();
 
   const map = new Map<string, TimelineEvent>();
   for (const r of rows) {
@@ -188,8 +190,5 @@ export function timeline(db: Database, opts: { from: number; to: number }): Time
 
 /** 单条请求的完整明细（下钻用） */
 export function requestDetail(db: Database, id: string): Record<string, unknown> | null {
-  const row = db.raw.prepare("SELECT * FROM request_logs WHERE id = ?").get(id) as unknown as
-    | Record<string, unknown>
-    | undefined;
-  return row ?? null;
+  return dbTable<Row>(db, "request_logs").where({ id }).first() ?? null;
 }

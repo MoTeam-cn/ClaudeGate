@@ -1,16 +1,33 @@
-import { bind } from "./db.ts";
-import type { Database } from "./db.ts";
+import type { Database } from "#core/store/db";
+import { dbTable, gte, lt, transaction } from "#core/store/orm/index";
 import type { RequestLogInput, RequestLogQuery, RuntimeLogQuery, RuntimeLogRow } from "#core/types";
-import { queryRequests as qRequests, queryRuntime as qRuntime } from "./logs/query.ts";
-import type { LogStats, LogStore, RuntimeLogInput } from "./logs/types.ts";
-export * from "./logs/types.ts";
+import { queryRequests as qRequests, queryRuntime as qRuntime } from "#core/store/logs/query";
+import type { LogStats, LogStore, RuntimeLogInput } from "#core/store/logs/types";
+export * from "#core/store/logs/types";
 
 /* 运行日志批量写：攒批提交，避免每条日志一次事务 */
 const RUNTIME_BATCH_MAX = 200;
 const RUNTIME_FLUSH_MS = 400;
 
+interface RuntimeRow extends Record<string, unknown> {
+  id: number;
+  ts: number;
+  level: string;
+  scope: string | null;
+  message: string;
+  detail: string | null;
+}
+
+interface RequestRow extends Record<string, unknown> {
+  id: string;
+  ts: number;
+  outcome: string;
+}
+
 export function createLogStore(db: Database): LogStore {
   const raw = db.raw;
+  const runtimeT = dbTable<RuntimeRow>(db, "runtime_logs");
+  const requestT = dbTable<RequestRow>(db, "request_logs");
 
   /* ---- 运行日志批量写：攒批提交，避免每条日志一次事务 ---- */
   let pending: RuntimeLogInput[] = [];
@@ -20,17 +37,10 @@ export function createLogStore(db: Database): LogStore {
     if (!pending.length) return;
     const batch = pending;
     pending = [];
-    const stmt = raw.prepare("INSERT INTO runtime_logs (ts, level, scope, message, detail) VALUES (?, ?, ?, ?, ?)");
-    raw.exec("BEGIN");
     try {
-      for (const r of batch) stmt.run(...bind([r.ts, r.level, r.scope, r.message, r.detail]));
-      raw.exec("COMMIT");
+      transaction(db, () => runtimeT.insertMany(batch as unknown as Array<Partial<RuntimeRow>>));
     } catch {
-      try {
-        raw.exec("ROLLBACK");
-      } catch {
-        /* 回滚失败就丢弃这批，日志不能拖垮主流程 */
-      }
+      /* 写日志失败就丢弃这批，日志不能拖垮主流程 */
     }
   }
 
@@ -58,73 +68,61 @@ export function createLogStore(db: Database): LogStore {
   }
 
   function writeRequest(input: RequestLogInput): void {
-    raw
-      .prepare(
-        "INSERT OR REPLACE INTO request_logs (id, ts, client_ip, api_key_id, api_key_name, protocol, method, path, model, upstream_model, account_id, account_label, status, outcome, block_reason, block_detail, duration_ms, stream, prompt_tokens, completion_tokens, cache_creation_tokens, cache_read_tokens, error_message, user_agent, upstream_request_id, rate_limit_snapshot) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      )
-      .run(
-        ...bind([
-          input.id,
-          input.ts,
-          input.clientIp,
-          input.apiKeyId,
-          input.apiKeyName,
-          input.protocol,
-          input.method,
-          input.path,
-          input.model,
-          input.upstreamModel,
-          input.accountId,
-          input.accountLabel,
-          input.status,
-          input.outcome,
-          input.blockReason,
-          input.blockDetail,
-          input.durationMs,
-          input.stream ? 1 : 0,
-          input.promptTokens,
-          input.completionTokens,
-          input.cacheCreationTokens,
-          input.cacheReadTokens,
-          input.errorMessage,
-          input.userAgent,
-          input.upstreamRequestId ?? null,
-          input.rateLimitSnapshot ?? null
-        ])
-      );
+    requestT.upsert(
+      {
+        id: input.id,
+        ts: input.ts,
+        client_ip: input.clientIp,
+        api_key_id: input.apiKeyId,
+        api_key_name: input.apiKeyName,
+        protocol: input.protocol,
+        method: input.method,
+        path: input.path,
+        model: input.model,
+        upstream_model: input.upstreamModel,
+        account_id: input.accountId,
+        account_label: input.accountLabel,
+        status: input.status,
+        outcome: input.outcome,
+        block_reason: input.blockReason,
+        block_detail: input.blockDetail,
+        duration_ms: input.durationMs,
+        stream: input.stream ? 1 : 0,
+        prompt_tokens: input.promptTokens,
+        completion_tokens: input.completionTokens,
+        cache_creation_tokens: input.cacheCreationTokens,
+        cache_read_tokens: input.cacheReadTokens,
+        error_message: input.errorMessage,
+        user_agent: input.userAgent,
+        upstream_request_id: input.upstreamRequestId ?? null,
+        rate_limit_snapshot: input.rateLimitSnapshot ?? null
+      } as unknown as Partial<RequestRow>,
+      { onConflict: ["id"] }
+    );
   }
 
 function prune(maxAgeDays: number, maxRuntimeRows: number): void {
     flush();
     const cutoff = Date.now() - maxAgeDays * 86400000;
-    raw.prepare("DELETE FROM request_logs WHERE ts < ?").run(...bind([cutoff]));
-    raw.prepare("DELETE FROM runtime_logs WHERE ts < ?").run(...bind([cutoff]));
-    raw
-      .prepare("DELETE FROM runtime_logs WHERE id NOT IN (SELECT id FROM runtime_logs ORDER BY id DESC LIMIT ?)")
-      .run(...bind([maxRuntimeRows]));
+    requestT.where({ ts: lt(cutoff) }).remove();
+    runtimeT.where({ ts: lt(cutoff) }).remove();
+    /*
+     * 只保留最新 N 条。SQL 里的 NOT IN (SELECT ... LIMIT) 用两次查询表达：
+     * 先取第 N 新的 id 当界，再把更小的一次删掉 —— 比子查询好读，也能走索引。
+     */
+    const edge = runtimeT.orderBy("id", "desc").offset(Math.max(0, maxRuntimeRows - 1)).limit(1).first();
+    if (edge) runtimeT.where({ id: lt(edge.id) }).remove();
   }
 
   function stats(): LogStats {
     flush();
     const now = Date.now();
-    const total = raw.prepare("SELECT COUNT(*) AS n FROM request_logs").get() as { n: number } | undefined;
-    const blocked = raw.prepare("SELECT COUNT(*) AS n FROM request_logs WHERE outcome = 'blocked'").get() as
-      | { n: number }
-      | undefined;
-    const errors = raw.prepare("SELECT COUNT(*) AS n FROM request_logs WHERE outcome = 'error'").get() as
-      | { n: number }
-      | undefined;
-    const recent = raw.prepare("SELECT COUNT(*) AS n FROM request_logs WHERE ts >= ?").get(...bind([now - 86400000])) as
-      | { n: number }
-      | undefined;
-    const rt = raw.prepare("SELECT COUNT(*) AS n FROM runtime_logs").get() as { n: number } | undefined;
     return {
-      totalRequests: total?.n ?? 0,
-      blocked: blocked?.n ?? 0,
-      errors: errors?.n ?? 0,
-      last24h: recent?.n ?? 0,
-      runtimeEntries: rt?.n ?? 0
+      totalRequests: requestT.all().count(),
+      blocked: requestT.where({ outcome: "blocked" }).count(),
+      errors: requestT.where({ outcome: "error" }).count(),
+      last24h: requestT.where({ ts: gte(now - 86400000) }).count(),
+      runtimeEntries: runtimeT.all().count()
     };
   }
 

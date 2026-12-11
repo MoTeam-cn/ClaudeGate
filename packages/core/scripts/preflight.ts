@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openDatabase } from "../src/store/db.ts";
+import { openDatabase } from "#core/store/db";
 
 const src = process.argv[2];
 if (!src) {

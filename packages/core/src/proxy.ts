@@ -1,20 +1,20 @@
-import { buildUpstreamHeaders, upstreamRequest } from "./upstream.ts";
-import { rewriteUserId, sharedDeviceId } from "./userid.ts";
-import { bodySessionOf, resolveSessionId } from "./session-id.ts";
-import { fingerprintSeed } from "./guard.ts";
+import { buildUpstreamHeaders, upstreamRequest } from "#core/upstream";
+import { rewriteUserId, sharedDeviceId } from "#core/userid";
+import { bodySessionOf, resolveSessionId } from "#core/session-id";
+import { fingerprintSeed } from "#core/guard";
 import {
   injectAttributionHeader,
   clientVersion,
   setAttributionVersion,
   rewriteUserAgentVersion
-} from "./fingerprint/attribution.ts";
-import { CC_VERSION } from "./constants.ts";
+} from "#core/fingerprint/attribution";
+import { CC_VERSION } from "#core/constants";
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
-import { collect, decodeStream } from "./upstream.ts";
-import { classifyUpstreamError } from "./pool/observe.ts";
-import { isUpstreamError } from "./types.ts";
-import type { Account, AuthState, GatewayContext, UpstreamOk, UpstreamResult } from "./types.ts";
+import { collect, decodeStream } from "#core/upstream";
+import { classifyUpstreamError } from "#core/pool/observe";
+import { isUpstreamError } from "#core/types";
+import type { Account, AuthState, GatewayContext, UpstreamOk, UpstreamResult } from "#core/types";
 import { L } from "#core/i18n/log";
 
 export interface CallOptions {

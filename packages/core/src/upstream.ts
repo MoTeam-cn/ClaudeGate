@@ -6,8 +6,8 @@
  * 拆分原因：单文件曾达 604 行。
  */
 
-export * from "./upstream/agent.ts";
-export * from "./upstream/request.ts";
-export * from "./upstream/encoding.ts";
-export * from "./upstream/headers.ts";
-export * from "./upstream/stream.ts";
+export * from "#core/upstream/agent";
+export * from "#core/upstream/request";
+export * from "#core/upstream/encoding";
+export * from "#core/upstream/headers";
+export * from "#core/upstream/stream";

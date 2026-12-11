@@ -1,5 +1,5 @@
-import { dbTable } from "./orm/index.ts";
-import type { Database } from "./db.ts";
+import { dbTable } from "#core/store/orm/index";
+import type { Database } from "#core/store/db";
 
 /**
  * 键值设置。

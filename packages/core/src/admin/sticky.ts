@@ -1,6 +1,6 @@
 import { sendJson } from "#core/http/respond";
 
-import type { AdminDeps } from "./types.ts";
+import type { AdminDeps } from "#core/admin/types";
 
 /**
  * 会话粘性调度板。

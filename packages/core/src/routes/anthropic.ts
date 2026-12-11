@@ -1,5 +1,5 @@
-import { createMessages } from "./anthropic/messages.ts";
-import { createCountTokens } from "./anthropic/count.ts";
+import { createMessages } from "#core/routes/anthropic/messages";
+import { createCountTokens } from "#core/routes/anthropic/count";
 import { anthropicError } from "#core/http/respond";
 import { requestIdOf } from "#core/http/context";
 import type { AuthState, GatewayContext } from "#core/types";

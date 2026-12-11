@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 
-import { buildAuthorizeUrl, exchangeCode, credentialFromToken, createApiKey } from "./oauth.ts";
-import { fetchOauthProfile, profileLabel } from "./pool/profile.ts";
-import type { OauthProfile } from "./pool/profile.ts";
-import { b64url, randHex } from "./utils.ts";
-import type { Account, GatewayContext } from "./types.ts";
+import { buildAuthorizeUrl, exchangeCode, credentialFromToken, createApiKey } from "#core/oauth";
+import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
+import type { OauthProfile } from "#core/pool/profile";
+import { b64url, randHex } from "#core/utils";
+import type { Account, GatewayContext } from "#core/types";
 
 /**
  * OAuth 授权的两段式流程，从 routes/auth.ts 抽出来，让 HTML 流程与面板 JSON 接口共用同一份逻辑。

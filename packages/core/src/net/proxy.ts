@@ -6,6 +6,6 @@
  * 这里只做转出。拆分原因：单文件曾达 376 行。
  */
 
-export * from "./proxy/spec.ts";
-export * from "./proxy/socks5.ts";
-export * from "./proxy/connect.ts";
+export * from "#core/net/proxy/spec";
+export * from "#core/net/proxy/socks5";
+export * from "#core/net/proxy/connect";

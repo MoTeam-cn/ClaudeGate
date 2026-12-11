@@ -22,8 +22,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { randHex, nowSec } from "./utils.ts";
-import { upsertEnvVar } from "./env-file.ts";
+import { randHex, nowSec } from "#core/utils";
+import { upsertEnvVar } from "#core/env-file";
 import { L } from "#core/i18n/log";
 
 const DERIVE_LABEL = "claude-gateway/panel-login-key/v1";

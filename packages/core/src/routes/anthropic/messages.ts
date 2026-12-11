@@ -23,7 +23,7 @@ import { egressBlockedReason } from "#core/net/egress-guard";
 import { isUpstreamError } from "#core/types";
 import type { UpstreamOk, AnthropicResponse, AuthState, GatewayContext } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AnthropicDeps } from "./deps.ts";
+import type { AnthropicDeps } from "#core/routes/anthropic/deps";
 import { L } from "#core/i18n/log";
 export function createMessages(deps: AnthropicDeps) {
   const { cfg, log, ctx, blocked, rejectPolicy } = deps;

@@ -1,7 +1,7 @@
-import { OAUTH_BETA, ANTHROPIC_VERSION, CC_UA, PROD } from "./constants.ts";
-import { nowSec, toStr } from "./utils.ts";
-import { requestRaw, requestJson } from "./net/request.ts";
-import type { Account, Config, Credential, TokenResponse } from "./types.ts";
+import { OAUTH_BETA, ANTHROPIC_VERSION, CC_UA, PROD } from "#core/constants";
+import { nowSec, toStr } from "#core/utils";
+import { requestRaw, requestJson } from "#core/net/request";
+import type { Account, Config, Credential, TokenResponse } from "#core/types";
 
 export interface AuthorizeOptions {
   redirectUri: string;

@@ -1,7 +1,7 @@
 import type { Account, AccountStore, Logger, RateLimitObservation } from "#core/types";
 import { L } from "#core/i18n/log";
 import type { SettingsStore } from "#core/store/settings";
-import { createStickyStore, UNNAMED, type StickySource, type StickyView } from "./sticky.ts";
+import { createStickyStore, UNNAMED, type StickySource, type StickyView } from "#core/pool/sticky";
 
 const STICKY_TTL_MS = 30 * 60 * 1000;
 const STICKY_MAX = 4096;

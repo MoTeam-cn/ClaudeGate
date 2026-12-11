@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { PricingTableFile } from "./types.ts";
-import { builtinModels } from "./table.ts";
+import type { PricingTableFile } from "#core/pricing/types";
+import { builtinModels } from "#core/pricing/table";
 
 /**
  * 运行时拉取价目表。

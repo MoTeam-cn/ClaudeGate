@@ -1,4 +1,4 @@
-import type { Logger, LogLevel } from "./types.ts";
+import type { Logger, LogLevel } from "#core/types";
 
 const ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 

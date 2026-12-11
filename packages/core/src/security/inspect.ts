@@ -1,5 +1,5 @@
-import { scanPayload, describeFindings } from "./stego.ts";
-import type { StegoFinding } from "./stego.ts";
+import { scanPayload, describeFindings } from "#core/security/stego";
+import type { StegoFinding } from "#core/security/stego";
 import type { Config } from "#core/types";
 
 export type InspectAction = "allow" | "block";

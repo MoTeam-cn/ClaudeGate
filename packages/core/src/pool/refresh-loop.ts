@@ -1,5 +1,5 @@
-import { DEFAULT_REFRESH_LEAD_SEC } from "./credentials.ts";
-import type { CredentialManager } from "./credentials.ts";
+import { DEFAULT_REFRESH_LEAD_SEC } from "#core/pool/credentials";
+import type { CredentialManager } from "#core/pool/credentials";
 import type { Account, AccountStore, Config, Logger } from "#core/types";
 
 /** 一次巡检的明细 */

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AuthState } from "./context.ts";
+import type { AuthState } from "#core/types/context";
 
 export type PublicHandler = (
   req: IncomingMessage,

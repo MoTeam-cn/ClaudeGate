@@ -2,22 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { Config } from "#core/types";
-import { requestRaw } from "../net/request.ts";
+import { requestRaw } from "#core/net/request";
 import type { SettingsStore } from "#core/store/settings";
 
-import { costOf, findPrice, formatUsd, normalizeModel } from "./cost.ts";
+import { costOf, findPrice, formatUsd, normalizeModel } from "#core/pricing/cost";
 import {
   createPricingRemote,
   compiledTable,
   DEFAULT_PRICING_URLS,
   validateTable,
   type FetchOutcome
-} from "./remote.ts";
-import type { ModelPrice, PricingState, PricingTableFile, TokenUsage } from "./types.ts";
+} from "#core/pricing/remote";
+import type { ModelPrice, PricingState, PricingTableFile, TokenUsage } from "#core/pricing/types";
 
-export { costOf, findPrice, formatUsd, normalizeModel } from "./cost.ts";
-export { validateTable } from "./remote.ts";
-export type { ModelPrice, PricingState, TokenUsage } from "./types.ts";
+export { costOf, findPrice, formatUsd, normalizeModel } from "#core/pricing/cost";
+export { validateTable } from "#core/pricing/remote";
+export type { ModelPrice, PricingState, TokenUsage } from "#core/pricing/types";
 
 /**
  * 价目的三层合成。

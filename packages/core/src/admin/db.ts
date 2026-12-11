@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { L } from "#core/i18n/log";
 
-import type { AdminDeps } from "./types.ts";
+import type { AdminDeps } from "#core/admin/types";
 
 /**
  * 面板「数据库」页的后端。

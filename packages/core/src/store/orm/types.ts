@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { TableModel } from "../schema/types.ts";
+import type { TableModel } from "#core/store/schema/types";
 
 /**
  * 轻量查询构建器 —— 学 GORM 的思路，但不引依赖。

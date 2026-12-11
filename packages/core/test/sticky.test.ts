@@ -8,9 +8,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openDatabase } from "../src/store/db.ts";
-import { createSettingsStore } from "../src/store/settings.ts";
-import { createStickyStore, UNNAMED } from "../src/pool/sticky.ts";
+import { openDatabase } from "#core/store/db";
+import { createSettingsStore } from "#core/store/settings";
+import { createStickyStore, UNNAMED } from "#core/pool/sticky";
 
 let pass = 0;
 let fail = 0;

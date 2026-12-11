@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { randHex } from "./utils.ts";
-import type { Config, Credential, PendingAuth, Store } from "./types.ts";
+import { randHex } from "#core/utils";
+import type { Config, Credential, PendingAuth, Store } from "#core/types";
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
 

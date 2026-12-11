@@ -6,9 +6,9 @@ import { checkEgress } from "#core/net/ipcheck";
 import { catalogStatus, applyModelDisabled, applyModelLimits, limitsEditorState } from "#core/models";
 import { parseLimitsSetting } from "#core/model-limits";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { str } from "./views.ts";
-import { SETTING_KEYS } from "./views.ts";
-import type { AdminDeps } from "./types.ts";
+import { str } from "#core/admin/views";
+import { SETTING_KEYS } from "#core/admin/views";
+import type { AdminDeps } from "#core/admin/types";
 
 /** 登录密钥 / 模型目录 / 出口自检 / 设置 / 日志清理。处理了返回 true */
 export async function postMisc(

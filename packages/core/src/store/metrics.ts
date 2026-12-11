@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
+import { dbTable, gte } from "#core/store/orm/index";
 
-import { bind } from "./db.ts";
+import { bind } from "#core/store/db";
 /**
  * 内存请求桶（不落库）。
  *
@@ -136,7 +137,7 @@ export function createMetrics(): Metrics {
   };
 }
 
-interface WarmRow {
+interface WarmRow extends Record<string, unknown> {
   ts: number;
   upstream_model: string | null;
   api_key_name: string | null;
@@ -168,12 +169,11 @@ export function warmMetrics(metrics: Metrics, raw: DatabaseSync, sinceMs: number
      * 表现就是「老数据回填不进去」。真正的窗口过滤在下面按毫秒统一做。
      */
     const floor = Math.min(sinceMs, Math.floor(sinceMs / 1000));
-    rows = raw
-      .prepare(
-        "SELECT ts, api_key_name, api_key_id, account_id, account_label, model, upstream_model, status, outcome, duration_ms, prompt_tokens, completion_tokens " +
-          "FROM request_logs WHERE ts >= ? ORDER BY ts ASC LIMIT 20000"
-      )
-      .all(...bind([floor])) as unknown as WarmRow[];
+    rows = dbTable<WarmRow>({ raw }, "request_logs")
+      .where({ ts: gte(floor) })
+      .orderBy("ts")
+      .limit(20000)
+      .find();
   } catch {
     /* 老库缺列时宁可空着启动，也别把服务拖垮 */
     return 0;

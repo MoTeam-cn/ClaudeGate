@@ -1,6 +1,6 @@
-import { CC_UA, CC_BETA, ANTHROPIC_VERSION } from "./constants.ts";
-import { lowerHeaders, uuidFrom, toStr } from "./utils.ts";
-import type { AuthState, Config, Logger } from "./types.ts";
+import { CC_UA, CC_BETA, ANTHROPIC_VERSION } from "#core/constants";
+import { lowerHeaders, uuidFrom, toStr } from "#core/utils";
+import type { AuthState, Config, Logger } from "#core/types";
 import type { IncomingMessage } from "node:http";
 
 const UA_RE = /^claude-(cli|code)\//i;

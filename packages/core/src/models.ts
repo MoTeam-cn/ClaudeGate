@@ -4,10 +4,10 @@
  * 清单不再写死在这里 —— 改成由 model-catalog.ts 维护（远端拉取 + 内存缓存 + 磁盘兜底）。
  * 这里只负责：别名归一、请求里的模型 id 认不认。
  */
-import { MODEL_ALIASES } from "./constants.ts";
-import { limitFor, normalizeLimitKey, parseLimitsSetting, mergeLimits } from "./model-limits.ts";
-import type { Config, GatewayContext } from "./types.ts";
-import type { OpenAIModelEntry } from "./model-catalog.ts";
+import { MODEL_ALIASES } from "#core/constants";
+import { limitFor, normalizeLimitKey, parseLimitsSetting, mergeLimits } from "#core/model-limits";
+import type { Config, GatewayContext } from "#core/types";
+import type { OpenAIModelEntry } from "#core/model-catalog";
 
 /**
  * 把客户端给的模型名归一成规范 id。

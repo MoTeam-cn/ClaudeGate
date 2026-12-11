@@ -1,4 +1,5 @@
 import type { Database } from "#core/store/db";
+import { dbTable, gte, lt, lte } from "#core/store/orm/index";
 import type { Pricing } from "#core/pricing/index";
 import type { AccountStore } from "#core/store/accounts";
 
@@ -49,18 +50,21 @@ export interface AccountQuotaInsight {
 /** 记一批采样（同一时刻的多窗口） */
 export function recordSamples(db: Database, samples: QuotaSample[]): void {
   if (samples.length === 0) return;
-  const stmt = db.raw.prepare(
-    "INSERT INTO usage_samples (account_id, ts, window, utilization, resets_at) VALUES (?,?,?,?,?)"
+  dbTable<Record<string, unknown>>(db, "usage_samples").insertMany(
+    samples.map((s) => ({
+      account_id: s.accountId,
+      ts: s.ts,
+      window: s.window,
+      utilization: s.utilization,
+      resets_at: s.resetsAt
+    }))
   );
-  for (const s of samples) {
-    stmt.run(s.accountId, s.ts, s.window, s.utilization, s.resetsAt);
-  }
 }
 
 /** 采样表保留期（天）；调用方定时清 */
 export function pruneSamples(db: Database, keepDays = 90): void {
   const cutoff = Date.now() - keepDays * 86_400_000;
-  db.raw.prepare("DELETE FROM usage_samples WHERE ts < ?").run(cutoff);
+  dbTable<Record<string, unknown>>(db, "usage_samples").where({ ts: lt(cutoff) }).remove();
 }
 
 interface SampleRow {
@@ -73,12 +77,11 @@ interface SampleRow {
 
 /** 该号在该窗口内、某个时间区间里的请求成本（微美元） */
 function costInRange(db: Database, pricing: Pricing, accountId: string, from: number, to: number): number {
-  const rows = db.raw
-    .prepare(
-      "SELECT model, prompt_tokens, completion_tokens, cache_creation_tokens, cache_read_tokens" +
-        " FROM request_logs WHERE account_id = ? AND ts >= ? AND ts <= ?"
-    )
-    .all(accountId, from, to) as unknown as Array<{
+  const rows = dbTable<Record<string, unknown>>(db, "request_logs")
+    .where({ account_id: accountId })
+    .where({ ts: gte(from) })
+    .where({ ts: lte(to) })
+    .find() as unknown as Array<{
     model: string | null;
     prompt_tokens: number;
     completion_tokens: number;
@@ -120,9 +123,11 @@ export function accountInsight(
   now = Date.now()
 ): AccountQuotaInsight {
   const weekAgo = now - 7 * 86_400_000;
-  const samples = db.raw
-    .prepare("SELECT account_id, ts, window, utilization, resets_at FROM usage_samples WHERE account_id = ? AND ts >= ? ORDER BY ts")
-    .all(account.id, weekAgo) as unknown as SampleRow[];
+  const samples = dbTable<Record<string, unknown>>(db, "usage_samples")
+    .where({ account_id: account.id })
+    .where({ ts: gte(weekAgo) })
+    .orderBy("ts")
+    .find() as unknown as SampleRow[];
 
   const byWindow = new Map<string, SampleRow[]>();
   for (const s of samples) {

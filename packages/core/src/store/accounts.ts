@@ -1,5 +1,5 @@
-import { bind } from "./db.ts";
-import type { Database } from "./db.ts";
+import { dbTable } from "#core/store/orm/index";
+import type { Database } from "#core/store/db";
 import { randHex } from "#core/utils";
 import { newDeviceId } from "#core/userid";
 import { pickVersion } from "#core/fingerprint/attribution";
@@ -11,10 +11,10 @@ import type {
   RateLimitObservation,
   UsageSnapshot
 } from "#core/types";
-import { toAccount } from "./accounts/schema.ts";
-import type { Row } from "./accounts/schema.ts";
-import { createAccountOps } from "./accounts/ops.ts";
-export * from "./accounts/schema.ts";
+import { toAccount } from "#core/store/accounts/schema";
+import type { Row } from "#core/store/accounts/schema";
+import { createAccountOps } from "#core/store/accounts/ops";
+export * from "#core/store/accounts/schema";
 
 export interface AccountStore {
   list(): Account[];
@@ -57,45 +57,43 @@ export interface AccountStore {
 
 export function createAccountStore(db: Database): AccountStore {
   const raw = db.raw;
+  const table = dbTable<Row>(db, "accounts");
 
   function get(id: string): Account | null {
-    const row = raw.prepare("SELECT * FROM accounts WHERE id = ?").get(...bind([id])) as Row | undefined;
+    const row = table.where({ id }).first();
     return row ? toAccount(row) : null;
   }
 
   function list(): Account[] {
-    const rows = raw.prepare("SELECT * FROM accounts ORDER BY created_at ASC").all() as unknown as Row[];
-    return rows.map(toAccount);
+    return table.orderBy("created_at").find().map(toAccount);
   }
 
   function create(input: AccountInput): Account {
     const now = Math.floor(Date.now() / 1000);
     const id = "acc_" + randHex(8);
-    raw
-      .prepare(
-        "INSERT INTO accounts (id, label, kind, access_token, refresh_token, api_key, expires_at, last_refresh_at, scope, client_id, mode, account_uuid, email, status, last_error, error_count, request_count, weight, cooldown_until, created_at, updated_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, 0, 0, ?, NULL, ?, ?)"
-      )
-      .run(
-        ...bind([
-          id,
-          input.label,
-          input.kind,
-          input.accessToken ?? null,
-          input.refreshToken ?? null,
-          input.apiKey ?? null,
-          input.expiresAt ?? null,
-          input.lastRefreshedAt ?? null,
-          input.scope ?? null,
-          input.clientId ?? null,
-          input.mode ?? null,
-          input.accountUuid ?? null,
-          input.email ?? null,
-          input.weight ?? 1,
-          now,
-          now
-        ])
-      );
+    table.insert({
+      id,
+      label: input.label,
+      kind: input.kind,
+      access_token: input.accessToken ?? null,
+      refresh_token: input.refreshToken ?? null,
+      api_key: input.apiKey ?? null,
+      expires_at: input.expiresAt ?? null,
+      last_refresh_at: input.lastRefreshedAt ?? null,
+      scope: input.scope ?? null,
+      client_id: input.clientId ?? null,
+      mode: input.mode ?? null,
+      account_uuid: input.accountUuid ?? null,
+      email: input.email ?? null,
+      status: "active",
+      last_error: null,
+      error_count: 0,
+      request_count: 0,
+      weight: input.weight ?? 1,
+      cooldown_until: null,
+      created_at: now,
+      updated_at: now
+    } as unknown as Partial<Row>);
     const created = get(id);
     if (!created) throw new Error("account insert failed");
     return created;
@@ -123,38 +121,30 @@ export function createAccountStore(db: Database): AccountStore {
       weight: patch.weight !== undefined ? patch.weight : cur.weight,
       status: patch.status ?? cur.status
     };
-    raw
-      .prepare(
-        "UPDATE accounts SET label = ?, kind = ?, access_token = ?, refresh_token = ?, api_key = ?, expires_at = ?, last_refresh_at = ?, plan = ?, plan_at = ?, scope = ?, client_id = ?, mode = ?, account_uuid = ?, email = ?, weight = ?, status = ?, updated_at = ? WHERE id = ?"
-      )
-      .run(
-        ...bind([
-          next.label,
-          next.kind,
-          next.accessToken,
-          next.refreshToken,
-          next.apiKey,
-          next.expiresAt,
-          next.lastRefreshedAt,
-          next.plan,
-          next.planAt,
-          next.scope,
-          next.clientId,
-          next.mode,
-          next.accountUuid,
-          next.email,
-          next.weight,
-          next.status,
-          now,
-          id
-        ])
-      );
+    table.where({ id }).update({
+      label: next.label,
+      kind: next.kind,
+      access_token: next.accessToken,
+      refresh_token: next.refreshToken,
+      api_key: next.apiKey,
+      expires_at: next.expiresAt,
+      last_refresh_at: next.lastRefreshedAt,
+      plan: next.plan,
+      plan_at: next.planAt,
+      scope: next.scope,
+      client_id: next.clientId,
+      mode: next.mode,
+      account_uuid: next.accountUuid,
+      email: next.email,
+      weight: next.weight,
+      status: next.status,
+      updated_at: now
+    } as unknown as Partial<Row>);
     return get(id);
   }
 
   function remove(id: string): boolean {
-    const r = raw.prepare("DELETE FROM accounts WHERE id = ?").run(...bind([id]));
-    return Number(r.changes) > 0;
+    return table.where({ id }).remove() > 0;
   }
 
   /* 状态与生命周期整体搬到 accounts/ops.ts 了 */

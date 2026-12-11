@@ -1,16 +1,16 @@
 import { sendJson } from "#core/http/respond";
 import { readJson } from "#core/http/body";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AdminDeps } from "./types.ts";
-import { postAccount } from "./post-account.ts";
-import { postOauth } from "./post-oauth.ts";
-import { postKey } from "./post-key.ts";
-import { postMisc } from "./post-misc.ts";
-import { postData } from "./post-data.ts";
-import { postPricing } from "./pricing.ts";
-import { postInsight } from "./insight.ts";
-import { postSticky } from "./sticky.ts";
-import { postBackup } from "./backup.ts";
+import type { AdminDeps } from "#core/admin/types";
+import { postAccount } from "#core/admin/post-account";
+import { postOauth } from "#core/admin/post-oauth";
+import { postKey } from "#core/admin/post-key";
+import { postMisc } from "#core/admin/post-misc";
+import { postData } from "#core/admin/post-data";
+import { postPricing } from "#core/admin/pricing";
+import { postInsight } from "#core/admin/insight";
+import { postSticky } from "#core/admin/sticky";
+import { postBackup } from "#core/admin/backup";
 
 /**
  * POST 的总入口。

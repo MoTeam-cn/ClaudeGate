@@ -1,6 +1,6 @@
 import type { IncomingHttpHeaders } from "node:http";
 import type { Readable } from "node:stream";
-import type { Account } from "./account.ts";
+import type { Account } from "#core/types/account";
 
 export interface UpstreamResponse {
   status: number;

@@ -10,12 +10,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openDatabase } from "../src/store/db.ts";
-import { createAlertStore } from "../src/alerts/store.ts";
-import { failureBuckets, anomalies, timeline } from "../src/analytics/signals.ts";
-import { recordSamples, accountInsight } from "../src/analytics/quota-insight.ts";
-import { builtinModels } from "../src/pricing/table.ts";
-import { costOf } from "../src/pricing/cost.ts";
+import { openDatabase } from "#core/store/db";
+import { createAlertStore } from "#core/alerts/store";
+import { failureBuckets, anomalies, timeline } from "#core/analytics/signals";
+import { recordSamples, accountInsight } from "#core/analytics/quota-insight";
+import { builtinModels } from "#core/pricing/table";
+import { costOf } from "#core/pricing/cost";
 
 let pass = 0;
 let fail = 0;

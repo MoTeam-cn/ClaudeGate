@@ -1,5 +1,5 @@
-import type { Config, ReqIdMode } from "./config.ts";
-import type { ApiKeyRecord } from "./keys.ts";
+import type { Config, ReqIdMode } from "#core/types/config";
+import type { ApiKeyRecord } from "#core/types/keys";
 import type { Database } from "#core/store/db";
 import type { AccountStore } from "#core/store/accounts";
 import type { ApiKeyStore } from "#core/store/apikeys";
@@ -12,8 +12,8 @@ import type { SettingsStore } from "#core/store/settings";
 import type { Scheduler } from "#core/pool/scheduler";
 import type { CredentialManager } from "#core/pool/credentials";
 import type { TokenRefreshLoop } from "#core/pool/refresh-loop";
-import type { UsageLoop } from "../pool/usage-loop.ts";
-import type { Metrics } from "../store/metrics.ts";
+import type { UsageLoop } from "#core/pool/usage-loop";
+import type { Metrics } from "#core/store/metrics";
 import type { QuotaGuard } from "#core/middleware/quota";
 import type { ModelCatalogHandle } from "#core/model-catalog";
 

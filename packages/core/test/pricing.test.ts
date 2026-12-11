@@ -4,10 +4,10 @@
  * 这部分错一个数就是「账本全错」，所以每个公式都单独钉住：
  * 归一化、查价兜底、分档、cache 派生价、金额精度。
  */
-import { builtinModels } from "../src/pricing/table.ts";
-import { cacheRates, costOf, findPrice, normalizeModel, priceFor } from "../src/pricing/cost.ts";
-import { validateTable } from "../src/pricing/remote.ts";
-import { builtinTable } from "../src/pricing/table.ts";
+import { builtinModels } from "#core/pricing/table";
+import { cacheRates, costOf, findPrice, normalizeModel, priceFor } from "#core/pricing/cost";
+import { validateTable } from "#core/pricing/remote";
+import { builtinTable } from "#core/pricing/table";
 
 let pass = 0;
 let fail = 0;

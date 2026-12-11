@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
-import { bind } from "./db.ts";
-import { dbTable } from "./orm/index.ts";
-import type { Database } from "./db.ts";
+import { bind } from "#core/store/db";
+import { dbTable } from "#core/store/orm/index";
+import type { Database } from "#core/store/db";
 import { randHex } from "#core/utils";
 import type { ApiKeyInput, ApiKeyRecord, ApiKeyUsage, FingerprintMode } from "#core/types";
 
@@ -124,29 +124,23 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
   function insert(input: ApiKeyInput, plaintext: string): ApiKeyRecord {
     const now = Math.floor(Date.now() / 1000);
     const id = "key_" + randHex(8);
-    raw
-      .prepare(
-        "INSERT INTO api_keys (id, name, key_hash, key_prefix, enabled, fingerprint_mode, allowed_models, allowed_protocols, quota_enabled, rate_limit_per_min, daily_request_limit, daily_token_limit, bound_account_id, created_at, updated_at) " +
-          "VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      )
-      .run(
-        ...bind([
-          id,
-          input.name,
-          hashApiKey(plaintext),
-          apiKeyPrefix(plaintext),
-          input.fingerprintMode ?? "claude_code",
-          joinList(input.allowedModels),
-          joinList(input.allowedProtocols),
-          input.quotaEnabled ? 1 : 0,
-          input.rateLimitPerMin ?? 0,
-          input.dailyRequestLimit ?? 0,
-          input.dailyTokenLimit ?? 0,
-          input.boundAccountId ?? null,
-          now,
-          now
-        ])
-      );
+    keys.insert({
+      id,
+      name: input.name,
+      key_hash: hashApiKey(plaintext),
+      key_prefix: apiKeyPrefix(plaintext),
+      enabled: 1,
+      fingerprint_mode: input.fingerprintMode ?? "claude_code",
+      allowed_models: joinList(input.allowedModels),
+      allowed_protocols: joinList(input.allowedProtocols),
+      quota_enabled: input.quotaEnabled ? 1 : 0,
+      rate_limit_per_min: input.rateLimitPerMin ?? 0,
+      daily_request_limit: input.dailyRequestLimit ?? 0,
+      daily_token_limit: input.dailyTokenLimit ?? 0,
+      bound_account_id: input.boundAccountId ?? null,
+      created_at: now,
+      updated_at: now
+    } as unknown as Partial<Row>);
     const created = get(id);
     if (!created) throw new Error("api key insert failed");
     return created;
@@ -169,9 +163,11 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
     const cur = get(id);
     if (!cur) return null;
     const plaintext = newApiKeyPlaintext();
-    raw
-      .prepare("UPDATE api_keys SET key_hash = ?, key_prefix = ?, updated_at = ? WHERE id = ?")
-      .run(...bind([hashApiKey(plaintext), apiKeyPrefix(plaintext), Math.floor(Date.now() / 1000), id]));
+    keys.where({ id }).update({
+      key_hash: hashApiKey(plaintext),
+      key_prefix: apiKeyPrefix(plaintext),
+      updated_at: Math.floor(Date.now() / 1000)
+    });
     const record = get(id);
     return record ? { record, plaintext } : null;
   }
@@ -180,26 +176,19 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
     const cur = get(id);
     if (!cur) return null;
     const now = Math.floor(Date.now() / 1000);
-    raw
-      .prepare(
-        "UPDATE api_keys SET name = ?, enabled = ?, fingerprint_mode = ?, allowed_models = ?, allowed_protocols = ?, quota_enabled = ?, rate_limit_per_min = ?, daily_request_limit = ?, daily_token_limit = ?, bound_account_id = ?, updated_at = ? WHERE id = ?"
-      )
-      .run(
-        ...bind([
-          patch.name ?? cur.name,
-          (patch.enabled !== undefined ? patch.enabled : cur.enabled) ? 1 : 0,
-          patch.fingerprintMode ?? cur.fingerprintMode,
-          patch.allowedModels !== undefined ? joinList(patch.allowedModels) : cur.allowedModels.join(","),
-          patch.allowedProtocols !== undefined ? joinList(patch.allowedProtocols) : cur.allowedProtocols.join(","),
-          (patch.quotaEnabled !== undefined ? patch.quotaEnabled : cur.quotaEnabled) ? 1 : 0,
-          patch.rateLimitPerMin !== undefined ? patch.rateLimitPerMin : cur.rateLimitPerMin,
-          patch.dailyRequestLimit !== undefined ? patch.dailyRequestLimit : cur.dailyRequestLimit,
-          patch.dailyTokenLimit !== undefined ? patch.dailyTokenLimit : cur.dailyTokenLimit,
-          patch.boundAccountId !== undefined ? patch.boundAccountId : cur.boundAccountId,
-          now,
-          id
-        ])
-      );
+    keys.where({ id }).update({
+      name: patch.name ?? cur.name,
+      enabled: (patch.enabled !== undefined ? patch.enabled : cur.enabled) ? 1 : 0,
+      fingerprint_mode: patch.fingerprintMode ?? cur.fingerprintMode,
+      allowed_models: patch.allowedModels !== undefined ? joinList(patch.allowedModels) : cur.allowedModels.join(","),
+      allowed_protocols: patch.allowedProtocols !== undefined ? joinList(patch.allowedProtocols) : cur.allowedProtocols.join(","),
+      quota_enabled: (patch.quotaEnabled !== undefined ? patch.quotaEnabled : cur.quotaEnabled) ? 1 : 0,
+      rate_limit_per_min: patch.rateLimitPerMin !== undefined ? patch.rateLimitPerMin : cur.rateLimitPerMin,
+      daily_request_limit: patch.dailyRequestLimit !== undefined ? patch.dailyRequestLimit : cur.dailyRequestLimit,
+      daily_token_limit: patch.dailyTokenLimit !== undefined ? patch.dailyTokenLimit : cur.dailyTokenLimit,
+      bound_account_id: patch.boundAccountId !== undefined ? patch.boundAccountId : cur.boundAccountId,
+      updated_at: now
+    } as unknown as Partial<Row>);
     return get(id);
   }
 
@@ -232,21 +221,24 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
     day: string,
     delta: { requests?: number; promptTokens?: number; completionTokens?: number; cacheTokens?: number }
   ): void {
-    raw
-      .prepare(
-        "INSERT INTO api_key_usage (key_id, day, requests, prompt_tokens, completion_tokens, cache_tokens) VALUES (?, ?, ?, ?, ?, ?) " +
-          "ON CONFLICT(key_id, day) DO UPDATE SET requests = requests + excluded.requests, prompt_tokens = prompt_tokens + excluded.prompt_tokens, completion_tokens = completion_tokens + excluded.completion_tokens, cache_tokens = cache_tokens + excluded.cache_tokens"
-      )
-      .run(
-        ...bind([
-          keyId,
-          day,
-          delta.requests ?? 0,
-          delta.promptTokens ?? 0,
-          delta.completionTokens ?? 0,
-          delta.cacheTokens ?? 0
-        ])
-      );
+    /*
+     * 计数累加必须走 upsert 的 add 分支（生成 x = x + excluded.x）。
+     * 先读后写会在并发请求下丢数 —— 网关每个请求都会调这里。
+     */
+    usageT.upsert(
+      {
+        key_id: keyId,
+        day,
+        requests: delta.requests ?? 0,
+        prompt_tokens: delta.promptTokens ?? 0,
+        completion_tokens: delta.completionTokens ?? 0,
+        cache_tokens: delta.cacheTokens ?? 0
+      },
+      {
+        onConflict: ["key_id", "day"],
+        add: ["requests", "prompt_tokens", "completion_tokens", "cache_tokens"]
+      }
+    );
   }
 
   function usageDays(keyId: string, days: number): ApiKeyUsage[] {
@@ -269,10 +261,8 @@ export function createApiKeyStore(db: Database): ApiKeyStore {
   }
 
   function todayTotals(day: string): { requests: number; tokens: number } {
-    const row = raw
-      .prepare("SELECT COALESCE(SUM(requests),0) AS r, COALESCE(SUM(prompt_tokens + completion_tokens + cache_tokens),0) AS t FROM api_key_usage WHERE day = ?")
-      .get(...bind([day])) as { r: number; t: number } | undefined;
-    return { requests: row?.r ?? 0, tokens: row?.t ?? 0 };
+    const sums = usageT.where({ day }).sums({ r: ["requests"], t: ["prompt_tokens", "completion_tokens", "cache_tokens"] });
+    return { requests: sums.r ?? 0, tokens: sums.t ?? 0 };
   }
 
   return {

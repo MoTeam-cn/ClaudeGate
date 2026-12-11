@@ -4,15 +4,15 @@ import { catalogStatus } from "#core/models";
 import { dayString } from "#core/store/apikeys";
 import type { RequestLogQuery, RuntimeLogQuery } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { publicAccount, publicKey } from "./views.ts";
+import { publicAccount, publicKey } from "#core/admin/views";
 import { sharedDeviceId } from "#core/userid";
-import { dbSchema, isSafeTransport } from "./db.ts";
-import { getMoney, getPricing } from "./pricing.ts";
-import { getInsight } from "./insight.ts";
-import { getSticky } from "./sticky.ts";
-import { getBackup } from "./backup.ts";
-import { filesList, filesRead, fileRoots } from "./files.ts";
-import type { AdminDeps } from "./types.ts";
+import { dbSchema, isSafeTransport } from "#core/admin/db";
+import { getMoney, getPricing } from "#core/admin/pricing";
+import { getInsight } from "#core/admin/insight";
+import { getSticky } from "#core/admin/sticky";
+import { getBackup } from "#core/admin/backup";
+import { filesList, filesRead, fileRoots } from "#core/admin/files";
+import type { AdminDeps } from "#core/admin/types";
 
 function overview(deps: AdminDeps): Record<string, unknown> {
   const { cfg, accounts, keys, logs, scheduler, quota } = deps.ctx;

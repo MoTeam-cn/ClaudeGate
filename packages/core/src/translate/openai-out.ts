@@ -1,7 +1,7 @@
 import type { Readable } from "node:stream";
 import type { ServerResponse } from "node:http";
 import { randHex, nowSec } from "#core/utils";
-import { mapFinish, anthropicUsageToOpenai } from "./shared.ts";
+import { mapFinish, anthropicUsageToOpenai } from "#core/translate/shared";
 import type { AnthropicContentBlock, AnthropicResponse } from "#core/types";
 
 export interface OpenAIChatCompletion {

@@ -1,7 +1,7 @@
 import { PassThrough, Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { decodeStream, collect } from "./encoding.ts";
-import { passThroughHeaders } from "./headers.ts";
+import { decodeStream, collect } from "#core/upstream/encoding";
+import { passThroughHeaders } from "#core/upstream/headers";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UpstreamResponse } from "#core/types";
 

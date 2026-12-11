@@ -1,4 +1,4 @@
-import type { GuardMode, OAuthMode } from "./types.ts";
+import type { GuardMode, OAuthMode } from "#core/types";
 
 export const PROD = {
   BASE_API_URL: "https://api.anthropic.com",

@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { getRequestMeta } from "./context.ts";
+import { getRequestMeta } from "#core/http/context";
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);

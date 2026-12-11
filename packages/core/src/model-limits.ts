@@ -4,6 +4,6 @@
  * 实现拆在 model-limits/ 下，这里只做转出。拆分原因：单文件曾达 312 行。
  */
 
-export * from "./model-limits/spec.ts";
-export * from "./model-limits/image.ts";
-export * from "./model-limits/context.ts";
+export * from "#core/model-limits/spec";
+export * from "#core/model-limits/image";
+export * from "#core/model-limits/context";

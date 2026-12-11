@@ -1,50 +1,53 @@
-import { bind } from "#core/store/db";
 import type { Database } from "#core/store/db";
-import type { Paged, RequestLogRow } from "./types.ts";
+import { dbTable, gte, inList, like } from "#core/store/orm/index";
+import type { QueryBuilder } from "#core/store/orm/index";
+import type { Paged, RequestLogRow } from "#core/store/logs/types";
 import type { RequestLogQuery, RuntimeLogRow, RuntimeLogQuery } from "#core/types";
 
-/** 两条分页查询。原本是 createLogStore 的闭包，搬出来改成显式吃 db。 */
+/**
+ * 两条分页查询。
+ *
+ * 条件都是「有就加上」的可选链，用不可变 builder 一步步拼 ——
+ * 以前是手写 WHERE 字符串数组，加一个条件就要同步维护 where/params 两个数组，
+ * 漏一次就是错位取值的经典 bug。
+ */
+
+interface RequestDbRow extends Record<string, unknown> {
+  id: string;
+  ts: number;
+  outcome: string;
+}
+
+interface RuntimeDbRow extends Record<string, unknown> {
+  id: number;
+  ts: number;
+}
 
 export function queryRequests(db: Database, q: RequestLogQuery): Paged<RequestLogRow> {
-  const where: string[] = [];
-  const params: unknown[] = [];
-  if (q.outcome) {
-    where.push("outcome = ?");
-    params.push(q.outcome);
-  }
-  if (q.protocol) {
-    where.push("protocol = ?");
-    params.push(q.protocol);
-  }
-  if (q.apiKeyId) {
-    where.push("api_key_id = ?");
-    params.push(q.apiKeyId);
-  }
-  if (q.accountId) {
-    where.push("account_id = ?");
-    params.push(q.accountId);
-  }
-  if (q.since) {
-    where.push("ts >= ?");
-    params.push(q.since);
-  }
+  const table = dbTable<RequestDbRow>(db, "request_logs");
+  let b: QueryBuilder<RequestDbRow> = table;
+  if (q.outcome) b = b.where({ outcome: q.outcome });
+  if (q.protocol) b = b.where({ protocol: q.protocol });
+  if (q.apiKeyId) b = b.where({ api_key_id: q.apiKeyId });
+  if (q.accountId) b = b.where({ account_id: q.accountId });
+  if (q.since) b = b.where({ ts: gte(q.since) });
   if (q.search) {
-    where.push("(id LIKE ? OR path LIKE ? OR model LIKE ? OR account_label LIKE ? OR error_message LIKE ? OR block_reason LIKE ? OR client_ip LIKE ?)");
-    const like = "%" + q.search + "%";
-    for (let i = 0; i < 7; i++) params.push(like);
+    /* 多列搜索是一组 OR —— builder 会把它整组加括号，不会被后面的 AND 切断 */
+    const v = like("%" + q.search + "%");
+    b = b
+      .where({ id: v })
+      .orWhere({ path: v })
+      .orWhere({ model: v })
+      .orWhere({ account_label: v })
+      .orWhere({ error_message: v })
+      .orWhere({ block_reason: v })
+      .orWhere({ client_ip: v });
   }
-  const clause = where.length ? " WHERE " + where.join(" AND ") : "";
 
-  const totalRow = db.raw.prepare("SELECT COUNT(*) AS n FROM request_logs" + clause).get(...bind(params)) as
-    | { n: number }
-    | undefined;
-  const total = totalRow?.n ?? 0;
-
+  const total = b.count();
   const limit = Math.max(1, Math.min(500, q.limit ?? 50));
   const offset = Math.max(0, q.offset ?? 0);
-  const rows = db.raw
-    .prepare("SELECT * FROM request_logs" + clause + " ORDER BY ts DESC LIMIT ? OFFSET ?")
-    .all(...bind([...params, limit, offset])) as unknown as Array<Record<string, unknown>>;
+  const rows = b.orderBy("ts", "desc").limit(limit).offset(offset).find() as unknown as Array<Record<string, unknown>>;
 
   return {
     rows: rows.map((r) => ({
@@ -77,53 +80,30 @@ export function queryRequests(db: Database, q: RequestLogQuery): Paged<RequestLo
   };
 }
 
+/* 日志级别从低到高。面板默认只要 info 及以上 —— 每个请求都会写几条 debug，
+   不挡掉的话运行日志页永远被它们刷屏，真正要紧的 warn/error 反而滚没了。 */
+const LEVELS = ["debug", "info", "warn", "error"];
+
 export function queryRuntime(db: Database, q: RuntimeLogQuery, flush: () => void): Paged<RuntimeLogRow> {
   flush();
-  const where: string[] = [];
-  const params: unknown[] = [];
-  if (q.level) {
-    where.push("level = ?");
-    params.push(q.level);
-  }
-  /*
-   * minLevel：面板默认只要 info 及以上。
-   * 每个请求都会写几条 debug（user_id 改写、流式完成字节数），
-   * 不挡掉的话运行日志页永远被它们刷屏，真正要紧的 warn/error 反而滚没了。
-   */
+  const table = dbTable<RuntimeDbRow>(db, "runtime_logs");
+  let b: QueryBuilder<RuntimeDbRow> = table;
+  if (q.level) b = b.where({ level: q.level });
   if (q.minLevel) {
-    const order = ["debug", "info", "warn", "error"];
-    const from = order.indexOf(q.minLevel);
-    if (from >= 0) {
-      const keep = order.slice(from);
-      where.push("level IN (" + keep.map(() => "?").join(",") + ")");
-      params.push(...keep);
-    }
+    const from = LEVELS.indexOf(q.minLevel);
+    if (from >= 0) b = b.where({ level: inList(LEVELS.slice(from)) });
   }
-  if (q.scope) {
-    where.push("scope = ?");
-    params.push(q.scope);
-  }
-  if (q.since) {
-    where.push("ts >= ?");
-    params.push(q.since);
-  }
+  if (q.scope) b = b.where({ scope: q.scope });
+  if (q.since) b = b.where({ ts: gte(q.since) });
   if (q.search) {
-    where.push("(message LIKE ? OR detail LIKE ?)");
-    const like = "%" + q.search + "%";
-    params.push(like, like);
+    const v = like("%" + q.search + "%");
+    b = b.where({ message: v }).orWhere({ detail: v });
   }
-  const clause = where.length ? " WHERE " + where.join(" AND ") : "";
 
-  const totalRow = db.raw.prepare("SELECT COUNT(*) AS n FROM runtime_logs" + clause).get(...bind(params)) as
-    | { n: number }
-    | undefined;
-
+  const total = b.count();
   const limit = Math.max(1, Math.min(500, q.limit ?? 100));
   const offset = Math.max(0, q.offset ?? 0);
-  const rows = db.raw
-    .prepare("SELECT * FROM runtime_logs" + clause + " ORDER BY id DESC LIMIT ? OFFSET ?")
-    .all(...bind([...params, limit, offset])) as unknown as RuntimeLogRow[];
+  const rows = b.orderBy("id", "desc").limit(limit).offset(offset).find() as unknown as RuntimeLogRow[];
 
-  return { rows, total: totalRow?.n ?? 0 };
+  return { rows, total };
 }
-

@@ -1,7 +1,7 @@
 import { sendJson } from "#core/http/respond";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AdminDeps } from "./types.ts";
-import { dbQuery, isSafeTransport } from "./db.ts";
+import type { AdminDeps } from "#core/admin/types";
+import { dbQuery, isSafeTransport } from "#core/admin/db";
 
 /**
  * 面板「数据库」页的执行入口。

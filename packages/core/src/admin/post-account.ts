@@ -4,8 +4,8 @@ import { clampInt } from "#core/utils";
 import { fetchOauthProfile, profileLabel } from "#core/pool/profile";
 import type { Account } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { asBool, publicAccount, str } from "./views.ts";
-import type { AdminDeps } from "./types.ts";
+import { asBool, publicAccount, str } from "#core/admin/views";
+import type { AdminDeps } from "#core/admin/types";
 
 /** account.* 与 oauth.* 的 POST 动作。处理了返回 true，没处理返回 false */
 export async function postAccount(

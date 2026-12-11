@@ -10,9 +10,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openDatabase } from "../src/store/db.ts";
-import { createMetrics, warmMetrics } from "../src/store/metrics.ts";
-import { dbTable } from "../src/store/orm/index.ts";
+import { openDatabase } from "#core/store/db";
+import { createMetrics, warmMetrics } from "#core/store/metrics";
+import { dbTable } from "#core/store/orm/index";
 
 let pass = 0;
 let fail = 0;

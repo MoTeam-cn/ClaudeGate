@@ -1,9 +1,10 @@
 import type { Config, GatewayContext, Logger } from "#core/types";
 import { L } from "#core/i18n/log";
-import { requestRaw } from "../net/request.ts";
+import { dbTable, gte, isNull } from "#core/store/orm/index";
+import { requestRaw } from "#core/net/request";
 
-import type { AlertStore } from "./store.ts";
-import { ALERT_LABELS, type AlertEvent, type AlertKind, type AlertRule } from "./types.ts";
+import type { AlertStore } from "#core/alerts/store";
+import { ALERT_LABELS, type AlertEvent, type AlertKind, type AlertRule } from "#core/alerts/types";
 
 /**
  * 告警引擎。
@@ -52,11 +53,15 @@ export function createAlertEngine(ctx: GatewayContext, store: AlertStore): Alert
   /** 最近窗口内的失败统计 */
   function failures(windowSec: number): { total: number; errors: number; fivexx: number; byAccount: Array<{ id: string; label: string; errors: number }> } {
     const since = Date.now() - windowSec * 1000;
-    const rows = db.raw
-      .prepare(
-        "SELECT account_id, account_label, status, outcome, COUNT(*) AS n FROM request_logs WHERE ts >= ? GROUP BY account_id, account_label, status, outcome"
-      )
-      .all(since) as unknown as Array<{ account_id: string | null; account_label: string | null; status: number | null; outcome: string; n: number }>;
+    const rows = dbTable<Record<string, unknown>>(db, "request_logs")
+      .where({ ts: gte(since) })
+      .groupCountOf(["account_id", "account_label", "status", "outcome"]) as unknown as Array<{
+      account_id: string | null;
+      account_label: string | null;
+      status: number | null;
+      outcome: string;
+      n: number;
+    }>;
 
     let total = 0;
     let errors = 0;
@@ -223,14 +228,15 @@ export function createAlertEngine(ctx: GatewayContext, store: AlertStore): Alert
   }
 
   function state(): AlertEngineState {
-    const openRows = db.raw
-      .prepare("SELECT COUNT(*) AS n FROM alert_events WHERE resolved_at IS NULL")
-      .get() as unknown as { n: number };
+    const events = dbTable<Record<string, unknown>>(db, "alert_events");
     const dayAgo = nowSec() - 86400;
-    const dayRows = db.raw
-      .prepare("SELECT COUNT(*) AS n FROM alert_events WHERE fired_at >= ?")
-      .get(dayAgo) as unknown as { n: number };
-    return { enabled: cfg.alertEnabled, lastRunAt, lastError, open: openRows.n, fired24h: dayRows.n };
+    return {
+      enabled: cfg.alertEnabled,
+      lastRunAt,
+      lastError,
+      open: events.where({ resolved_at: isNull() }).count(),
+      fired24h: events.where({ fired_at: gte(dayAgo) }).count()
+    };
   }
 
   return { start, stop, state, evaluate, test: (id) => send(id, "ClaudeGate 测试消息 · " + new Date().toISOString()) };

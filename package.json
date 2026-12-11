@@ -1,6 +1,6 @@
 {
   "name": "claude-gateway",
-  "version": "1.23.3",
+  "version": "1.24.0",
   "private": true,
   "description": "Anthropic 稳定性网关：一键 OAuth 登录 + Claude Code 头守卫 + Anthropic/OpenAI 双协议转发",
   "engines": {
@@ -15,6 +15,7 @@
     "demo": "node --experimental-strip-types apps/api/scripts/demo.ts",
     "start:bun": "bun apps/api/src/server.ts",
     "dev": "npm -w @claudegate/api run dev",
+    "check:rules": "node scripts/check-rules.mjs",
     "typecheck": "npm -w @claudegate/core run typecheck",
     "typecheck:api": "cd apps/api && tsc --noEmit",
     "typecheck:web": "npm -w @claudegate/web run typecheck",

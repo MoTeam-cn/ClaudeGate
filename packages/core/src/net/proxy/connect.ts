@@ -2,8 +2,8 @@ import net from "node:net";
 import tls from "node:tls";
 import http from "node:http";
 import type { Duplex } from "node:stream";
-import type { ProxySpec } from "./spec.ts";
-import { socks5Connect } from "./socks5.ts";
+import type { ProxySpec } from "#core/net/proxy/spec";
+import { socks5Connect } from "#core/net/proxy/socks5";
 
 /** 经代理建连：http/https 走 CONNECT，socks5 走握手 */
 

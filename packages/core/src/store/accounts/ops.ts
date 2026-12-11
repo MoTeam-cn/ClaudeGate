@@ -1,4 +1,4 @@
-import { dbTable, gt, inList, isNull, lte } from "#core/store/orm/index";
+import { dbTable, isNull, lte, notNull } from "#core/store/orm/index";
 import { bind } from "#core/store/db";
 import type { Database } from "#core/store/db";
 import { newDeviceId } from "#core/userid";
@@ -66,12 +66,8 @@ export function createAccountOps(db: Database) {
   }
 
   function countByStatus(): Record<string, number> {
-    const rows = raw.prepare("SELECT status, COUNT(*) AS n FROM accounts GROUP BY status").all() as unknown as Array<{
-      status: string;
-      n: number;
-    }>;
     const out: Record<string, number> = {};
-    for (const r of rows) out[r.status] = r.n;
+    for (const g of acc.groupCount("status")) out[String(g.key)] = g.n;
     return out;
   }
 
@@ -95,20 +91,28 @@ export function createAccountOps(db: Database) {
   }
 
   function reviveDue(nowSec: number): number {
-    const r = raw
-      .prepare(
-        "UPDATE accounts SET status = 'active', exhausted_until = NULL, exhausted_reason = NULL, error_count = 0, last_error = NULL, updated_at = ? " +
-          "WHERE status = 'exhausted' AND (exhausted_until IS NULL OR exhausted_until <= ?)"
-      )
-      .run(...bind([Math.floor(Date.now() / 1000), nowSec]));
-    return Number(r.changes);
+    /*
+     * 解封两类号：没记时间的（老数据）和到期了的。
+     * 「无时间 或 已到期」是一组 OR，builder 会整体加括号，
+     * 不会被前面的 status = 'exhausted' 吃掉。
+     */
+    return acc
+      .where({ status: "exhausted" })
+      .where({ exhausted_until: isNull() })
+      .orWhere({ exhausted_until: lte(nowSec) })
+      .update({
+        status: "active",
+        exhausted_until: null,
+        exhausted_reason: null,
+        error_count: 0,
+        last_error: null,
+        updated_at: nowSec
+      });
   }
 
   /** 取这个号的 device_id；没有就生成一个并落库，之后固定不变 */
   function ensureDeviceId(id: string): string {
-    const row = raw.prepare("SELECT device_id FROM accounts WHERE id = ?").get(...bind([id])) as
-      | { device_id: string | null }
-      | undefined;
+    const row = acc.where({ id }).first();
     if (row?.device_id) return row.device_id;
     const fresh = newDeviceId();
     acc.where({ id }).update({ device_id: fresh, updated_at: nowSec() });
@@ -123,10 +127,8 @@ export function createAccountOps(db: Database) {
    * 比一开始就统一更可疑。想指定用哪个号，走 account.shareDevice。
    */
   function firstDeviceId(): string | null {
-    const row = raw
-      .prepare("SELECT device_id FROM accounts WHERE device_id IS NOT NULL AND device_id <> '' ORDER BY created_at ASC LIMIT 1")
-      .get() as { device_id: string } | undefined;
-    return row ? row.device_id : null;
+    const row = acc.where({ device_id: notNull() }).orderBy("created_at").first();
+    return row?.device_id ? row.device_id : null;
   }
 
   /**
@@ -139,31 +141,26 @@ export function createAccountOps(db: Database) {
    * 多人共用一个号池时必然撞上，所以在这里钉住。
    */
   function ensureCcVersion(id: string, seen: string | null): string {
-    const row = raw.prepare("SELECT cc_version FROM accounts WHERE id = ?").get(...bind([id])) as
-      | { cc_version: string | null }
-      | undefined;
+    const row = acc.where({ id }).first();
     const stored = row?.cc_version ?? null;
     const { use, update } = pickVersion(stored, seen);
-    if (update) {
-      raw
-        .prepare("UPDATE accounts SET cc_version = ?, updated_at = ? WHERE id = ?")
-        .run(...bind([use, Math.floor(Date.now() / 1000), id]));
-    }
+    if (update) acc.where({ id }).update({ cc_version: use, updated_at: nowSec() });
     return use;
   }
 
   function clearExhausted(id: string): void {
-    raw
-      .prepare(
-        "UPDATE accounts SET status = 'active', exhausted_until = NULL, exhausted_reason = NULL, error_count = 0, last_error = NULL, updated_at = ? WHERE id = ?"
-      )
-      .run(...bind([Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({
+      status: "active",
+      exhausted_until: null,
+      exhausted_reason: null,
+      error_count: 0,
+      last_error: null,
+      updated_at: nowSec()
+    });
   }
 
   function saveUsage(id: string, usage: UsageSnapshot): void {
-    raw
-      .prepare("UPDATE accounts SET usage_json = ?, usage_at = ?, updated_at = ? WHERE id = ?")
-      .run(...bind([JSON.stringify(usage), usage.fetchedAt, Math.floor(Date.now() / 1000), id]));
+    acc.where({ id }).update({ usage_json: JSON.stringify(usage), usage_at: usage.fetchedAt, updated_at: nowSec() });
   }
 
   function saveRateLimit(id: string, rl: RateLimitObservation): void {

@@ -1,6 +1,6 @@
 import net from "node:net";
 import dns from "node:dns";
-import type { ProxySpec } from "./spec.ts";
+import type { ProxySpec } from "#core/net/proxy/spec";
 
 /** SOCKS5 握手：RFC 1928 / 1929 的零依赖实现 */
 

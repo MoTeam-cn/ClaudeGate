@@ -1,4 +1,4 @@
-import type { FingerprintMode } from "./account.ts";
+import type { FingerprintMode } from "#core/types/account";
 
 export interface ApiKeyRecord {
   id: string;

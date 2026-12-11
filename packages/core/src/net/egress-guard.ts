@@ -13,8 +13,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { checkEgress } from "./ipcheck.ts";
-import type { EgressCheck } from "./ipcheck.ts";
+import { checkEgress } from "#core/net/ipcheck";
+import type { EgressCheck } from "#core/net/ipcheck";
 import type { Config, Logger } from "#core/types";
 import { L } from "#core/i18n/log";
 

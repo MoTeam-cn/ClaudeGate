@@ -1,4 +1,4 @@
-import type { TableModel } from "./types.ts";
+import type { TableModel } from "#core/store/schema/types";
 
 /**
  * 数据表模型 —— 整个系统**唯一**描述表结构的地方。

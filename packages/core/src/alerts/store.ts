@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { dbTable, gte, isNull } from "#core/store/orm/index";
 import type { Database } from "#core/store/db";
-import { defaultRules, type AlertChannel, type AlertEvent, type AlertKind, type AlertRule } from "./types.ts";
+import { defaultRules, type AlertChannel, type AlertEvent, type AlertKind, type AlertRule } from "#core/alerts/types";
 
 /**
  * 规则的落库与读取。规则很少（十来条），不需要缓存。

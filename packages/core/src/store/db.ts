@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
-import { autoMigrate, BROKEN_MIGRATIONS, MODELS, SCHEMA_VERSION, type MigrationStep } from "./schema/index.ts";
+import { autoMigrate, BROKEN_MIGRATIONS, MODELS, SCHEMA_VERSION, type MigrationStep } from "#core/store/schema/index";
 
 export type SqlValue = string | number | bigint | null | Uint8Array;
 

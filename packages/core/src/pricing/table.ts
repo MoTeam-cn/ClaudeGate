@@ -1,4 +1,4 @@
-import type { ModelPrice, PricingTableFile } from "./types.ts";
+import type { ModelPrice, PricingTableFile } from "#core/pricing/types";
 
 /**
  * 内置价目表。

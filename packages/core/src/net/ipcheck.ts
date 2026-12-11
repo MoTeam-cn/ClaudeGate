@@ -13,8 +13,8 @@
  *   4. 出口 IP 与上次不同                -> warn（上游看到「同一台机器换 IP」正是风控关注的）
  *   5. 拿不到 trace                      -> unknown（不能因为查不出来就拦着不让跑）
  */
-import { requestRaw } from "./request.ts";
-import { describeProxy } from "./proxy.ts";
+import { requestRaw } from "#core/net/request";
+import { describeProxy } from "#core/net/proxy";
 import type { Config } from "#core/types";
 
 export interface EgressProbe {

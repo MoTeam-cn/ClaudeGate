@@ -1,5 +1,5 @@
-import { observeRateLimit } from "./usage.ts";
-import { detectExhaustion } from "./exhaustion.ts";
+import { observeRateLimit } from "#core/pool/usage";
+import { detectExhaustion } from "#core/pool/exhaustion";
 import { safeJson } from "#core/utils";
 import type {
   GatewayContext,

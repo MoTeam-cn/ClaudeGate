@@ -1,8 +1,8 @@
 import path from "node:path";
-import { PROD, DEFAULT_SCOPES, GUARD_MODES, OAUTH_MODES, BORINGSSL_CIPHERS, USER_ID_MODES, TRANSPORT_MODES, DEVICE_ID_MODES } from "./constants.ts";
-import { num, bool, stripSlash } from "./utils.ts";
-import { parseModelLimits } from "./model-limits.ts";
-import type { Config, GuardMode, OAuthMode, LogLevel, LogLocale, StegoMode, ReqIdMode, DeviceIdMode } from "./types.ts";
+import { PROD, DEFAULT_SCOPES, GUARD_MODES, OAUTH_MODES, BORINGSSL_CIPHERS, USER_ID_MODES, TRANSPORT_MODES, DEVICE_ID_MODES } from "#core/constants";
+import { num, bool, stripSlash } from "#core/utils";
+import { parseModelLimits } from "#core/model-limits";
+import type { Config, GuardMode, OAuthMode, LogLevel, LogLocale, StegoMode, ReqIdMode, DeviceIdMode } from "#core/types";
 
 const LOG_LEVELS: readonly LogLevel[] = ["debug", "info", "warn", "error"];
 const STEGO_MODES: readonly StegoMode[] = ["block", "strip", "log", "off"];

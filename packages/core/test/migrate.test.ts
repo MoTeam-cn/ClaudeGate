@@ -9,9 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { autoMigrate, createTableSql, type TableModel } from "../src/store/schema/types.ts";
-import { MODELS, SCHEMA_VERSION } from "../src/store/schema/models.ts";
-import { openDatabase } from "../src/store/db.ts";
+import { autoMigrate, createTableSql, type TableModel } from "#core/store/schema/types";
+import { MODELS, SCHEMA_VERSION } from "#core/store/schema/models";
+import { openDatabase } from "#core/store/db";
 
 let pass = 0;
 let fail = 0;

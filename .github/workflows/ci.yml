@@ -28,6 +28,11 @@ jobs:
       - name: 安装依赖
         run: npm ci
 
+      # 项目红线：业务代码不许手写 SQL、不许跨层相对导入。
+      # 放在类型检查之前 —— 这类问题类型系统看不见。
+      - name: 红线检查
+        run: npm run check:rules
+
       - name: 类型检查
         run: npm run typecheck
 

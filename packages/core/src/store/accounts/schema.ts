@@ -4,7 +4,7 @@ import type {
 
 /** 数据库行与 Account 之间的映射。纯函数，不碰连接。 */
 
-export interface Row {
+export interface Row extends Record<string, unknown> {
   id: string;
   label: string;
   kind: string;

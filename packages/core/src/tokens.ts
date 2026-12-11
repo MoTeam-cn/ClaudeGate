@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import { b64url, nowSec } from "./utils.ts";
-import type { Config, GatewayTokenPayload } from "./types.ts";
+import { b64url, nowSec } from "#core/utils";
+import type { Config, GatewayTokenPayload } from "#core/types";
 
 const PREFIX = "gw1.";
 

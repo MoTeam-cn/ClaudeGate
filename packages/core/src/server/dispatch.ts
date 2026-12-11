@@ -8,8 +8,8 @@ import type {
   ApiKeyStore, ApiRoute, AuthState, Config, LogStore, Logger,
   PublicRoute, QuotaGuard, RequestMeta, RequestTracker, Scheduler
 } from "#core/types";
-import { clientIpOf, isOpenaiPath, protocolOf, shouldLogRequest } from "./helpers.ts";
-import type { Metrics } from "../store/metrics.ts";
+import { clientIpOf, isOpenaiPath, protocolOf, shouldLogRequest } from "#core/server/helpers";
+import type { Metrics } from "#core/store/metrics";
 
 /**
  * 请求分发器的依赖。

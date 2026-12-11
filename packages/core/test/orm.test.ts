@@ -9,10 +9,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openDatabase } from "../src/store/db.ts";
-import { dbTable, dbTableOf, gt, inList, isNull, like, ne } from "../src/store/orm/index.ts";
-import { autoMigrate } from "../src/store/schema/types.ts";
-import { MODELS } from "../src/store/schema/models.ts";
+import { openDatabase } from "#core/store/db";
+import { dbTable, dbTableOf, gt, inList, isNull, like, ne } from "#core/store/orm/index";
+import { autoMigrate } from "#core/store/schema/types";
+import { MODELS } from "#core/store/schema/models";
 
 let pass = 0;
 let fail = 0;
@@ -143,5 +143,16 @@ custom.insert({ id: "x", n: 1 });
 eq("临时模型能用", custom.where({ n: gt(0) }).count(), 1);
 
 db.close();
+
+/* --- where / orWhere 混用：OR 组必须带括号 ---
+   SQL 里 AND 优先级高于 OR，拼错就会得到完全不同的结果集 */
+{
+  const T = dbTable<{ id: string; status: string; kind: string }>(db, "accounts");
+  const sql = T.where({ status: "active" }).orWhere({ status: "error" }).orWhere({ kind: "apikey" }).toSql().sql;
+  ok("OR 组要带括号", sql.includes('WHERE ("status" = ? OR "status" = ? OR "kind" = ?)'));
+  const sql2 = T.where({ status: "active" }).where({ kind: "oauth" }).toSql().sql;
+  ok("AND 连写不加括号", sql2.includes('WHERE "status" = ? AND "kind" = ?'));
+}
+
 console.log("\nPASS " + pass + "   FAIL " + fail);
 process.exit(fail === 0 ? 0 : 1);

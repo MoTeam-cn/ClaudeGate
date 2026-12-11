@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { uuidFrom } from "./utils.ts";
+import { uuidFrom } from "#core/utils";
 
 /**
  * 会话 id 的裁决。

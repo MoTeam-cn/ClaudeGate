@@ -1,4 +1,5 @@
 import type { Database } from "#core/store/db";
+import { dbTable, gte } from "#core/store/orm/index";
 import type { Pricing } from "#core/pricing/index";
 
 /**
@@ -36,7 +37,7 @@ export interface MoneySummary {
   series: Array<{ day: string; microUsd: number; requests: number }>;
 }
 
-interface Row {
+interface Row extends Record<string, unknown> {
   ts: number;
   model: string | null;
   api_key_id: string | null;
@@ -113,13 +114,7 @@ export function summarize(
 ): MoneySummary {
   const now = opts.now ?? Date.now();
   const from = rangeStart(opts.range, now);
-  const rows = db.raw
-    .prepare(
-      "SELECT ts, model, api_key_id, api_key_name, account_id, account_label," +
-        " prompt_tokens, completion_tokens, cache_creation_tokens, cache_read_tokens" +
-        " FROM request_logs WHERE ts >= ? ORDER BY ts"
-    )
-    .all(from) as unknown as Row[];
+  const rows = dbTable<Row>(db, "request_logs").where({ ts: gte(from) }).orderBy("ts").find();
 
   const total = emptyBucket("total", "合计");
   const buckets = new Map<string, MoneyBucket>();

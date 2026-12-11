@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { createAlertStore } from "#core/alerts/store";
 import type { AlertRule } from "#core/alerts/types";
-import type { AdminDeps } from "./types.ts";
+import type { AdminDeps } from "#core/admin/types";
 
 /**
  * 告警 / 风控信号 / 额度洞察 的面板接口。

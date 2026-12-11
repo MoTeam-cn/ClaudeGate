@@ -3,7 +3,7 @@ import { summarize, type GroupBy, type Range } from "#core/analytics/money";
 import type { ModelPrice } from "#core/pricing/index";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { AdminDeps } from "./types.ts";
+import type { AdminDeps } from "#core/admin/types";
 
 /**
  * 定价与账本的面板接口。

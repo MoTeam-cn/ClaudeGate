@@ -3,8 +3,8 @@ import { L } from "#core/i18n/log";
 import { startOAuth, finishOAuth, reloginOAuth } from "#core/oauth-flow";
 import type { UsageSnapshot } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { publicAccount, str } from "./views.ts";
-import type { AdminDeps } from "./types.ts";
+import { publicAccount, str } from "#core/admin/views";
+import type { AdminDeps } from "#core/admin/types";
 
 /**
  * oauth.* 的 POST 动作。处理了返回 true，没处理返回 false。

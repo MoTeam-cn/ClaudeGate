@@ -1,6 +1,6 @@
 import type { Config, ModelLimit } from "#core/types";
-import { DEFAULT_IMAGE_TOKENS, imageBase64, imageTokens, isImageBlock } from "./image.ts";
-import { limitFor } from "./spec.ts";
+import { DEFAULT_IMAGE_TOKENS, imageBase64, imageTokens, isImageBlock } from "#core/model-limits/image";
+import { limitFor } from "#core/model-limits/spec";
 
 /** 输入 token 估算与超限检查 */
 

@@ -2,8 +2,8 @@ import { sendJson } from "#core/http/respond";
 import { L } from "#core/i18n/log";
 import { clampInt } from "#core/utils";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { asBool, publicKey, str, strList } from "./views.ts";
-import type { AdminDeps } from "./types.ts";
+import { asBool, publicKey, str, strList } from "#core/admin/views";
+import type { AdminDeps } from "#core/admin/types";
 
 /** key.* 的 POST 动作。处理了返回 true，没处理返回 false 交给下一个域 */
 export async function postKey(
