@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { getRefresh, reloadTokens, saveSession, type Envelope } from "./client";
+import { getRefresh, getTicket, reloadTokens, saveSession, type Envelope } from "./client";
 
 /**
  * 静默刷新。
@@ -8,8 +8,9 @@ import { getRefresh, reloadTokens, saveSession, type Envelope } from "./client";
  * access 只有 2 小时。过期前用 refresh 换一张新的，用户全程无感。
  * 单飞：并发请求共用同一次刷新 —— 十个请求同时换票等于自己打自己。
  *
- * 用裸 axios 而不是 `http` 实例：这条请求不该被拦截器加上旧票与签名
- * （refresh 票据本身就是凭证）。
+ * 用裸 axios 而不是 `http` 实例：这条请求不该被拦截器做「401 再换票」的递归，
+ * 也不该被签名闸拦住（access 可能刚好过期）。但 access 票还是要**主动带上** ——
+ * 服务端在 refresh 已被别的标签页用掉时，靠它把会话兜回来，见 routes/session.ts。
  */
 let inflight: Promise<boolean> | null = null;
 
@@ -18,7 +19,11 @@ async function exchange(rt: string): Promise<boolean> {
     const res = await axios.post<Envelope<{ token: string; expiresAt: number; refreshToken?: string }>>(
       "/api/session/refresh",
       { refreshToken: rt },
-      { timeout: 15000 }
+      {
+        timeout: 15000,
+        /* access 可能已过期 —— 过期了服务端也认，它只在「refresh 已被消费」时才看一眼 */
+        headers: { authorization: "Bearer " + getTicket() }
+      }
     );
     const d = res.data?.data;
     if (!d?.token) return false;

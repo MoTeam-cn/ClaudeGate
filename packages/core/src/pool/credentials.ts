@@ -37,9 +37,6 @@ export function createCredentialManager(cfg: Config, log: Logger, accounts: Acco
     try {
       const tok = await refreshUpstream(cfg, {
         kind: "oauth",
-        /* 旧 access_token 带上：令牌端点部分场景要求请求本身「已登录」，
-           只发 refresh_token 会回 UNAUTHORIZED（未登录或会话已过期） */
-        access_token: account.accessToken ?? undefined,
         refresh_token: account.refreshToken ?? undefined,
         client_id: account.clientId ?? undefined,
         scope: account.scope ?? undefined

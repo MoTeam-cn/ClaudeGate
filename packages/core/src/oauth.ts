@@ -108,16 +108,13 @@ export async function refreshUpstream(cfg: Config, cred: Credential): Promise<To
     scope
   };
   /*
-   * 旧 access_token 还在就一起带上。
-   *
-   * 实测：令牌端点在部分场景要求请求本身是「已登录」的 —— 只有 refresh_token
-   * 没有 access_token 时回 UNAUTHORIZED「未登录或会话已过期」。
-   * 真 Claude Code 刷新时也带着旧的 access_token（二进制里能对上）。
-   * 过期的旧 token 不影响换新 —— 服务端认的是 refresh_token，这里只是过登录这道门。
+   * 头跟真 Claude Code 逐字一致：只发 Content-Type，**不带 Authorization**。
+   * 对照过二进制里刷新那段（grant_type:"refresh_token"...{headers:{"Content-Type":"application/json"}}）。
+   * 实测复核：不带任何 Authorization 直接打令牌端点，回的是
+   * 400 {"error":"invalid_grant"}，说明它压根不看这个头，只看 refresh_token 本身。
+   * 多带一个真客户端不发的头反而破坏指纹一致性，所以这里刻意不加。
    */
-  const headers: Record<string, string> = {};
-  if (cred.access_token) headers.authorization = "Bearer " + cred.access_token;
-  const r = await postJson(cfg, cfg.oauthTokenUrl, body, headers);
+  const r = await postJson(cfg, cfg.oauthTokenUrl, body);
   if (!r.ok || !r.data || typeof r.data.access_token !== "string") {
     throw new Error(tokenError("刷新令牌", r.status, r.text));
   }

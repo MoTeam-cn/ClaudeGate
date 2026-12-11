@@ -19,7 +19,7 @@ import type { FastifyRequest } from "fastify";
  *
  * 仍然保留的关键性质：
  *   · 票据不是密钥本身 —— 它是 HMAC 签出来的派生值，改不了、也推不出密钥
- *   · 12 小时过期，剩不到 2 小时自动续期（滑动窗口）
+ *   · access 2 小时过期，剩不到 20 分钟自动续期（滑动窗口）
  *   · 票据里带会话「代次」，登出/换密钥就把代次 +1，**所有**旧票据立刻作废；
  *     不然只清客户端手里的那一份，被拷走的副本在过期前照样能用
  *   · 签名密钥是网关的 data/secret，删掉它重启等于全清
@@ -129,6 +129,11 @@ export interface Sessions {
   shouldRenew(req: FastifyRequest): boolean;
   /** 用 refresh 换一组新票据；无效就 null */
   refresh(raw: string): Issued | null;
+  /**
+   * 这张 refresh 票签名/代次/有效期都对，只是已被消费（多标签页抢票）。
+   * 调用方可以据此改用 access 兜底，而不是直接把用户踢下线。
+   */
+  staleRefresh(raw: string): boolean;
   /** 让**所有**已发出的票据立刻作废 */
   revokeAll(): void;
 }
@@ -241,6 +246,18 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     return issue();
   }
 
+  /**
+   * 这张 refresh 票本身是真的（签名对、代次对、没过期），只是 jti 已经被用掉了。
+   *
+   * 这是多标签页抢票的典型状态：A 标签先换新票（jti 轮换），B 标签手里的那张
+   * 就变成「真票但已被消费」。这时候直接 401 会把一个**还带着有效 access 的会话**
+   * 踢下线 —— 用户看到的就是莫名其妙的「会话已过期」。
+   * 调用方拿到 true 就可以退而用 access 票兜底，见 routes/session.ts。
+   */
+  function staleRefresh(raw: string): boolean {
+    return parse(raw, "refresh") !== null;
+  }
+
   function read(req: FastifyRequest): Payload | null {
     return parse(tokenFrom(req), "access");
   }
@@ -265,7 +282,7 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     return { token: a.token, expiresAt: a.exp };
   }
 
-  return { issue, renewAccess, read, verify, shouldRenew, refresh, revokeAll };
+  return { issue, renewAccess, read, verify, shouldRenew, refresh, staleRefresh, revokeAll };
 }
 
 /** 供前端显示的 TTL（秒） */

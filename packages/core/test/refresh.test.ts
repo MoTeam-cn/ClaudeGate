@@ -41,6 +41,8 @@ let tokenCalls = 0;
 let tokenStatus = 200;
 let lastTokenBody = "";
 let lastAuthHeader = "";
+/** 每一次刷新请求都查一遍：带了 Authorization 就记一笔，最后断言 0 笔 */
+let authHeaderLeaks = 0;
 
 const tokenServer = http.createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -50,15 +52,10 @@ const tokenServer = http.createServer((req, res) => {
     lastTokenBody = Buffer.concat(chunks).toString("utf8");
     lastAuthHeader = req.headers.authorization ?? "";
     /*
-     * 模拟上游：完全不带 Authorization 的刷新请求按「未登录」拒掉。
-     * 注意测试里故意拒绝的号带的可能是 f_at / 旧票 —— 只要带了 Bearer 就放行到 tokenStatus 分支，
-     * 否则那几个「上游拒绝」的场景永远测不到。
+     * 断言刷新请求**不带** Authorization —— 真 Claude Code 就只发 Content-Type。
+     * 多带一个它不发的头等于自报家门，这里主动锁死。
      */
-    if (!lastAuthHeader.startsWith("Bearer ")) {
-      res.writeHead(401, { "content-type": "application/json" });
-      res.end(JSON.stringify({ code: "UNAUTHORIZED", msg: "未登录或会话已过期" }));
-      return;
-    }
+    if (lastAuthHeader) authHeaderLeaks++;
     if (tokenStatus !== 200) {
       res.writeHead(tokenStatus, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "invalid_grant", error_description: "mock rejection" }));
@@ -166,8 +163,8 @@ eq("scanned 是号池总数", swept.scanned, 8);
 /* 快到期 1 + 停用 1 + 保活 1（8 天没换过票）：禁用的不刷，「刚换过票」的也不刷 */
 eq("刷了 3 个（快到期 + 停用 + 保活）", swept.refreshed, 3);
 eq("令牌端点被打三次", tokenCalls, 3);
-ok("刷新请求带了 Authorization（Bearer 旧 access_token）", lastAuthHeader.startsWith("Bearer "),
-  "got=" + JSON.stringify(lastAuthHeader));
+ok("刷新请求没有 Authorization（与真 Claude Code 一致）", authHeaderLeaks === 0,
+  "泄漏 " + authHeaderLeaks + " 次，最后一次=" + JSON.stringify(lastAuthHeader));
 ok("刷的是即将过期的那个", swept.results.some((r) => r.id === expiring.id && r.ok));
 
 const afterExpiring = gw.accounts.get(expiring.id)!;

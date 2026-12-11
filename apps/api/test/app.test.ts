@@ -190,6 +190,38 @@ ok("同时发了 refresh", typeof loginBody.data.refreshToken === "string" && lo
 ok("没有发 Cookie（改用独立请求头）", !/set-cookie/i.test(logged.text));
 
 SESSION = loginBody.data.token;
+
+/* ================= A0b. 静默续期：refresh 被抢用时靠 access 兜回来 =================
+   多个标签页共用一个 refresh，它是**一次性的**：A 换新票就把 jti 轮换了，
+   B 手里那张立刻变成「真票但已被消费」。以前这里直接 401 → 用户被莫名踢下线。
+   现在只要请求自带一张有效 access，就再发一对新票。 */
+console.log("\n=== A0b. 静默续期 ===");
+const rt1 = (JSON.parse(logged.text) as { data: { refreshToken: string } }).data.refreshToken;
+const firstRefresh = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } });
+eq("正常换票 200", firstRefresh.status, 200);
+const afterFirst = JSON.parse(firstRefresh.text) as { data: { token: string; refreshToken: string; recovered: boolean } };
+eq("不是兜底路径", afterFirst.data.recovered, false);
+
+/* 拿**已经被消费**的 rt1 再换一次：模拟第二个标签页 */
+const replay = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } });
+eq("旧 refresh 重放 200（access 有效，兜底）", replay.status, 200);
+const replayBody = JSON.parse(replay.text) as { data: { token: string; refreshToken: string; recovered: boolean } };
+eq("标记为兜底路径", replayBody.data.recovered, true);
+ok("兜底也发了新 refresh", replayBody.data.refreshToken !== rt1 && replayBody.data.refreshToken.startsWith("r1."));
+eq("兜底发的新 access 可用",
+  (await plain("/api/overview", { headers: { authorization: "Bearer " + replayBody.data.token } })).status, 200);
+
+/* 没有 access 票时，旧 refresh 一律 401（不能靠它无限续命） */
+eq("旧 refresh + 无 access 票 401",
+  (await plain("/api/session/refresh", {
+    method: "POST", body: { refreshToken: rt1 }, headers: { authorization: "" }
+  })).status, 401);
+/* 伪造票：签名都不对，兜底也不能放行 */
+eq("乱码 refresh + 有效 access 401",
+  (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "r1.zzzz.yyyy" } })).status, 401);
+eq("空 refresh 400",
+  (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "" } })).status, 400);
+
 eq("带上票据就能读", (await plain("/api/overview")).status, 200);
 
 /* x-cg-token 作为 Authorization 的兼容写法 */
