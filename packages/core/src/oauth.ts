@@ -107,7 +107,17 @@ export async function refreshUpstream(cfg: Config, cred: Credential): Promise<To
     client_id: cred.client_id ?? cfg.oauthClientId,
     scope
   };
-  const r = await postJson(cfg, cfg.oauthTokenUrl, body);
+  /*
+   * 旧 access_token 还在就一起带上。
+   *
+   * 实测：令牌端点在部分场景要求请求本身是「已登录」的 —— 只有 refresh_token
+   * 没有 access_token 时回 UNAUTHORIZED「未登录或会话已过期」。
+   * 真 Claude Code 刷新时也带着旧的 access_token（二进制里能对上）。
+   * 过期的旧 token 不影响换新 —— 服务端认的是 refresh_token，这里只是过登录这道门。
+   */
+  const headers: Record<string, string> = {};
+  if (cred.access_token) headers.authorization = "Bearer " + cred.access_token;
+  const r = await postJson(cfg, cfg.oauthTokenUrl, body, headers);
   if (!r.ok || !r.data || typeof r.data.access_token !== "string") {
     throw new Error(tokenError("刷新令牌", r.status, r.text));
   }
