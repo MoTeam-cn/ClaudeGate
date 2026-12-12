@@ -49,16 +49,16 @@ export function registerSessionRoutes(
 
   /*
    * 静默续期：access 过期前，前端拿 refresh 换一张新的。
-   * 这个端点必须免鉴权（access 已经过期了才来换），但 refresh 本身是签过名、
-   * 带代次的，登出后立刻失效。
+   * 这个端点必须免鉴权（access 已经过期了才来换），但 refresh 自己就是凭证。
    *
-   * ===== 两条兜底，都是为了「别把人莫名踢下线」 =====
+   * ===== 消费即吊销，没有任何宽限 =====
    *
-   * 1. **宽限重放**：票刚被消费过、10 分钟内又来了同一张 —— 多半是换票成功
-   *    但响应丢了，或者两个标签页同时换。store 直接放行（via="grace"）。
-   * 2. **access 兜底**：票是真的但不在有效名单里（比如另一个设备登出过），
-   *    而请求**自带一张有效 access**，说明这个会话本来就是登录状态，再发一对。
-   *    只在 reason="unknown" 时生效 —— 过期/代次不符/签名不对一律 401。
+   * refresh 一次性：换一次就作废，重放一律 401。中间试过给 10 分钟宽限，
+   * 那是错的 —— 重放会再发一对新票，等于把一张本该作废的旧票变成了
+   * 「10 分钟内无限续」的永久后门（实测重放 10 次换来 10 张不同的 30 天票）。
+   *
+   * 多标签页不靠宽限期兜：前端换票失败会重读 localStorage 拿别人的新票重试
+   * （apps/web/src/api/refresh.ts），失败后各标签页自然收敛到同一张票。
    *
    * 拒绝时按原因给不同的 code，日志里也写一行：以前四种原因全回
    * UNAUTHORIZED，出了事只能猜。
@@ -70,32 +70,20 @@ export function registerSessionRoutes(
 
     const r = sessions.refresh(raw);
     if (r.ok) {
-      runtime.log.info(
-        "session refreshed (" + r.via + ") from " + String(req.ip ?? "?")
-      );
       return ok(req, {
         token: r.issued.token,
         expiresAt: r.issued.expiresAt,
         refreshToken: r.issued.refreshToken,
         refreshExpiresAt: r.issued.refreshExpiresAt,
-        /* grace = 这次是宽限放行；前端据此知道换票链路刚才丢过包 */
-        recovered: r.via === "grace",
         version
       });
     }
 
-    /* 票是真的、只是不在名单里：看看请求有没有带有效的 access */
-    if (r.reason === "unknown" && sessions.verify(req)) {
-      const issued = sessions.issue();
-      runtime.log.info("session refresh recovered by access ticket from " + String(req.ip ?? "?"));
-      return ok(req, {
-        token: issued.token,
-        expiresAt: issued.expiresAt,
-        refreshToken: issued.refreshToken,
-        refreshExpiresAt: issued.refreshExpiresAt,
-        recovered: true,
-        version
-      });
+    /* 重放要单独告警：正常使用不会触发，触发基本都是票被复制出去了 */
+    if (r.reason === "replay") {
+      runtime.log.warn(
+        "refresh token replay detected from " + String(req.ip ?? "?") + " rid=" + String(req.cgRid ?? "-")
+      );
     }
 
     /*
@@ -106,6 +94,7 @@ export function registerSessionRoutes(
     const code =
       r.reason === "expired" ? "REFRESH_EXPIRED"
         : r.reason === "revoked" ? "REFRESH_REVOKED"
+        : r.reason === "replay" ? "REFRESH_REPLAY"
         : r.reason === "unknown" ? "REFRESH_STALE"
         : "REFRESH_INVALID";
     runtime.log.warn(

@@ -28,6 +28,7 @@ const MESSAGES: Record<ApiLocale, Record<string, string>> = {
     REFRESH_EXPIRED: "登录已过期，请重新登录",
     REFRESH_REVOKED: "这个登录已被登出或密钥已更换，请重新登录",
     REFRESH_STALE: "这次续期来晚了，请刷新页面重试",
+    REFRESH_REPLAY: "这个续期凭证已经被使用过，请重新登录",
     REFRESH_INVALID: "续期凭证无效，请重新登录",
     ACCOUNT_NOT_FOUND: "账号不存在",
     KEY_NOT_FOUND: "Key 不存在"
@@ -48,6 +49,7 @@ const MESSAGES: Record<ApiLocale, Record<string, string>> = {
     REFRESH_EXPIRED: "Session expired — sign in again",
     REFRESH_REVOKED: "You were signed out or the key changed — sign in again",
     REFRESH_STALE: "This renewal came too late — reload the page",
+    REFRESH_REPLAY: "This renewal credential was already used — sign in again",
     REFRESH_INVALID: "Invalid renewal credential — sign in again",
     ACCOUNT_NOT_FOUND: "Account not found",
     KEY_NOT_FOUND: "Key not found"

@@ -76,12 +76,12 @@ export interface SessionStore {
   /** 登记一张新的 refresh 票；只追加，不踢掉别的设备/标签页 */
   registerJti(jti: string): void;
   /**
-   * 一次性消费一张 refresh 票。
-   *   "fresh" —— 第一次用，正常换票
-   *   "grace" —— 刚被消费过、还在宽限期内（响应可能没送到客户端），放行
-   *   null    —— 不认
+   * 一次性消费一张 refresh 票 —— **消费即吊销**。
+   *   "fresh"  —— 第一次用，正常换票
+   *   "replay" —— 这张票已经被消费过（重放，通常意味着票被复制出去了）
+   *   null     —— 不认
    */
-  consumeJti(jti: string): "fresh" | "grace" | null;
+  consumeJti(jti: string): "fresh" | "replay" | null;
   /** 清空所有 refresh 票（登出时配合 bump()） */
   clearJtis(): void;
 }
@@ -94,11 +94,13 @@ export type RefreshFail =
   | "revoked"
   /** 签名/格式不对 */
   | "invalid"
-  /** 票是真的，但不在这组有效票里（别的设备登出、或用完已超宽限期） */
-  | "unknown";
+  /** 票是真的，但不在有效名单里（别的设备登出过等） */
+  | "unknown"
+  /** 这张票已经被消费过 —— 重放。消费即吊销，没有任何宽限窗口 */
+  | "replay";
 
 export type RefreshResult =
-  | { ok: true; issued: Issued; via: "fresh" | "grace" }
+  | { ok: true; issued: Issued }
   | { ok: false; reason: RefreshFail };
 
 export interface Sessions {
@@ -227,9 +229,10 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
   function refresh(raw: string): RefreshResult {
     const r = parseDetailed(raw, "refresh");
     if (!("p" in r)) return { ok: false, reason: r.reason };
-    const via = store.consumeJti(r.p.n ?? "");
-    if (!via) return { ok: false, reason: "unknown" };
-    return { ok: true, issued: issue(), via };
+    const consumed = store.consumeJti(r.p.n ?? "");
+    if (consumed === "replay") return { ok: false, reason: "replay" };
+    if (!consumed) return { ok: false, reason: "unknown" };
+    return { ok: true, issued: issue() };
   }
 
   function read(req: FastifyRequest): Payload | null {

@@ -191,34 +191,38 @@ ok("没有发 Cookie（改用独立请求头）", !/set-cookie/i.test(logged.tex
 
 SESSION = loginBody.data.token;
 
-/* ================= A0b. 静默续期：refresh 被抢用时靠 access 兜回来 =================
-   多个标签页共用一个 refresh，它是**一次性的**：A 换新票就把 jti 轮换了，
-   B 手里那张立刻变成「真票但已被消费」。以前这里直接 401 → 用户被莫名踢下线。
-   现在只要请求自带一张有效 access，就再发一对新票。 */
+/* ================= A0b. 静默续期：消费即吊销 =================
+   refresh 是**一次性**的：换一次就作废，重放一律 401，没有宽限窗口。
+   以前试过给 10 分钟宽限，结果一张旧票能在 10 分钟内反复换出新的 30 天票
+   （等于永久后门），已撤销。多标签页靠前端重读 localStorage 重试，不靠服务端放行。 */
 console.log("\n=== A0b. 静默续期 ===");
 const rt1 = (JSON.parse(logged.text) as { data: { refreshToken: string } }).data.refreshToken;
 const firstRefresh = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } });
 eq("正常换票 200", firstRefresh.status, 200);
-const afterFirst = JSON.parse(firstRefresh.text) as { data: { token: string; refreshToken: string; recovered: boolean } };
-eq("不是兜底路径", afterFirst.data.recovered, false);
+const afterFirst = JSON.parse(firstRefresh.text) as { data: { token: string; refreshToken: string } };
+ok("换出了新票", afterFirst.data.refreshToken !== rt1 && afterFirst.data.refreshToken.startsWith("r1."));
 
-/* 拿**已经被消费**的 rt1 再换一次：模拟第二个标签页 */
+/* 拿**已经被消费**的 rt1 再来一次：必须被拒，且不能发出任何新票 */
 const replay = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } });
-eq("旧 refresh 重放 200（access 有效，兜底）", replay.status, 200);
-const replayBody = JSON.parse(replay.text) as { data: { token: string; refreshToken: string; recovered: boolean } };
-eq("标记为兜底路径", replayBody.data.recovered, true);
-ok("兜底也发了新 refresh", replayBody.data.refreshToken !== rt1 && replayBody.data.refreshToken.startsWith("r1."));
-eq("兜底发的新 access 可用",
-  (await plain("/api/overview", { headers: { authorization: "Bearer " + replayBody.data.token } })).status, 200);
+eq("旧 refresh 重放 401（消费即吊销）", replay.status, 401);
+const replayBody = JSON.parse(replay.text) as { code: string; data: unknown };
+eq("重放给 REFRESH_REPLAY", replayBody.code, "REFRESH_REPLAY");
+eq("重放不返回任何票据", replayBody.data, null);
+/* 带着有效 access 也不行 —— 不允许用 access 换出新的长期票 */
+eq("旧 refresh + 有效 access 仍然 401",
+  (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } })).status, 401);
 
-/* 宽限期内的重放不需要 access 也放行 —— 这条兜的是「响应丢了」，不是「票被偷了」 */
-eq("宽限重放不需要 access 票",
-  (await plain("/api/session/refresh", {
-    method: "POST", body: { refreshToken: rt1 }, headers: { authorization: "" }
-  })).status, 200);
-/* 伪造票：签名都不对，任何兜底都不能放行 */
+/* 连续重放不能换来任何新票（这条就是防「无限刷新」的回归测试） */
+let minted = 0;
+for (let i = 0; i < 5; i++) {
+  const r = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: rt1 } });
+  if (r.status === 200) minted++;
+}
+eq("重放 5 次一张新票都没发", minted, 0);
+
+/* 伪造票：签名都不对，任何情况都不能放行 */
 const forged = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "r1.zzzz.yyyy" } });
-eq("乱码 refresh + 有效 access 401", forged.status, 401);
+eq("乱码 refresh 401", forged.status, 401);
 eq("乱码给 REFRESH_INVALID", (JSON.parse(forged.text) as { code: string }).code, "REFRESH_INVALID");
 eq("空 refresh 400",
   (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "" } })).status, 400);
