@@ -173,4 +173,10 @@ ok("pre.js 暴露 __cgPreReady", pre.includes("__cgPreReady"));
 
 console.log("\nPASS " + pass + "   FAIL " + fail);
 await app.close();
-process.exit(fail === 0 ? 0 : 1);
+/*
+ * 不用 process.exit()：Windows 上从异步上下文里硬退会和 libuv 的
+ * handle 关闭撞车（uv async.c 的断言），断言一挂退出码就是 127，
+ * 表现为「断言全 PASS 但 npm run test:api 失败」。
+ * 只设 exitCode，让事件循环自然排空。
+ */
+process.exitCode = fail === 0 ? 0 : 1;

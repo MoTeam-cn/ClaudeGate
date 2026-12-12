@@ -73,48 +73,33 @@ export interface Issued {
 export interface SessionStore {
   gen(): number;
   bump(): number;
-  /** 当前唯一有效的 refresh 的 jti（空串 = 没有） */
-  refreshJti(): string;
-  /** 换成新的 jti（登记新 refresh 时用） */
-  setRefreshJti(jti: string): void;
+  /** 登记一张新的 refresh 票；只追加，不踢掉别的设备/标签页 */
+  registerJti(jti: string): void;
   /**
-   * 一次性消费：jti 与登记的一致就把它清掉并返回 true，否则 false。
-   * 单进程内是同步的，不存在竞态 —— 这就是「refresh 只能用一次」的落点。
+   * 一次性消费一张 refresh 票。
+   *   "fresh" —— 第一次用，正常换票
+   *   "grace" —— 刚被消费过、还在宽限期内（响应可能没送到客户端），放行
+   *   null    —— 不认
    */
-  consumeRefreshJti(jti: string): boolean;
+  consumeJti(jti: string): "fresh" | "grace" | null;
+  /** 清空所有 refresh 票（登出时配合 bump()） */
+  clearJtis(): void;
 }
 
-export function createSettingsSessionStore(settings: {
-  get(key: string, fallback?: string): string | undefined;
-  set(key: string, value: string): void;
-}): SessionStore {
-  const KEY = "sessionGen";
-  const JTI = "sessionRefreshJti";
-  const read = (): number => {
-    const raw = Number(settings.get(KEY, "1") ?? "1");
-    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1;
-  };
-  return {
-    gen: read,
-    bump(): number {
-      const next = read() + 1;
-      settings.set(KEY, String(next));
-      return next;
-    },
-    refreshJti(): string {
-      return settings.get(JTI, "") ?? "";
-    },
-    setRefreshJti(jti: string): void {
-      settings.set(JTI, jti);
-    },
-    consumeRefreshJti(jti: string): boolean {
-      const current = settings.get(JTI, "") ?? "";
-      if (!jti || !current || current !== jti) return false;
-      settings.set(JTI, "");
-      return true;
-    }
-  };
-}
+/** refresh 票为什么被拒 —— 这四种要分得清，否则排查只能靠猜 */
+export type RefreshFail =
+  /** 过期了（超过 30 天） */
+  | "expired"
+  /** 代次对不上：登出过、或换过管理员密钥 */
+  | "revoked"
+  /** 签名/格式不对 */
+  | "invalid"
+  /** 票是真的，但不在这组有效票里（别的设备登出、或用完已超宽限期） */
+  | "unknown";
+
+export type RefreshResult =
+  | { ok: true; issued: Issued; via: "fresh" | "grace" }
+  | { ok: false; reason: RefreshFail };
 
 export interface Sessions {
   /** 发一组新票（access + refresh），并让之前的 refresh 失效 */
@@ -127,13 +112,8 @@ export interface Sessions {
   verify(req: FastifyRequest): boolean;
   /** 票据快到期了吗（该续期） */
   shouldRenew(req: FastifyRequest): boolean;
-  /** 用 refresh 换一组新票据；无效就 null */
-  refresh(raw: string): Issued | null;
-  /**
-   * 这张 refresh 票签名/代次/有效期都对，只是已被消费（多标签页抢票）。
-   * 调用方可以据此改用 access 兜底，而不是直接把用户踢下线。
-   */
-  staleRefresh(raw: string): boolean;
+  /** 用 refresh 换一组新票据；失败时带上原因，便于日志和面板区分 */
+  refresh(raw: string): RefreshResult;
   /** 让**所有**已发出的票据立刻作废 */
   revokeAll(): void;
 }
@@ -194,7 +174,7 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
   function issue(): Issued {
     const a = mint(PREFIX, "access", TTL_SEC);
     const r = mint(PREFIX_REFRESH, "refresh", REFRESH_TTL_SEC);
-    store.setRefreshJti(r.jti);
+    store.registerJti(r.jti);
     return {
       token: a.token,
       expiresAt: a.exp,
@@ -203,32 +183,37 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     };
   }
 
-  /** 解析 + 验签 + 验代次 + 验类型 */
-  function parse(raw: string, typ: "access" | "refresh"): Payload | null {
-    if (!raw) return null;
+  /** 解析 + 验签 + 验代次 + 验类型；失败要说清楚是哪一种 */
+  function parseDetailed(raw: string, typ: "access" | "refresh"): { p: Payload } | { reason: RefreshFail } {
+    if (!raw) return { reason: "invalid" };
     const parts = raw.split(".");
-    if (parts.length !== 3) return null;
+    if (parts.length !== 3) return { reason: "invalid" };
     const wantPrefix = typ === "access" ? PREFIX : PREFIX_REFRESH;
-    if (parts[0] !== wantPrefix) return null;
+    if (parts[0] !== wantPrefix) return { reason: "invalid" };
 
     const body = parts[1] ?? "";
     const want = sign(key, body);
     const got = parts[2] ?? "";
-    if (got.length !== want.length) return null;
-    if (!crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return null;
+    if (got.length !== want.length) return { reason: "invalid" };
+    if (!crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return { reason: "invalid" };
 
     try {
       const p = JSON.parse(fromB64url(body).toString("utf8")) as Payload;
-      if (p.v !== 1 || typeof p.exp !== "number" || typeof p.sub !== "string") return null;
-      if (p.exp <= nowSec()) return null;
+      if (p.v !== 1 || typeof p.exp !== "number" || typeof p.sub !== "string") return { reason: "invalid" };
+      if (p.exp <= nowSec()) return { reason: "expired" };
       /* 代次对不上 = 这一波会话已经被登出作废了 */
-      if (p.gen !== store.gen()) return null;
+      if (p.gen !== store.gen()) return { reason: "revoked" };
       /* 老票据没有 typ；只有 refresh 需要严格匹配 */
-      if (typ === "refresh" && p.typ !== "refresh") return null;
-      return p;
+      if (typ === "refresh" && p.typ !== "refresh") return { reason: "invalid" };
+      return { p };
     } catch {
-      return null;
+      return { reason: "invalid" };
     }
+  }
+
+  function parse(raw: string, typ: "access" | "refresh"): Payload | null {
+    const r = parseDetailed(raw, typ);
+    return "p" in r ? r.p : null;
   }
 
   /**
@@ -239,23 +224,12 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
    * 就对不上了。不这么做的话 refresh 成了 30 天可无限重放的长期凭证 ——
    * 一次泄露等于永久后门。
    */
-  function refresh(raw: string): Issued | null {
-    const p = parse(raw, "refresh");
-    if (!p) return null;
-    if (!store.consumeRefreshJti(p.n ?? "")) return null;
-    return issue();
-  }
-
-  /**
-   * 这张 refresh 票本身是真的（签名对、代次对、没过期），只是 jti 已经被用掉了。
-   *
-   * 这是多标签页抢票的典型状态：A 标签先换新票（jti 轮换），B 标签手里的那张
-   * 就变成「真票但已被消费」。这时候直接 401 会把一个**还带着有效 access 的会话**
-   * 踢下线 —— 用户看到的就是莫名其妙的「会话已过期」。
-   * 调用方拿到 true 就可以退而用 access 票兜底，见 routes/session.ts。
-   */
-  function staleRefresh(raw: string): boolean {
-    return parse(raw, "refresh") !== null;
+  function refresh(raw: string): RefreshResult {
+    const r = parseDetailed(raw, "refresh");
+    if (!("p" in r)) return { ok: false, reason: r.reason };
+    const via = store.consumeJti(r.p.n ?? "");
+    if (!via) return { ok: false, reason: "unknown" };
+    return { ok: true, issued: issue(), via };
   }
 
   function read(req: FastifyRequest): Payload | null {
@@ -274,7 +248,7 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
 
   function revokeAll(): void {
     store.bump();
-    store.setRefreshJti("");
+    store.clearJtis();
   }
 
   function renewAccess(): { token: string; expiresAt: number } {
@@ -282,8 +256,11 @@ export function createSessions(secret: string, store: SessionStore): Sessions {
     return { token: a.token, expiresAt: a.exp };
   }
 
-  return { issue, renewAccess, read, verify, shouldRenew, refresh, staleRefresh, revokeAll };
+  return { issue, renewAccess, read, verify, shouldRenew, refresh, revokeAll };
 }
+
+/* 存储在 session-store.ts；这里转出去，调用方不必知道它被拆过 */
+export { createSettingsSessionStore } from "./session-store.ts";
 
 /** 供前端显示的 TTL（秒） */
 export const SESSION_TTL_SEC = TTL_SEC;

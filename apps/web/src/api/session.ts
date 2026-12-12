@@ -1,6 +1,8 @@
 import { computed, ref } from "vue";
 
 import { del, get, getTicket, post, saveSession, setTicket, clearTokens } from "./client";
+import { getRefresh } from "./client";
+import { refreshSession } from "./refresh";
 /** 登录成功后的清理钩子（入口注入：重置签名脚本缓存） */
 let afterLogin: (() => void) | null = null;
 
@@ -25,29 +27,66 @@ export const hasTicket = computed(() => !!getTicket());
 
 let checked = false;
 
+interface SessionProbe {
+  authed: boolean;
+  renewed: boolean;
+  token?: string;
+  expiresAt: number;
+  refreshToken?: string;
+  version?: string;
+}
+
+/** 打一次 GET /session，把票据与版本号收进来；失败抛出去交给调用方 */
+async function probe(): Promise<SessionProbe> {
+  const r = await get<SessionProbe>("/session");
+  if (r.token) saveSession(r);
+  expiresAt.value = r.expiresAt;
+  if (r.version) backendVersion.value = r.version;
+  return r;
+}
+
+/**
+ * 判断「现在是不是登录状态」。
+ *
+ * ===== 这里以前有个大坑 =====
+ *
+ * 以前只做两件事：没票就直接判未登录；有票就探一次 /session，探不通也判未登录。
+ * 于是 access（2 小时）一过期，第二天打开面板必然回登录页 —— 手里明明握着
+ * 一张 30 天的 refresh 票，却从来不去用。用户的心智是「我就关了会儿电脑，
+ * 为什么又要输密钥」。
+ *
+ * 现在的顺序：
+ *   1. 没有 access 但有 refresh → 直接换票
+ *   2. 探 /session 成功 → 已登录
+ *   3. 探失败（access 过期是常态）→ 换票后再探一次
+ *   4. 换不到票才算真的没登录（refresh 也过期 / 被登出 / 换了密钥）
+ */
 export async function ensureSession(force = false): Promise<boolean> {
   if (!force && checked) return authed.value;
-  if (!getTicket()) {
+
+  /* 连 access 都没有，但手上还有 refresh：别急着把人赶去登录页 */
+  if (!getTicket() && !getRefresh()) {
     authed.value = false;
     checked = true;
     return false;
   }
+
   try {
-    const r = await get<{
-      authed: boolean;
-      renewed: boolean;
-      token?: string;
-      expiresAt: number;
-      refreshToken?: string;
-      version?: string;
-    }>("/session");
-    /* 续期时服务端会回一组新票据 */
-    if (r.token) saveSession(r);
+    const r = await probe();
     authed.value = r.authed;
-    expiresAt.value = r.expiresAt;
-    if (r.version) backendVersion.value = r.version;
   } catch {
-    authed.value = false;
+    /* access 过期是常态，不是「未登录」—— 先拿 refresh 换一张 */
+    const renewed = await refreshSession();
+    if (renewed) {
+      try {
+        const r = await probe();
+        authed.value = r.authed;
+      } catch {
+        authed.value = false;
+      }
+    } else {
+      authed.value = false;
+    }
   }
   checked = true;
   return authed.value;

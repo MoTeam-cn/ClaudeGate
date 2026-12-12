@@ -211,14 +211,15 @@ ok("兜底也发了新 refresh", replayBody.data.refreshToken !== rt1 && replayB
 eq("兜底发的新 access 可用",
   (await plain("/api/overview", { headers: { authorization: "Bearer " + replayBody.data.token } })).status, 200);
 
-/* 没有 access 票时，旧 refresh 一律 401（不能靠它无限续命） */
-eq("旧 refresh + 无 access 票 401",
+/* 宽限期内的重放不需要 access 也放行 —— 这条兜的是「响应丢了」，不是「票被偷了」 */
+eq("宽限重放不需要 access 票",
   (await plain("/api/session/refresh", {
     method: "POST", body: { refreshToken: rt1 }, headers: { authorization: "" }
-  })).status, 401);
-/* 伪造票：签名都不对，兜底也不能放行 */
-eq("乱码 refresh + 有效 access 401",
-  (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "r1.zzzz.yyyy" } })).status, 401);
+  })).status, 200);
+/* 伪造票：签名都不对，任何兜底都不能放行 */
+const forged = await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "r1.zzzz.yyyy" } });
+eq("乱码 refresh + 有效 access 401", forged.status, 401);
+eq("乱码给 REFRESH_INVALID", (JSON.parse(forged.text) as { code: string }).code, "REFRESH_INVALID");
 eq("空 refresh 400",
   (await plain("/api/session/refresh", { method: "POST", body: { refreshToken: "" } })).status, 400);
 

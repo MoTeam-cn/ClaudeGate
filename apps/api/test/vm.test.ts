@@ -63,4 +63,6 @@ ok("地址 hash 是 16 位十六进制", /^[a-f0-9]{16}$/.test(built.hash));
 ok("指令条数在合理区间", built.insCount > 500 && built.insCount < 5000, String(built.insCount));
 
 console.log("\nPASS " + pass + "   FAIL " + fail);
-process.exit(fail === 0 ? 0 : 1);
+/* 只设 exitCode：process.exit() 在 Windows 上会和 libuv 的 handle 关闭撞车，
+   断言一挂退出码就变 127 —— 表现为「断言全 PASS 但测试脚本失败」。 */
+process.exitCode = fail === 0 ? 0 : 1;
