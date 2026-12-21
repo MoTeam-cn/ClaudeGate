@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "asOf": "2026-12-08T07:49:20.685Z",
+  "asOf": "2026-12-21T23:53:46.653Z",
   "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "sourceHash": "sha256:31ef71c44b41ac39fe16db7e5790b05c983d1f3eb8ff8cd45f0508cfdf864ee5",
+  "sourceHash": "sha256:1f3ea0267bc4244945f8ffd29e21c589d125d86cd967aeebc96353153bc82203",
   "models": [
     {
       "id": "claude-fable-5-2",
@@ -12,15 +12,15 @@
       "cacheRead": 0.2
     },
     {
-      "id": "claude-opus-5-5",
-      "label": "Claude Opus 5.5",
+      "id": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
       "input": 4,
       "output": 20,
       "cacheRead": 0.2
     },
     {
-      "id": "claude-sonnet-5-5",
-      "label": "Claude Sonnet 5.5",
+      "id": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
       "input": 2,
       "output": 10,
       "cacheRead": 0.1
@@ -65,6 +65,13 @@
       "output": 50
     },
     {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2
+    },
+    {
       "id": "claude-opus-5",
       "label": "Claude Opus 5",
       "input": 5,
@@ -105,6 +112,13 @@
       "label": "Claude Opus 4",
       "input": 15,
       "output": 75
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1
     },
     {
       "id": "claude-sonnet-5",
