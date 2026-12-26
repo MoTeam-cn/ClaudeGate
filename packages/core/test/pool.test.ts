@@ -127,7 +127,9 @@ const gw = createGateway({
   INJECT_MISSING: "false",
   STEGO_MODE: "block",
   ADMIN_TOKEN: ADMIN,
-  LOG_LEVEL: "error"
+  LOG_LEVEL: "error",
+  /* 鉴权失败统一延迟 2s（默认）—— 测试里关掉 */
+  AUTH_FAIL_DELAY_MS: "0"
 });
 const addr = await gw.listen(0, "127.0.0.1");
 cleanup.push(() => gw.close());
@@ -222,10 +224,10 @@ eq("不存在的 id 返回 null", gw.keys.resetSecret("key_nope"), null);
 console.log("\n=== D. 鉴权与守卫策略 ===");
 
 const noKey = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json" }, body: BODY });
-eq("无令牌 401", noKey.status, 401);
+eq("无令牌 404", noKey.status, 404);
 
 const badKey = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json", "x-api-key": "sk-gw-bogus" }, body: BODY });
-eq("伪造 Key 401", badKey.status, 401);
+eq("伪造 Key 404", badKey.status, 404);
 
 const ccKeyNoHeaders = await request(addr.port, "/v1/messages", {
   headers: { "content-type": "application/json", "x-api-key": mk.plaintext },
@@ -255,7 +257,7 @@ ok("注入了 session-id", !!sentHeaders["x-claude-code-session-id"], String(sen
 
 gw.keys.update(keyRec.id, { enabled: false });
 const disabled = await request(addr.port, "/v1/messages", { headers: { ...CC, "x-api-key": mk.plaintext }, body: BODY });
-eq("停用 Key 401", disabled.status, 401);
+eq("停用 Key 404", disabled.status, 404);
 gw.keys.update(keyRec.id, { enabled: true });
 
 /* ============ E. 模型与协议白名单 ============ */
@@ -382,7 +384,7 @@ const resetPlain = String(asRecord(asRecord(reset.json).data).plaintext ?? "");
 ok("返回一次性新明文", resetPlain.startsWith("sk-gw-"), resetPlain.slice(0, 12));
 ok("新明文与旧的不同", resetPlain !== createdPlain);
 const oldGone = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json", "x-api-key": createdPlain }, body: BODY });
-eq("旧明文立刻失效", oldGone.status, 401);
+eq("旧明文立刻失效", oldGone.status, 404);
 const newWorks = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json", "x-api-key": resetPlain }, body: BODY });
 eq("新明文能用", newWorks.status, 200);
 const missing = await request(addr.port, "/admin/api?action=key.reset&key=" + ADMIN, { method: "POST", body: { id: "key_nope" } });

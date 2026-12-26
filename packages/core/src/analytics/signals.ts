@@ -192,26 +192,3 @@ export function timeline(db: Database, opts: { from: number; to: number }): Time
 export function requestDetail(db: Database, id: string): Record<string, unknown> | null {
   return dbTable<Row>(db, "request_logs").where({ id }).first() ?? null;
 }
-
-export interface AuthOffender {
-  ip: string;
-  count: number;
-}
-
-/**
- * 最近一段时间认证失败最多的来源 IP —— 「认证风控」卡片用。
- *
- * 只统计 401（鉴权没过）。被风控拦下的 429 不逐条落库（见 dispatch 的 authBlockedSilent），
- * 所以这里回答的是「谁在猜」，拦截了多少次在 authGuard.snapshot() 里。
- */
-export function authOffenders(db: Database, since: number, limit = 10): AuthOffender[] {
-  const rows = dbTable<Row>(db, "request_logs")
-    .where({ ts: gte(since) })
-    .where({ status: 401 })
-    .groupCountOf(["client_ip"]);
-  return rows
-    .map((r) => ({ ip: String(r.client_ip ?? "unknown"), count: Number(r.n) }))
-    .filter((r) => r.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
-}

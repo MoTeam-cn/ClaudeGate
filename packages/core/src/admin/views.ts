@@ -4,9 +4,7 @@ import { windowsFromRateLimit } from "#core/pool/usage";
 /** 可以在面板「设置」里改的运行时键 */
 export const SETTING_KEYS = [
   "guardMode", "stegoMode", "reqIdInResponse", "injectMissing",
-  "deviceIdMode", "poolStrategy", "logRetentionDays", "runtimeLogMax",
-  /* 认证风控：开关与阈值都能在面板里热改 */
-  "authGuard", "authGuardMaxFails", "authGuardWindowSec", "authGuardBlockSec"
+  "deviceIdMode", "poolStrategy", "logRetentionDays", "runtimeLogMax"
 ];
 
 /** 面板可见的账号视图：绝不回传任何凭据原文 */

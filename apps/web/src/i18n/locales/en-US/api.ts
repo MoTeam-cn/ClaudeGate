@@ -6,7 +6,6 @@ export default {
     "FORBIDDEN": "Forbidden",
     "INVALID_INPUT": "Invalid input",
     "BAD_KEY": "Invalid sign-in key",
-    "TOO_MANY_ATTEMPTS": "Too many failed sign-in attempts, try again later",
     "BAD_JSON": "Malformed request body",
     "NOT_FOUND": "Not found",
     "INTERNAL_ERROR": "Internal server error",

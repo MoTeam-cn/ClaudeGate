@@ -1,5 +1,5 @@
 import { sendJson } from "#core/http/respond";
-import { anomalies, failureBuckets, requestDetail, timeline, authOffenders, type SignalGroupBy } from "#core/analytics/signals";
+import { anomalies, failureBuckets, requestDetail, timeline, type SignalGroupBy } from "#core/analytics/signals";
 import { poolInsight, accountInsight } from "#core/analytics/quota-insight";
 import { ALERT_LABELS, type AlertKind } from "#core/alerts/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -56,16 +56,6 @@ export function getInsight(deps: AdminDeps, res: ServerResponse, url: URL, actio
     case "signals.timeline":
       sendJson(res, 200, { ok: true, data: { events: timeline(deps.ctx.db, { from, to }) } });
       return true;
-
-    /* 认证风控：当前封禁名单 + 24 小时内认证失败最多的来源 IP */
-    case "security.auth": {
-      const snap = ctx.authGuard.snapshot();
-      sendJson(res, 200, {
-        ok: true,
-        data: { ...snap, offenders: authOffenders(ctx.db, now - 24 * HOUR) }
-      });
-      return true;
-    }
 
     case "logs.request": {
       const id = String(url.searchParams.get("id") ?? "");
@@ -163,24 +153,6 @@ export async function postInsight(deps: AdminDeps, res: ServerResponse, action: 
     case "alerts.check": {
       const fired = await alerts.evaluate();
       sendJson(res, 200, { ok: true, data: { fired: fired.length, events: eventsOf(deps, 50) } });
-      return true;
-    }
-
-    case "security.auth.unblock": {
-      const all = body.all === true || body.all === "true" || body.all === 1;
-      const ip = String(body.ip ?? "").trim();
-      if (all) {
-        ctx.authGuard.clear();
-        ctx.log.info("auth guard: all blocks cleared by panel");
-      } else {
-        if (!ip) {
-          sendJson(res, 400, { error: { message: "缺少 ip", code: "invalid_input" } });
-          return true;
-        }
-        ctx.authGuard.unblock(ip);
-        ctx.log.info("auth guard: unblocked " + ip + " by panel");
-      }
-      sendJson(res, 200, { ok: true, data: ctx.authGuard.snapshot() });
       return true;
     }
 

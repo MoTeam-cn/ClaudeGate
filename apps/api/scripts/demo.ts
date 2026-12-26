@@ -184,7 +184,7 @@ function seed(): void {
 
   /*
    * 本地拦截的请求：有 key、没出网 —— 链路图里应显示为「本地拦截」而不是一条流向上游的线。
-   * （鉴权失败/被认证风控拦下的请求现在不进链路图了，只在「认证风控」卡片里看。）
+   * （鉴权失败现在不进链路图了。）
    */
   for (let i = 0; i < 4; i++) {
     runtime.ctx.metrics.record({
@@ -197,38 +197,6 @@ function seed(): void {
       forwarded: false,
       chain: ["guard"]
     });
-  }
-
-  /* 认证风控演示：一个 IP 在窗口内失败 10 次 → 之后该 IP 的失败请求被限速 15 分钟（默认阈值） */
-  const attacker = "203.0.113.7";
-  for (let i = 0; i < 10; i++) {
-    logs.writeRequest({
-      id: "demo-unauth-" + i,
-      ts: now - (10 - i) * 20_000,
-      clientIp: attacker,
-      apiKeyId: null,
-      apiKeyName: null,
-      protocol: "anthropic",
-      method: "POST",
-      path: "/v1/messages",
-      model: null,
-      upstreamModel: null,
-      accountId: null,
-      accountLabel: null,
-      status: 401,
-      outcome: "error",
-      blockReason: null,
-      blockDetail: null,
-      durationMs: 2,
-      stream: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-      errorMessage: "invalid api key",
-      userAgent: "curl/8.5.0"
-    });
-    runtime.ctx.authGuard.fail(attacker);
   }
 
   /* ---------- 运行日志 ---------- */

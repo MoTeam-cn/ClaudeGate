@@ -2,7 +2,7 @@ import { verifyGatewayToken, isGatewayToken } from "#core/tokens";
 import { lowerHeaders, headerValue } from "#core/utils";
 import { isApiKeyPlaintext } from "#core/store/apikeys";
 import { sessionKey as deriveSessionKey } from "#core/ids";
-import { openaiError, anthropicError } from "#core/http/respond";
+import { openaiError, anthropicError, sendJson } from "#core/http/respond";
 import type { ApiKeyStore, AuthState, Config } from "#core/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -80,10 +80,33 @@ export function sessionKeyOf(req: IncomingMessage, auth: AuthState): string {
   return deriveSessionKey(sid, auth.apiKey?.id ?? auth.token ?? "anon");
 }
 
-export function rejectUnauthorized(res: ServerResponse, isOpenai: boolean, reason: string): void {
-  const msg = "网关鉴权失败：" + reason;
-  if (isOpenai) openaiError(res, 401, msg, "authentication_error", "invalid_api_key");
-  else anthropicError(res, 401, msg, "authentication_error");
+/**
+ * 鉴权失败响应。
+ *
+ * 默认回 404「Not found」：不告诉扫描器「这个路径存在，只是 key 不对」——
+ * 让它以为路径写错了、摸不着头脑（延迟由 dispatch 统一做，AUTH_FAIL_DELAY_MS）。
+ * 想恢复旧行为可设 AUTH_FAIL_STATUS=401。
+ */
+export function rejectUnauthorized(res: ServerResponse, isOpenai: boolean, reason: string, status = 401): void {
+  if (status === 401 || status === 403) {
+    const msg = "网关鉴权失败：" + reason;
+    if (isOpenai) {
+      if (status === 401) openaiError(res, 401, msg, "authentication_error", "invalid_api_key");
+      else openaiError(res, 403, msg, "permission_error", "invalid_api_key");
+    } else {
+      if (status === 401) anthropicError(res, 401, msg, "authentication_error");
+      else anthropicError(res, 403, msg, "permission_error");
+    }
+    return;
+  }
+  /* 404：和「路径不存在」长得一样，不泄露「认证失败」这件事 */
+  if (isOpenai) {
+    sendJson(res, 404, {
+      error: { message: "Not found", type: "invalid_request_error", code: "not_found", param: null }
+    });
+  } else {
+    sendJson(res, 404, { type: "error", error: { type: "not_found_error", message: "Not found" } });
+  }
 }
 
 export function rejectGuard(res: ServerResponse, isOpenai: boolean, missing: string[]): void {
@@ -102,20 +125,6 @@ export function rejectGuard(res: ServerResponse, isOpenai: boolean, missing: str
   void missing;
   if (isOpenai) openaiError(res, 403, msg, "permission_error", "header_guard_rejected");
   else anthropicError(res, 403, msg, "permission_error");
-}
-
-/**
- * 认证风控拦截（429 + retry-after）。
- *
- * 和配额限流的 429 分两个 code：日志里一眼能看出是「在猜 key」还是「Key 超额」。
- * retry-after 按 HTTP 规范写秒数，Claude Code 自己会照着退避。
- */
-export function rejectAuthThrottled(res: ServerResponse, isOpenai: boolean, retryAfterSec: number): void {
-  const wait = Math.max(1, Math.ceil(retryAfterSec));
-  const msg = "认证失败次数过多，已暂时限制访问，请 " + wait + " 秒后再试。";
-  res.setHeader("retry-after", String(wait));
-  if (isOpenai) openaiError(res, 429, msg, "rate_limit_error", "auth_guard_limited");
-  else anthropicError(res, 429, msg, "rate_limit_error", "auth_guard_limited");
 }
 
 export function rejectQuota(res: ServerResponse, isOpenai: boolean, reason: string, code: string): void {

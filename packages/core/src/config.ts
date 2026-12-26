@@ -114,21 +114,15 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
   const signMode: Config["signMode"] = rawSign === "off" || rawSign === "warn" ? rawSign : "on";
 
   /*
-   * 认证失败风控。默认开：
-   *   · 同 IP 5 分钟内失败 10 次 → 之后这个 IP 的**失败**请求限速 15 分钟
-   *     （有效 key 永远直接放行，风控只在鉴权失败之后才介入）
-   *   · 限速期内的失败请求额外延迟 250ms 起步，再犯翻倍，上限 2s
-   * 设 AUTH_GUARD=off 退回「永远 401」的旧行为。
+   * 认证失败：不计数、不封禁、不记状态 —— 只统一延迟后再回响应。
+   *   · AUTH_FAIL_DELAY_MS：每次鉴权失败先等这么久（默认 2000ms）
+   *   · AUTH_FAIL_STATUS：回什么状态码（默认 404，伪装成「路径不存在」；可设 401）
+   * 有效 key 永远直接通过，不受影响。
    */
-  const authGuard = String(env.AUTH_GUARD ?? "on").toLowerCase() !== "off";
-  const authGuardMaxFails = Math.max(1, Math.min(10000, num(env.AUTH_GUARD_MAX_FAILS, 10)));
-  const authGuardWindowSec = Math.max(1, Math.min(86400, num(env.AUTH_GUARD_WINDOW_SEC, 300)));
-  const authGuardBlockSec = Math.max(1, Math.min(7 * 86400, num(env.AUTH_GUARD_BLOCK_SEC, 900)));
-  const authGuardMaxBlockSec = Math.max(
-    authGuardBlockSec,
-    Math.min(7 * 86400, num(env.AUTH_GUARD_MAX_BLOCK_SEC, 86400))
-  );
-  const authGuardDelayMs = Math.max(0, Math.min(10000, num(env.AUTH_GUARD_DELAY_MS, 250)));
+  const authFailDelayMs = Math.max(0, Math.min(30000, num(env.AUTH_FAIL_DELAY_MS, 2000)));
+  const rawAuthFailStatus = num(env.AUTH_FAIL_STATUS, 404);
+  const authFailStatus =
+    rawAuthFailStatus === 401 || rawAuthFailStatus === 403 || rawAuthFailStatus === 404 ? rawAuthFailStatus : 404;
 
   const rawIdentity = String(env.IDENTITY_MODE ?? "block").toLowerCase();
   const identityMode: Config["identityMode"] = (IDENTITY_MODES as readonly string[]).includes(rawIdentity)
@@ -152,12 +146,8 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     usageAutoRefresh,
     usageRefreshIntervalSec,
     signMode,
-    authGuard,
-    authGuardMaxFails,
-    authGuardWindowSec,
-    authGuardBlockSec,
-    authGuardMaxBlockSec,
-    authGuardDelayMs,
+    authFailDelayMs,
+    authFailStatus,
     imageMaxTokens: Math.max(1, num(env.IMAGE_MAX_TOKENS, 1600)),
     dataDir: path.resolve(env.DATA_DIR ?? "./data"),
     secret: env.SECRET ?? "",
@@ -356,18 +346,4 @@ export function applyRuntimeSettings(cfg: Config, patch: Record<string, string>)
   const pool = patch.poolStrategy;
   if (pool === "sticky" || pool === "balanced") cfg.poolStrategy = pool;
 
-  /* 认证风控：开关与阈值都可以在面板里热改，下一笔请求就按新值走 */
-  if (patch.authGuard !== undefined) cfg.authGuard = patch.authGuard === "true" || patch.authGuard === "1";
-  if (patch.authGuardMaxFails !== undefined) {
-    const n = Number(patch.authGuardMaxFails);
-    if (Number.isFinite(n) && n >= 1) cfg.authGuardMaxFails = Math.min(10000, Math.floor(n));
-  }
-  if (patch.authGuardWindowSec !== undefined) {
-    const n = Number(patch.authGuardWindowSec);
-    if (Number.isFinite(n) && n >= 1) cfg.authGuardWindowSec = Math.min(86400, Math.floor(n));
-  }
-  if (patch.authGuardBlockSec !== undefined) {
-    const n = Number(patch.authGuardBlockSec);
-    if (Number.isFinite(n) && n >= 1) cfg.authGuardBlockSec = Math.min(7 * 86400, Math.floor(n));
-  }
 }

@@ -58,7 +58,9 @@ const runtime = createRuntime({
   /* 签名由下面单独的签名用例覆盖；其余用例不逐条算 HMAC */
   SIGN_MODE: "off",
   LOG_LEVEL: "error",
-  CG_ENV_FILE: ""
+  CG_ENV_FILE: "",
+  /* 鉴权失败统一延迟 2s（默认）—— 测试里关掉 */
+  AUTH_FAIL_DELAY_MS: "0"
 });
 
 const app = createApp(runtime);
@@ -324,7 +326,7 @@ if (fs.existsSync(webIndex)) {
 /* ================= B. 鉴权 ================= */
 console.log("\n=== B. 鉴权 ===");
 const noKey = await plain("/v1/messages", { method: "POST", body: { model: "m", messages: [] } });
-eq("没带 Key —— 401", noKey.status, 401);
+eq("没带 Key —— 404", noKey.status, 404);
 
 /* ================= C. 非流式 ================= */
 console.log("\n=== C. 非流式转发 ===");

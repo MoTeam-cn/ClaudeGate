@@ -69,7 +69,9 @@ async function main(): Promise<void> {
     GUARD_MODE: "strict",
     INJECT_MISSING: "false",
     PUBLIC_URL: "http://gw.test",
-    LOG_LEVEL: "error"
+    LOG_LEVEL: "error",
+    /* 鉴权失败统一延迟 2s（默认）—— 测试里关掉，不然每条失败用例都要等 2 秒 */
+    AUTH_FAIL_DELAY_MS: "0"
   });
   const addr = await gw.listen(0, "127.0.0.1");
   const port = addr.port;
@@ -117,11 +119,11 @@ async function main(): Promise<void> {
   ok("网关令牌已签发", /^gw1\./.test(TOKEN), TOKEN);
 
   const noAuth = await request(port, "/v1/messages", { headers: CC, body: MSG });
-  eq("无令牌 401", noAuth.status, 401);
-  eq("无令牌错误类型", asRecord(asRecord(noAuth.json).error).type, "authentication_error");
+  eq("无令牌 404（伪装成路径不存在）", noAuth.status, 404);
+  eq("无令牌错误类型 not_found_error", asRecord(asRecord(noAuth.json).error).type, "not_found_error");
 
   const badToken = await request(port, "/v1/messages", { headers: { authorization: "Bearer nope", ...CC }, body: MSG });
-  eq("错令牌 401", badToken.status, 401);
+  eq("错令牌 404", badToken.status, 404);
 
   console.log("\n=== 2. Claude Code 请求头守卫 ===");
   const bare = await request(port, "/v1/messages", {

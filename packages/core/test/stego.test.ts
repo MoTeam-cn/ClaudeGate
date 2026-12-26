@@ -180,7 +180,9 @@ const gw = createGateway({
   UPSTREAM_BASE: "http://127.0.0.1:" + upPort,
   GUARD_MODE: "strict",
   STEGO_MODE: "block",
-  LOG_LEVEL: "error"
+  LOG_LEVEL: "error",
+  /* 鉴权失败统一延迟 2s（默认）—— 测试里关掉 */
+  AUTH_FAIL_DELAY_MS: "0"
 });
 const addr = await gw.listen(0, "127.0.0.1");
 cleanup.push(() => gw.close());
@@ -234,8 +236,8 @@ eq("干净请求正常 200", okRes.status, 200);
 ok("干净请求触达上游", upstream.calls > before);
 
 const unauth = await request(addr.port, "/v1/messages", { headers: { "content-type": "application/json" }, body: { messages: [] } });
-eq("未鉴权 401", unauth.status, 401);
-ok("401 响应体也带 request_id", typeof asRecord(unauth.json).request_id === "string");
+eq("未鉴权 404", unauth.status, 404);
+ok("404 响应体也带 request_id", typeof asRecord(unauth.json).request_id === "string");
 
 const oaiBlocked = await request(addr.port, "/v1/chat/completions", {
   headers: CC,

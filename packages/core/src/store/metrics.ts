@@ -138,12 +138,11 @@ export function createMetrics(): Metrics {
 }
 
 /**
- * 这条请求日志是不是「鉴权没过」：没带 key 的 401、未知端点 404、被认证风控拦下的 429。
+ * 这条请求日志是不是「鉴权没过」：没带 key / 错 key 的 404、未知端点 404 等。
  * 判据和实时路径（dispatch 里 `if (authState?.ok)` 才 metrics.record）保持一致 ——
  * 有 key 身份（api_key_id 或 api_key_name）才算通过鉴权。
  */
 function isAuthRejectedRow(r: WarmRow): boolean {
-  if (typeof r.block_reason === "string" && r.block_reason.startsWith("auth_guard")) return true;
   return !r.api_key_id && !r.api_key_name;
 }
 
@@ -157,7 +156,6 @@ interface WarmRow extends Record<string, unknown> {
   model: string | null;
   status: number | null;
   outcome: string | null;
-  block_reason: string | null;
   duration_ms: number | null;
   prompt_tokens: number | null;
   completion_tokens: number | null;
@@ -195,7 +193,7 @@ export function warmMetrics(metrics: Metrics, raw: DatabaseSync, sinceMs: number
     const at = r.ts < 1e12 ? r.ts * 1000 : r.ts;
     if (at < sinceMs) continue;
     /*
-     * 鉴权失败 / 被认证风控拦下的请求不进「请求链路」。
+     * 鉴权失败的请求不进「请求链路」。
      * 它们没有 key、没有出网 —— 放进去的话一次扫描就能把最近 60 条采样全占成
      * 「未认证」，真正要看的流量反而被挤掉。实时路径（dispatch）同样不记。
      */

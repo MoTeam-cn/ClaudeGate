@@ -16,7 +16,6 @@ import type { UsageLoop } from "#core/pool/usage-loop";
 import type { Metrics } from "#core/store/metrics";
 import type { QuotaGuard } from "#core/middleware/quota";
 import type { ModelCatalogHandle } from "#core/model-catalog";
-import type { AuthGuard } from "#core/security/auth-guard";
 
 export type Protocol = "anthropic" | "openai" | "admin" | "other";
 export type CredentialKind = "oauth" | "apikey";
@@ -126,8 +125,6 @@ export interface GatewayContext {
   usageLoop: UsageLoop;
   /** 内存请求桶：概览 RPM/TPM 曲线与请求链路 */
   metrics: Metrics;
-  /** 认证失败风控：失败限速（只作用于鉴权失败的请求，有效 key 永远放行） */
-  authGuard: AuthGuard;
   quota: QuotaGuard;
   modelCatalog: ModelCatalogHandle;
   /** 价目表与计费（三层合成：override / cached / compiled） */

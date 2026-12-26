@@ -2,8 +2,7 @@ import { sendJson } from "#core/http/respond";
 import { setRequestMeta, setTracker } from "#core/http/context";
 import { newRequestId } from "#core/ids";
 import { applyGuard } from "#core/guard";
-import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota, rejectAuthThrottled } from "#core/middleware/auth";
-import type { AuthGuard } from "#core/security/auth-guard";
+import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota } from "#core/middleware/auth";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   ApiKeyStore, ApiRoute, AuthState, Config, LogStore, Logger,
@@ -28,7 +27,6 @@ export interface DispatcherDeps {
   publicIndex: Map<string, PublicRoute>;
   apiIndex: Map<string, ApiRoute>;
   metrics: Metrics;
-  authGuard: AuthGuard;
 }
 
 /** 取一个响应头（node 的 getHeader 可能返回字符串数组） */
@@ -39,7 +37,7 @@ function headerOf(res: ServerResponse, name: string): string | null {
   return null;
 }
 
-/** 认证失败限速时的响应延迟（不阻塞事件循环） */
+/** 鉴权失败时的统一延迟（不阻塞事件循环） */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -65,7 +63,7 @@ function rateHeaders(res: ServerResponse): string | null {
 }
 
 export function createDispatcher(deps: DispatcherDeps) {
-  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics, authGuard } = deps;
+  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics } = deps;
 
 async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://" + (req.headers.host ?? "localhost"));
@@ -107,11 +105,6 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
   setTracker(res, tracker);
 
   let authState: AuthState | null = null;
-  /**
-   * 限速期内的后续失败请求：**不逐条写请求日志**（不然一次爆破就能刷爆 request_logs），
-   * 只在风控计数里累加；踩线的那一条照常落库，能看到「为什么被限速」。
-   */
-  let authBlockedSilent = false;
   let finalized = false;
 
   function finalize(): void {
@@ -138,11 +131,10 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
      * 桶聚合 + 链路：面板概览的 RPM/TPM 曲线与「key → 账号 → 上游」可视化数据源。
      *
      * 只统计**通过鉴权**的请求：
-     *   · 没带 key / 错 key / 被认证风控拦下 —— 没有 key、没有出网，不是一条链路；
+     *   · 没带 key / 错 key（404）—— 没有 key、没有出网，不是一条链路；
      *   · /api/hello 健康检查、/admin/api、/oauth/token 这类公共端点也一样 ——
      *     它们以前会被记成「未认证」，Docker 每 30 秒一次健康检查就能把最近 60 条
      *     采样占掉一大半。
-     * 鉴权失败的风控信息在「风控信号 → 认证风控」里看，不进这张图。
      */
     if (authState?.ok) metrics.record({
       /*
@@ -196,8 +188,6 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     }
 
     if (!shouldLogRequest(meta.path)) return;
-    /* 限速期内的后续失败请求只计数不落库 —— 否则爆破流量能把请求日志刷满 */
-    if (authBlockedSilent) return;
 
     try {
       logs.writeRequest({
@@ -277,38 +267,19 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     const isOpenai = isOpenaiPath(pathname);
 
     /*
-     * 认证风控：**先鉴权**。通过 → 直接往下走，风控不参与 —— 有效 key 永远不会被拦。
-     * 只有鉴权失败的请求才计数：窗口内失败达阈值 → 这个 IP 的失败请求进入限速期，
-     * 回 429 + retry-after，并加一段响应延迟（把暴力尝试的速度压下来）。
+     * 鉴权。失败只做两件事：**统一延迟 AUTH_FAIL_DELAY_MS（默认 2s）**，然后回
+     * AUTH_FAIL_STATUS（默认 404，和「路径不存在」长得一样）。
      *
-     * 不再有「封禁期连 key 都不验」和「全站熔断」：Docker 里所有来源都是 172.17.0.1，
-     * 那样一个扫描器就能把正常调用一起 429。
+     * 不计数、不封禁、不记状态 —— 没有限速器。有效 key 永远直接通过。
+     * 延迟只是拖慢猜 key 的速度，也让扫描器摸不着头脑。
      */
     authState = authenticate(cfg, req, keys);
     if (!authState.ok) {
-      const failed = authGuard.fail(meta.clientIp);
-      if (failed.blocked) {
-        /* 踩线那一条落库（outcome=blocked）让面板能看到「为什么限速」；
-           限速期内后续的失败请求不逐条写日志，只在风控计数里累加。 */
-        if (!failed.justBlocked) authBlockedSilent = true;
-        tracker.outcome = "blocked";
-        tracker.blockReason = "auth_guard";
-        tracker.blockDetail = "认证失败 " + failed.failures + " 次，失败请求已限速 " + failed.retryAfterSec + " 秒";
-        tracker.status = 429;
-        if (failed.justBlocked) {
-          log.warn(
-            "auth guard: " + meta.clientIp + " failures throttled for " + failed.retryAfterSec +
-              "s after " + failed.failures + " failed auth attempts"
-          );
-        }
-        if (failed.delayMs > 0) await sleep(failed.delayMs);
-        rejectAuthThrottled(res, isOpenai, failed.retryAfterSec);
-        return;
-      }
       tracker.outcome = "error";
       tracker.errorMessage = authState.reason ?? "unauthorized";
-      tracker.status = 401;
-      rejectUnauthorized(res, isOpenai, authState.reason ?? "unauthorized");
+      tracker.status = cfg.authFailStatus;
+      if (cfg.authFailDelayMs > 0) await sleep(cfg.authFailDelayMs);
+      rejectUnauthorized(res, isOpenai, authState.reason ?? "unauthorized", cfg.authFailStatus);
       return;
     }
 
