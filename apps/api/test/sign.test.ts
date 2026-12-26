@@ -147,6 +147,22 @@ eq(
   401
 );
 
+/* /session 探活与登出从 1.27.0 起不再免鉴权、也不再免签名 ——
+   前端曾经整段 /session 跳过签名：access 过期 → 探活 401 → 刷新成功 → 再探活 401 BAD_SIGNATURE */
+const tsS = String(Math.floor(Date.now() / 1000));
+const probeNoSign = await fetch(base + "/panel/api/session", { headers: { authorization: "Bearer " + ticket } });
+eq("GET /session 不带签名 → 401", probeNoSign.status, 401);
+eq("GET /session 不带签名 → BAD_SIGNATURE", ((await probeNoSign.json()) as { code: string }).code, "BAD_SIGNATURE");
+const probeSigned = await fetch(base + "/panel/api/session", {
+  headers: {
+    authorization: "Bearer " + ticket,
+    "x-sign": sign("GET", "/panel/api/session", tsS, "nc-session"),
+    "x-timestamp": tsS,
+    "x-nonce": "nc-session"
+  }
+});
+eq("GET /session 带签名 → 200", probeSigned.status, 200);
+
 /* 未知路由：/api 下给信封，其它 404 空 body */
 eq("未知 /api 路径 → 404 信封", (await fetch(base + "/panel/api/nope", { headers: { authorization: "Bearer " + ticket, "x-sign": sign("GET", "/panel/api/nope", String(Math.floor(Date.now() / 1000)), "nc-404") , "x-timestamp": String(Math.floor(Date.now() / 1000)), "x-nonce": "nc-404" } })).status, 404);
 
@@ -173,6 +189,19 @@ const pre = await preRes.text();
 eq("pre.js 200（无需票据）", preRes.status, 200);
 ok("pre.js 会去取清单", pre.includes("api/preSign/manifest.json"));
 ok("pre.js 暴露 __cgPreReady", pre.includes("__cgPreReady"));
+
+/* DELETE /session 也要签名 —— 否则登出打不进服务端，会话不会真的被吊销 */
+const tsD = String(Math.floor(Date.now() / 1000));
+eq("DELETE /session 不带签名 → 401", (await fetch(base + "/panel/api/session", { method: "DELETE", headers: { authorization: "Bearer " + ticket } })).status, 401);
+eq("DELETE /session 带签名 → 200", (await fetch(base + "/panel/api/session", {
+  method: "DELETE",
+  headers: {
+    authorization: "Bearer " + ticket,
+    "x-sign": sign("DELETE", "/panel/api/session", tsD, "nc-logout"),
+    "x-timestamp": tsD,
+    "x-nonce": "nc-logout"
+  }
+})).status, 200);
 
 console.log("\nPASS " + pass + "   FAIL " + fail);
 await app.close();

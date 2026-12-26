@@ -10,7 +10,7 @@
     "build:only": "webpack --mode production",
     "typecheck": "vue-tsc --noEmit",
     "preview": "webpack serve --mode production",
-    "test": "node --experimental-strip-types test/tracker.test.ts"
+    "test": "node --experimental-strip-types test/tracker.test.ts && node --experimental-strip-types test/session-sign.test.ts"
   },
   "dependencies": {
     "@codemirror/lang-sql": "^6.10.0",

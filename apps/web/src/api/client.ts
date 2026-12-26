@@ -170,6 +170,7 @@ function expiringSoon(): boolean {
 
 http.interceptors.request.use(async (cfg) => {
   const url = String(cfg.url ?? "");
+  const method = String(cfg.method ?? "get").toUpperCase();
   const skip = url.startsWith("/session");
   /* 提前换票：等它过期再换就会有一次注定失败的请求 */
   if (!skip && getRefresh() && expiringSoon()) await doRefresh();
@@ -177,9 +178,23 @@ http.interceptors.request.use(async (cfg) => {
   const ticket = getTicket();
   if (ticket) cfg.headers.set("Authorization", "Bearer " + ticket);
 
+  /*
+   * 服务端免签名的只有三个登录入口（与 apps/api/src/app.ts 的 preValidation 豁免表一致）：
+   *   POST /session · GET /session/challenge · POST /session/refresh
+   * 其余 /session 请求 —— GET /session（探活）与 DELETE /session（登出）——
+   * 从 1.27.0 起不再免鉴权，也就要和别的接口一样带签名。
+   * 之前这里用 skip（url.startsWith("/session")）把整段 /session 都跳过签名：
+   * access 过期 → 探活 401 → 刷新成功 → 再探活时没带 X-Sign → 401 BAD_SIGNATURE（缺 X-Sign…）。
+   */
+  const pathOnly = url.split("?")[0] ?? "";
+  const unsigned =
+    pathOnly === "/session/challenge" ||
+    pathOnly === "/session/refresh" ||
+    (pathOnly === "/session" && method === "POST");
+
   /* 签名头 X-Sign / X-Timestamp / X-Nonce；没有票据（登录请求）时跳过。
      失败不阻断：SIGN_MODE=warn 时服务端照样放行，硬拦会把面板锁死。 */
-  if (!skip && ticket && cfg.url && signProvider) {
+  if (!unsigned && ticket && cfg.url && signProvider) {
     try {
       const body =
         cfg.data === undefined || cfg.data === null
