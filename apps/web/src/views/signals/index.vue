@@ -51,9 +51,6 @@ interface AuthBlockView {
 interface AuthData {
   enabled: boolean;
   blocked: AuthBlockView[];
-  globalUntil: number;
-  globalRetryAfterSec: number;
-  windowFailures: number;
   blockedHits: number;
   blockedTotal: number;
   lastBlockedAt: number;
@@ -63,9 +60,7 @@ interface AuthData {
     windowSec: number;
     blockSec: number;
     maxBlockSec: number;
-    globalFails: number;
-    globalWindowSec: number;
-    globalBlockSec: number;
+    delayMs: number;
   };
   offenders: Array<{ ip: string; count: number }>;
 }
@@ -222,11 +217,11 @@ onMounted(() => {
               w: auth.config.windowSec,
               b: auth.config.blockSec,
               max: Math.round(auth.config.maxBlockSec / 3600),
-              gn: auth.config.globalFails,
-              gw: auth.config.globalWindowSec
+              d: auth.config.delayMs
             })
           }}
         </div>
+        <div class="dim" style="font-size: 12.5px; margin-top: 2px">{{ t("signals.authOnlyFailed") }}</div>
 
         <div class="row" style="gap: 22px; margin: 10px 0; flex-wrap: wrap">
           <div>
@@ -242,10 +237,6 @@ onMounted(() => {
             <span class="num">{{ offenderTotal }}</span>
           </div>
         </div>
-
-        <n-alert v-if="auth.globalUntil > 0" type="error" :bordered="false" style="margin-bottom: 8px">
-          {{ t("signals.authGlobalOn", { n: auth.globalRetryAfterSec }) }}
-        </n-alert>
 
         <template v-if="auth.blocked.length">
           <n-data-table

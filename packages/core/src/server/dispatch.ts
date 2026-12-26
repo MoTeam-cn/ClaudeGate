@@ -39,6 +39,11 @@ function headerOf(res: ServerResponse, name: string): string | null {
   return null;
 }
 
+/** 认证失败限速时的响应延迟（不阻塞事件循环） */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * 限流相关响应头快照。
  * 风控分析要回答「同样的号，什么时候开始被限流」，靠的就是这些头的时间序列。
@@ -103,8 +108,8 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
   let authState: AuthState | null = null;
   /**
-   * 封禁期内的后续请求：**不逐条写请求日志**（不然一次爆破就能刷爆 request_logs），
-   * 只在风控计数里累加；触发封禁的那一条照常落库，能看到「为什么封」。
+   * 限速期内的后续失败请求：**不逐条写请求日志**（不然一次爆破就能刷爆 request_logs），
+   * 只在风控计数里累加；踩线的那一条照常落库，能看到「为什么被限速」。
    */
   let authBlockedSilent = false;
   let finalized = false;
@@ -191,7 +196,7 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     }
 
     if (!shouldLogRequest(meta.path)) return;
-    /* 封禁期内的后续请求只计数不落库 —— 否则爆破流量能把请求日志刷满 */
+    /* 限速期内的后续失败请求只计数不落库 —— 否则爆破流量能把请求日志刷满 */
     if (authBlockedSilent) return;
 
     try {
@@ -272,33 +277,31 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     const isOpenai = isOpenaiPath(pathname);
 
     /*
-     * 认证风控闸：被封的 IP 在这里就结束，**连 key 都不验**。
-     * 先验 key 再判封禁的话，「错 key 429 / 对 key 200」照样是个能试出 key 的 oracle。
+     * 认证风控：**先鉴权**。通过 → 直接往下走，风控不参与 —— 有效 key 永远不会被拦。
+     * 只有鉴权失败的请求才计数：窗口内失败达阈值 → 这个 IP 的失败请求进入限速期，
+     * 回 429 + retry-after，并加一段响应延迟（把暴力尝试的速度压下来）。
+     *
+     * 不再有「封禁期连 key 都不验」和「全站熔断」：Docker 里所有来源都是 172.17.0.1，
+     * 那样一个扫描器就能把正常调用一起 429。
      */
-    const gate = authGuard.check(meta.clientIp);
-    if (gate.blocked) {
-      authBlockedSilent = true;
-      tracker.outcome = "blocked";
-      tracker.blockReason = gate.scope === "global" ? "auth_guard_global" : "auth_guard";
-      tracker.blockDetail = "认证失败过多，已暂时限流（还需 " + gate.retryAfterSec + " 秒）";
-      tracker.status = 429;
-      rejectAuthThrottled(res, isOpenai, gate.retryAfterSec);
-      return;
-    }
-
     authState = authenticate(cfg, req, keys);
     if (!authState.ok) {
       const failed = authGuard.fail(meta.clientIp);
       if (failed.blocked) {
-        /* 这一条就是踩线的那一次：落库（outcome=blocked）让面板能看到「为什么封」 */
+        /* 踩线那一条落库（outcome=blocked）让面板能看到「为什么限速」；
+           限速期内后续的失败请求不逐条写日志，只在风控计数里累加。 */
+        if (!failed.justBlocked) authBlockedSilent = true;
         tracker.outcome = "blocked";
-        tracker.blockReason = failed.scope === "global" ? "auth_guard_global" : "auth_guard";
-        tracker.blockDetail = "认证失败 " + failed.failures + " 次，已限流 " + failed.retryAfterSec + " 秒";
+        tracker.blockReason = "auth_guard";
+        tracker.blockDetail = "认证失败 " + failed.failures + " 次，失败请求已限速 " + failed.retryAfterSec + " 秒";
         tracker.status = 429;
-        log.warn(
-          "auth guard: " + meta.clientIp + " blocked for " + failed.retryAfterSec +
-            "s after " + failed.failures + " failed auth attempts"
-        );
+        if (failed.justBlocked) {
+          log.warn(
+            "auth guard: " + meta.clientIp + " failures throttled for " + failed.retryAfterSec +
+              "s after " + failed.failures + " failed auth attempts"
+          );
+        }
+        if (failed.delayMs > 0) await sleep(failed.delayMs);
         rejectAuthThrottled(res, isOpenai, failed.retryAfterSec);
         return;
       }
@@ -308,8 +311,6 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       rejectUnauthorized(res, isOpenai, authState.reason ?? "unauthorized");
       return;
     }
-    /* 认证成功：清掉这个 IP 的失败窗口（已生效的封禁不受影响，被封的请求走不到这里） */
-    authGuard.succeed(meta.clientIp);
 
     if (authState.apiKey) {
       const decision = quota.check(authState.apiKey);

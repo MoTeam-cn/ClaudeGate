@@ -126,7 +126,7 @@ export interface GatewayContext {
   usageLoop: UsageLoop;
   /** 内存请求桶：概览 RPM/TPM 曲线与请求链路 */
   metrics: Metrics;
-  /** 认证失败风控：封 IP、全站熔断（防 API Key 被逐个试出来） */
+  /** 认证失败风控：失败限速（只作用于鉴权失败的请求，有效 key 永远放行） */
   authGuard: AuthGuard;
   quota: QuotaGuard;
   modelCatalog: ModelCatalogHandle;

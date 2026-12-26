@@ -225,12 +225,21 @@ console.log("=== 登录口防爆破 ===");
   }
   eq("前 9 次错密钥 → 401", st.slice(0, 9).join(","), new Array(9).fill(401).join(","));
   eq("第 10 次 → 429", st[9], 429);
-  const blocked = await fetch(base + "/api/session", {
+
+  /* 1.25.1：先验密钥 —— 正确的登录密钥永远能登，哪怕这个 IP 正在被限速 */
+  const okLogin = await fetch(base + "/api/session", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ key: "session-test-admin" })
   });
-  eq("锁定期内正确密钥也 429", blocked.status, 429);
+  eq("限速期内正确密钥仍然 200（不会被锁在门外）", okLogin.status, 200);
+
+  const blocked = await fetch(base + "/api/session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: "wrong-again" })
+  });
+  eq("限速期内再猜错 → 429", blocked.status, 429);
   ok("带 retry-after", Number(blocked.headers.get("retry-after")) > 0);
   const bj = (await blocked.json()) as { code: string };
   eq("code TOO_MANY_ATTEMPTS", bj.code, "TOO_MANY_ATTEMPTS");

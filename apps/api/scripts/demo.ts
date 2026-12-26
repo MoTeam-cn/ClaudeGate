@@ -199,7 +199,7 @@ function seed(): void {
     });
   }
 
-  /* 认证风控演示：一个 IP 在窗口内失败 10 次 → 被封 15 分钟（默认阈值） */
+  /* 认证风控演示：一个 IP 在窗口内失败 10 次 → 之后该 IP 的失败请求被限速 15 分钟（默认阈值） */
   const attacker = "203.0.113.7";
   for (let i = 0; i < 10; i++) {
     logs.writeRequest({

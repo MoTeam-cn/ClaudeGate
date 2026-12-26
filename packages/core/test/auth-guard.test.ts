@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 认证风控（auth-guard）单测。
+ * 认证失败风控（auth-guard）单测。
  *
- * 规则本身是纯内存状态机，用假时钟把「窗口」「封禁到期」「翻倍」「熔断」都钉死。
- * 这里不碰 HTTP —— 接线部分在 auth-guard-e2e.test.ts。
+ * 1.25.1 的语义：风控只在「鉴权失败之后」介入 —— 它不提供 check()，
+ * 也就不可能拦住有效 key。这里用假时钟把窗口、限速到期、翻倍、延迟钉死。
  */
 import { createAuthGuard, type AuthGuardConfig } from "#core/security/auth-guard";
 
@@ -31,64 +31,69 @@ const BASE: AuthGuardConfig = {
   windowSec: 60,
   blockSec: 30,
   maxBlockSec: 300,
-  globalFails: 0,
-  globalWindowSec: 60,
-  globalBlockSec: 10
+  delayMs: 100
 };
 const mk = (over: Partial<AuthGuardConfig> = {}) =>
   createAuthGuard(() => ({ ...BASE, ...over }), clock);
 
-console.log("=== A. 阈值：第三次失败才封 ===");
+console.log("=== A. 阈值：第三次失败才限速 ===");
 {
   now = 1_700_000_000_000;
   const g = mk();
   const a = g.fail("1.1.1.1");
-  eq("第 1 次失败不封", a.blocked, false);
+  eq("第 1 次失败不拦", a.blocked, false);
   eq("第 1 次失败计数=1", a.failures, 1);
   const b = g.fail("1.1.1.1");
-  eq("第 2 次失败不封", b.blocked, false);
+  eq("第 2 次失败不拦", b.blocked, false);
   eq("第 2 次失败计数=2", b.failures, 2);
   const c = g.fail("1.1.1.1");
-  eq("第 3 次失败 → 封", c.blocked, true);
-  eq("封禁时长 = blockSec", c.retryAfterSec, 30);
-  eq("scope = ip", c.scope, "ip");
-
-  eq("check 说它被封了", g.check("1.1.1.1").blocked, true);
-  eq("另一个 IP 不受影响", g.check("2.2.2.2").blocked, false);
+  eq("第 3 次失败 → 限速", c.blocked, true);
+  eq("justBlocked=true（踩线的那一次）", c.justBlocked, true);
+  eq("限速时长 = blockSec", c.retryAfterSec, 30);
+  eq("档位 strikes=1", c.strikes, 1);
+  eq("延迟 = delayMs", c.delayMs, 100);
+  eq("另一个 IP 不受影响", g.fail("2.2.2.2").blocked, false);
 }
 
-console.log("=== B. 封禁到期 ===");
+console.log("=== B. 限速期内：只拦失败请求，延迟翻倍 ===");
 {
   now = 1_700_000_000_000;
   const g = mk();
   g.fail("1.1.1.1");
   g.fail("1.1.1.1");
   g.fail("1.1.1.1");
-  now += 29_000;
-  eq("29 秒时还在封", g.check("1.1.1.1").blocked, true);
-  ok("retryAfter 是剩余秒数", g.check("1.1.1.1").retryAfterSec <= 1, String(g.check("1.1.1.1").retryAfterSec));
-  now += 2_000;
-  eq("到期后自动解封", g.check("1.1.1.1").blocked, false);
-  eq("解封后失败窗口是空的（重新数）", g.fail("1.1.1.1").failures, 1);
+  now += 10_000;
+  const x = g.fail("1.1.1.1");
+  eq("限速期内再失败 → blocked", x.blocked, true);
+  eq("justBlocked=false（不是新触发）", x.justBlocked, false);
+  eq("retryAfter 是剩余秒数", x.retryAfterSec, 20);
+  eq("延迟仍是档位 1 的 100ms", x.delayMs, 100);
+  now += 20_000 + 1;
+  eq("到期后自动恢复：再失败计数从 1 开始", g.fail("1.1.1.1").failures, 1);
+  eq("到期后不拦", g.fail("1.1.1.1").blocked, false);
 }
 
 console.log("=== C. 再犯翻倍，直到上限 ===");
 {
   now = 1_700_000_000_000;
   const g = mk({ maxBlockSec: 100 });
-  const hit = (): number => {
+  const hit = (): { sec: number; delay: number } => {
     g.fail("9.9.9.9");
     g.fail("9.9.9.9");
     const r = g.fail("9.9.9.9");
-    return r.retryAfterSec;
+    return { sec: r.retryAfterSec, delay: r.delayMs };
   };
-  eq("第一次 30 秒", hit(), 30);
+  eq("第一次 30 秒 / 延迟 100", JSON.stringify(hit()), JSON.stringify({ sec: 30, delay: 100 }));
   now += 30_000 + 1;
-  eq("第二次 60 秒", hit(), 60);
+  eq("第二次 60 秒 / 延迟 200", JSON.stringify(hit()), JSON.stringify({ sec: 60, delay: 200 }));
   now += 60_000 + 1;
-  eq("第三次 100 秒（封顶）", hit(), 100);
+  eq("第三次 100 秒（封顶）/ 延迟 400", JSON.stringify(hit()), JSON.stringify({ sec: 100, delay: 400 }));
   now += 100_000 + 1;
-  eq("第四次仍是 100 秒（封顶）", hit(), 100);
+  eq("第四次仍 100 秒 / 延迟 800", JSON.stringify(hit()), JSON.stringify({ sec: 100, delay: 800 }));
+  now += 100_000 + 1;
+  eq("第五次延迟 1600", hit().delay, 1600);
+  now += 100_000 + 1;
+  eq("第六次延迟封顶 2000", hit().delay, 2000);
 }
 
 console.log("=== D. 安静 24 小时后档位清零 ===");
@@ -113,19 +118,17 @@ console.log("=== E. 窗口滑出 ===");
   now += 61_000;
   const r = g.fail("3.3.3.3");
   eq("窗口过期后旧失败不算数", r.failures, 1);
-  eq("不封", r.blocked, false);
+  eq("不拦", r.blocked, false);
 }
 
-console.log("=== F. 成功一次就清空失败窗口 ===");
+console.log("=== F. 成功不清失败计数（共享 IP 下必须如此） ===");
 {
   now = 1_700_000_000_000;
   const g = mk();
   g.fail("4.4.4.4");
   g.fail("4.4.4.4");
-  g.succeed("4.4.4.4");
-  eq("成功清零后重新计数", g.fail("4.4.4.4").failures, 1);
-  eq("再失败一次到 2，还没封", g.fail("4.4.4.4").blocked, false);
-  eq("第三次才封", g.fail("4.4.4.4").blocked, true);
+  /* 1.25.1 起没有 succeed()：同 IP 的正常成功请求不会帮攻击者把计数清零 */
+  eq("第 3 次失败直接踩线", g.fail("4.4.4.4").blocked, true);
 }
 
 console.log("=== G. 手动解封 ===");
@@ -135,35 +138,31 @@ console.log("=== G. 手动解封 ===");
   g.fail("6.6.6.6");
   g.fail("6.6.6.6");
   g.fail("6.6.6.6");
-  eq("解封前 check=true", g.check("6.6.6.6").blocked, true);
-  eq("unblock 返回 true（之前确实封着）", g.unblock("6.6.6.6"), true);
-  eq("解封后 check=false", g.check("6.6.6.6").blocked, false);
+  eq("unblock 返回 true（之前确实在限速期）", g.unblock("6.6.6.6"), true);
+  eq("解封后 fail 不再拦", g.fail("6.6.6.6").blocked, false);
+  eq("解封后重新计数", g.fail("6.6.6.6").failures, 2);
   eq("再解封一次返回 false", g.unblock("6.6.6.6"), false);
-  eq("解封后重新计数", g.fail("6.6.6.6").failures, 1);
+  g.fail("6.6.6.6");
+  g.fail("6.6.6.6");
+  eq("解封也会清档位（下次仍是 30 秒）", g.fail("6.6.6.6").retryAfterSec, 30);
 }
 
-console.log("=== H. 全站熔断 ===");
-{
-  now = 1_700_000_000_000;
-  const g = mk({ globalFails: 4, globalBlockSec: 10 });
-  for (let i = 0; i < 3; i++) eq("前 3 个 IP 不触发熔断", g.fail("10.0.0." + i).blocked, false);
-  const hit = g.fail("10.0.0.3");
-  eq("第 4 个失败 → 全站熔断", hit.blocked, true);
-  eq("scope=global", hit.scope, "global");
-  eq("熔断时长 = globalBlockSec", hit.retryAfterSec, 10);
-  eq("任意 IP 都被拦", g.check("10.0.0.99").blocked, true);
-  eq("任意 IP 的 scope 是 global", g.check("10.0.0.99").scope, "global");
-  now += 10_000 + 1;
-  eq("熔断到期后放行", g.check("10.0.0.99").blocked, false);
-  eq("单个 IP 的封禁状态没被熔断影响", g.check("10.0.0.0").blocked, false);
-}
-
-console.log("=== I. 关掉开关就完全退回旧行为 ===");
+console.log("=== H. 关掉开关就完全退回旧行为 ===");
 {
   now = 1_700_000_000_000;
   const g = mk({ enabled: false });
-  for (let i = 0; i < 10; i++) eq("关闭时第 " + (i + 1) + " 次失败也不封", g.fail("7.7.7.7").blocked, false);
-  eq("check 永远放行", g.check("7.7.7.7").blocked, false);
+  for (let i = 0; i < 10; i++) eq("关闭时第 " + (i + 1) + " 次失败也不拦", g.fail("7.7.7.7").blocked, false);
+}
+
+console.log("=== I. 延迟为 0 时不延迟 ===");
+{
+  now = 1_700_000_000_000;
+  const g = mk({ delayMs: 0 });
+  g.fail("8.8.8.8");
+  g.fail("8.8.8.8");
+  const r = g.fail("8.8.8.8");
+  eq("blocked 但 delayMs=0", r.blocked, true);
+  eq("delayMs 为 0", r.delayMs, 0);
 }
 
 console.log("=== J. snapshot ===");
@@ -172,23 +171,22 @@ console.log("=== J. snapshot ===");
   const g = mk();
   g.fail("8.8.8.8");
   g.fail("8.8.8.8");
-  g.fail("8.8.8.8");
-  g.check("8.8.8.8");
-  g.check("8.8.8.8");
+  g.fail("8.8.8.8"); // 触发限速
+  g.fail("8.8.8.8"); // 限速期内再失败
   const s = g.snapshot();
-  eq("blocked 列出被封 IP", s.blocked.length, 1);
+  eq("blocked 列出限速 IP", s.blocked.length, 1);
   eq("blocked[0].ip", s.blocked[0]?.ip, "8.8.8.8");
   eq("blocked[0].failures=3", s.blocked[0]?.failures, 3);
   eq("blocked[0].strikes=1", s.blocked[0]?.strikes, 1);
-  eq("blockedHits 累计了两次 check", s.blockedHits, 2);
-  eq("blockedTotal 记了一次封禁", s.blockedTotal, 1);
+  eq("blockedHits 计了两次 429", s.blockedHits, 2);
+  eq("blockedTotal 记了一次触发", s.blockedTotal, 1);
   eq("enabled 反映配置", s.enabled, true);
-  eq("config 原样带出", s.config.maxFails, 3);
+  eq("config 原样带出", s.config.delayMs, 100);
 
   g.clear();
   const s2 = g.snapshot();
-  eq("clear 后没有封禁", s2.blocked.length, 0);
-  eq("clear 后 check 放行", g.check("8.8.8.8").blocked, false);
+  eq("clear 后没有限速", s2.blocked.length, 0);
+  eq("clear 后失败重新计数", g.fail("8.8.8.8").failures, 1);
 }
 
 console.log("\nPASS " + pass + "   FAIL " + fail);

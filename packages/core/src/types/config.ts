@@ -176,10 +176,8 @@ export interface Config {
   authGuardBlockSec: number;
   /** 封禁时长上限（秒） */
   authGuardMaxBlockSec: number;
-  /** 全站窗口内失败总数阈值；<=0 关闭全站熔断 */
-  authGuardGlobalFails: number;
-  authGuardGlobalWindowSec: number;
-  authGuardGlobalBlockSec: number;
+  /** 限速期内每次失败额外延迟的毫秒数（0 = 不延迟），再犯翻倍上限 2s */
+  authGuardDelayMs: number;
 
   trustProxy: boolean;
   adminToken: string;

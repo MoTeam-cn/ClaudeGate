@@ -211,9 +211,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
     windowSec: cfg.authGuardWindowSec,
     blockSec: cfg.authGuardBlockSec,
     maxBlockSec: cfg.authGuardMaxBlockSec,
-    globalFails: cfg.authGuardGlobalFails,
-    globalWindowSec: cfg.authGuardGlobalWindowSec,
-    globalBlockSec: cfg.authGuardGlobalBlockSec
+    delayMs: cfg.authGuardDelayMs
   }));
 
   try {

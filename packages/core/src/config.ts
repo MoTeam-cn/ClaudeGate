@@ -115,8 +115,9 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
 
   /*
    * 认证失败风控。默认开：
-   *   · 同 IP 5 分钟内失败 10 次 → 封 15 分钟，再犯翻倍（上限 24 小时）
-   *   · 全站 60 秒内失败 300 次 → 全站熔断 60 秒（防换 IP 的分布式爆破）
+   *   · 同 IP 5 分钟内失败 10 次 → 之后这个 IP 的**失败**请求限速 15 分钟
+   *     （有效 key 永远直接放行，风控只在鉴权失败之后才介入）
+   *   · 限速期内的失败请求额外延迟 250ms 起步，再犯翻倍，上限 2s
    * 设 AUTH_GUARD=off 退回「永远 401」的旧行为。
    */
   const authGuard = String(env.AUTH_GUARD ?? "on").toLowerCase() !== "off";
@@ -127,9 +128,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     authGuardBlockSec,
     Math.min(7 * 86400, num(env.AUTH_GUARD_MAX_BLOCK_SEC, 86400))
   );
-  const authGuardGlobalFails = Math.max(0, Math.min(1000000, num(env.AUTH_GUARD_GLOBAL_FAILS, 300)));
-  const authGuardGlobalWindowSec = Math.max(1, Math.min(86400, num(env.AUTH_GUARD_GLOBAL_WINDOW_SEC, 60)));
-  const authGuardGlobalBlockSec = Math.max(1, Math.min(86400, num(env.AUTH_GUARD_GLOBAL_BLOCK_SEC, 60)));
+  const authGuardDelayMs = Math.max(0, Math.min(10000, num(env.AUTH_GUARD_DELAY_MS, 250)));
 
   const rawIdentity = String(env.IDENTITY_MODE ?? "block").toLowerCase();
   const identityMode: Config["identityMode"] = (IDENTITY_MODES as readonly string[]).includes(rawIdentity)
@@ -158,9 +157,7 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     authGuardWindowSec,
     authGuardBlockSec,
     authGuardMaxBlockSec,
-    authGuardGlobalFails,
-    authGuardGlobalWindowSec,
-    authGuardGlobalBlockSec,
+    authGuardDelayMs,
     imageMaxTokens: Math.max(1, num(env.IMAGE_MAX_TOKENS, 1600)),
     dataDir: path.resolve(env.DATA_DIR ?? "./data"),
     secret: env.SECRET ?? "",
