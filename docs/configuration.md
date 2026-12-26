@@ -130,7 +130,7 @@
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `MAX_BODY_BYTES` | 32 MiB | 单请求体上限 |
+| `MAX_BODY_BYTES` | 128 MiB | 单请求体上限（Anthropic Messages / Token Counting 当前上限是 128 MB）；超过回 `413 request_too_large` |
 | `SHUTDOWN_GRACE_MS` | `5000` | 优雅退出宽限期 |
 
 ## 指纹守卫

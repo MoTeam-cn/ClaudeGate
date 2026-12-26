@@ -1,4 +1,5 @@
-import { sendJson } from "#core/http/respond";
+import { anthropicError, openaiError, sendJson } from "#core/http/respond";
+import { BodyTooLargeError } from "#core/http/body";
 import { setRequestMeta, setTracker } from "#core/http/context";
 import { newRequestId } from "#core/ids";
 import { applyGuard } from "#core/guard";
@@ -40,6 +41,13 @@ function headerOf(res: ServerResponse, name: string): string | null {
 /** 鉴权失败时的统一延迟（不阻塞事件循环） */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 把字节数写成 128 MiB / 2 KiB 这种给人看的串 */
+function sizeText(n: number): string {
+  if (n >= 1024 * 1024) return Math.round(n / 1024 / 1024) + " MiB";
+  if (n >= 1024) return Math.round(n / 1024) + " KiB";
+  return n + " B";
 }
 
 /**
@@ -311,6 +319,26 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
     await api.handler(req, res, authState, url);
   } catch (e) {
+    /*
+     * 请求体超过 MAX_BODY_BYTES：是客户端请求太大，不是网关内部错误。
+     * 以前走通用分支回 500「internal error: request body too large」，而且 readBody 先
+     * req.destroy() 把 socket 掐了，客户端其实只看到 socket hang up。
+     * 现在按 Anthropic 的 413 request_too_large 形状回（OpenAI 路径用 openaiError）。
+     */
+    if (e instanceof BodyTooLargeError) {
+      log.warn("[" + meta.id + "] request body too large (limit " + e.limit + " bytes)");
+      tracker.outcome = "blocked";
+      tracker.blockReason = "body_too_large";
+      tracker.blockDetail = "request body too large (MAX_BODY_BYTES = " + e.limit + ")";
+      if (!res.headersSent) {
+        tracker.status = 413;
+        const msg =
+          "request body too large: 超过网关 MAX_BODY_BYTES 上限（" + sizeText(e.limit) + "）；调大 MAX_BODY_BYTES 或精简请求体后重试";
+        if (isOpenaiPath(pathname)) openaiError(res, 413, msg, "invalid_request_error", "request_too_large");
+        else anthropicError(res, 413, msg, "request_too_large");
+      }
+      return;
+    }
     log.error("[" + meta.id + "] handler error: " + (e instanceof Error && e.stack ? e.stack : String(e)));
     tracker.outcome = "error";
     tracker.errorMessage = e instanceof Error ? e.message : String(e);

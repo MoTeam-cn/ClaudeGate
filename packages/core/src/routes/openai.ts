@@ -1,7 +1,7 @@
 import { callUpstream } from "#core/proxy";
 import { pipeUpstream, decodeStream, collect, passThroughHeaders } from "#core/upstream";
 import { openaiError, sendJson } from "#core/http/respond";
-import { readJson } from "#core/http/body";
+import { BodyTooLargeError, readJson } from "#core/http/body";
 import { requestIdOf, getTracker } from "#core/http/context";
 import { inspectPayload } from "#core/security/inspect";
 import { checkKeyPolicy, sessionKeyOf } from "#core/middleware/auth";
@@ -30,6 +30,8 @@ export function createOpenaiRoutes(ctx: GatewayContext) {
     try {
       input = (await readJson(req, cfg.maxBodyBytes)) as OpenAIChatRequest;
     } catch (e) {
+      /* 超限要交给 dispatch 回 413 request_too_large；别当成「JSON 坏了」回 400 */
+      if (e instanceof BodyTooLargeError) throw e;
       openaiError(res, 400, "invalid JSON body: " + (e instanceof Error ? e.message : String(e)));
       return;
     }

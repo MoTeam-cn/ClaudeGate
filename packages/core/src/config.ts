@@ -209,7 +209,9 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
     upstreamTimeoutMs: num(env.UPSTREAM_TIMEOUT_MS, 600000),
     upstreamMaxSockets: num(env.UPSTREAM_MAX_SOCKETS, 64),
 
-    maxBodyBytes: num(env.MAX_BODY_BYTES, 32 * 1024 * 1024),
+    /* Anthropic 2026-10-28 把 Messages / Token Counting 的请求体上限从 32 MB 提到 128 MB；
+       网关跟着放到 128 MiB，不然 32~128 MB 的请求（长会话、多图）会在网关这里被截。 */
+    maxBodyBytes: num(env.MAX_BODY_BYTES, 128 * 1024 * 1024),
     shutdownGraceMs: num(env.SHUTDOWN_GRACE_MS, 5000),
 
     guardMode,
