@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { NButton, NInput, NSpace, NTag } from "naive-ui";
 
-import { http } from "@/api/client";
+import { apiBasePath, http } from "@/api/client";
 import { toast } from "@/ui";
 
 /**
@@ -58,8 +58,13 @@ const resolvedPath = computed(() => {
   for (const [k, v] of Object.entries(pathValues.value)) {
     if (v) p = p.replace(":" + k, encodeURIComponent(v));
   }
-  /* axios 实例的 baseURL 已经是 /api */
-  return p.startsWith("/api") ? p.slice(4) : p;
+  /*
+   * 文档里的 path 已经带面板前缀（<PANEL_PATH>/api/…，来自 /openapi.json）；
+   * axios 实例的 baseURL 就是这个前缀，所以把它削掉，只留 /accounts/:id 这类相对路径。
+   */
+  const base = apiBasePath();
+  if (p.startsWith(base + "/")) p = p.slice(base.length);
+  return p;
 });
 
 function parseBody(): unknown {

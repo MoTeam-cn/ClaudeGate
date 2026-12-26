@@ -66,21 +66,45 @@ const accountRow = {
 export const API_DOCS: ApiDoc[] = [
   /* ---------------- 会话 ---------------- */
   {
-    method: "POST", path: "/api/session", group: "auth", public: true,
-    summary: both("用登录密钥换临时票据（12 小时）", "Exchange the login key for a 12h ticket"),
-    request: { key: "你的登录密钥" },
-    response: env({ token: "cgw_…(票据)", expiresAt: 1796503200 })
+    method: "GET", path: "/api/session/challenge", group: "auth", public: true,
+    summary: both("登录握手：拿 CSRF token 与一次性 challenge", "Login handshake: get the CSRF token and one-time challenge"),
+    note: both(
+      "登录前必须先调这个。响应里的 csrf 放进 POST /session 的 X-CSRF-Token 头，challenge 放进 body.challenge。" +
+      " 同时服务端下发 HttpOnly + SameSite=Strict 的 cg_login Cookie（值就是 challenge，双提交）。120 秒过期，用一次即废。",
+      "Call this before logging in. Put csrf in the X-CSRF-Token header of POST /session and challenge in body.challenge." +
+      " The server also sets an HttpOnly + SameSite=Strict cg_login cookie (double submit). Expires in 120s, single use."
+    ),
+    response: env({ csrf: "a1b2…(hex)", challenge: "…(base64url)", expiresAt: 1796503200, expiresIn: 120 })
   },
   {
-    method: "POST", path: "/api/session/renew", group: "auth",
-    summary: both("续期票据（带 x-cg-renew-token 头）", "Renew the ticket (x-cg-renew-token header)"),
-    note: both("续期令牌随登录一起下发，放在请求头里，不需要 body", "The renew token is issued at login; send it in the header, no body needed"),
-    response: env({ token: "cgw_…(新票据)", expiresAt: 1796506800 })
+    method: "POST", path: "/api/session", group: "auth", public: true,
+    summary: both("登录：密钥 + CSRF + 一次性 challenge 换双票据（access 2 小时 / refresh 30 天）", "Log in: key + CSRF + one-time challenge for the ticket pair"),
+    note: both(
+      "必须带 X-CSRF-Token 头 + cg_login Cookie，并把 challenge 写进 body；缺一样 → 403 LOGIN_CHALLENGE（不验密钥）。" +
+      " 错密钥 → 401 BAD_KEY，先等 AUTH_FAIL_DELAY_MS（默认 2s）。跨站 Origin / Sec-Fetch-Site → 403 BAD_ORIGIN。",
+      "Requires the X-CSRF-Token header, the cg_login cookie and challenge in the body; missing any → 403 LOGIN_CHALLENGE." +
+      " Wrong key → 401 BAD_KEY after AUTH_FAIL_DELAY_MS (2s). Cross-site Origin / Sec-Fetch-Site → 403 BAD_ORIGIN."
+    ),
+    request: { key: "你的登录密钥", challenge: "GET /session/challenge 拿到的 challenge" },
+    response: env({ token: "p1.…(access 票据)", expiresAt: 1796503200, ttl: 7200, refreshToken: "r1.…", refreshExpiresAt: 1799095200, refreshTtl: 2592000, version: "1.27.1" })
+  },
+  {
+    method: "GET", path: "/api/session", group: "auth",
+    summary: both("当前票据是否有效（顺带滑动续期）", "Check whether the current ticket is valid (and slide-renew it)"),
+    response: env({ authed: true, renewed: false, expiresAt: 1796503200, version: "1.27.1" })
+  },
+  {
+    method: "POST", path: "/api/session/refresh", group: "auth", public: true,
+    summary: both("用 refresh 换新的一组票据（refresh 一次性）", "Exchange a refresh token for a new ticket pair (single use)"),
+    note: both("refresh 消费即吊销：同一张第二次用会 401 REFRESH_REPLAY。", "Refresh tokens are single-use: replaying one returns 401 REFRESH_REPLAY."),
+    request: { refreshToken: "r1.…" },
+    response: env({ token: "p1.…(新 access)", expiresAt: 1796506800, refreshToken: "r1.…(新)", refreshExpiresAt: 1799095200, version: "1.27.1" })
   },
   {
     method: "DELETE", path: "/api/session", group: "auth",
-    summary: both("注销当前票据", "Drop the current ticket"),
-    response: env({ ok: true })
+    summary: both("注销并作废所有已发出的票据", "Log out and revoke every issued ticket"),
+    note: both("要带有效票据（没票据 401）。", "Requires a valid ticket (401 otherwise)."),
+    response: env({ loggedOut: true })
   },
 
   /* ---------------- 系统 ---------------- */
