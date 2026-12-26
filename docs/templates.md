@@ -75,10 +75,10 @@
 
 | 操作 | 接口 |
 |---|---|
-| 列出模板（含 `active` / `enabled` / `valid` / `invalidReason` / 多语言表） | `GET /api/templates` |
-| 切换到某个模板 | `POST /api/templates/<id>/activate` |
-| 启用 / 停用 | `POST /api/templates/<id>/enabled` body `{ "enabled": true }` |
-| 注销（删目录） | `DELETE /api/templates/<id>` |
+| 列出模板（含 `active` / `enabled` / `valid` / `invalidReason` / 多语言表） | `GET <PANEL_PATH>/api/templates` |
+| 切换到某个模板 | `POST <PANEL_PATH>/api/templates/<id>/activate` |
+| 启用 / 停用 | `POST <PANEL_PATH>/api/templates/<id>/enabled` body `{ "enabled": true }` |
+| 注销（删目录） | `DELETE <PANEL_PATH>/api/templates/<id>` |
 
 约束：
 
@@ -98,7 +98,7 @@ GET <PANEL_PATH>/assets/*    → 当前模板目录里的文件（只读、防�
 ## 面板里就有接口文档
 
 写模板要知道有哪些接口：面板「API 文档」页（`#/api-docs`）按分组列出全部 REST 接口与中英摘要，
-数据来自 **`GET /api/openapi.json`**（OpenAPI 3.1，可直接喂给 Swagger UI / Postman / 代码生成）。
+数据来自 **`GET <PANEL_PATH>/api/openapi.json`**（OpenAPI 3.1，可直接喂给 Swagger UI / Postman / 代码生成）。
 
 这份规范由 `packages/core/src/admin/api-spec.ts` 里的一张表生成 —— 改接口时记得同步那张表，
 否则文档会落后于实现。
@@ -130,8 +130,8 @@ createRouter({ history: createWebHashHistory(), routes });
 - 404 资源 → 先查 `base` 是不是 `"./"`，再看产物里有没有写死 `/assets/…`
 - 刷新 404 → 路由不是 hash
 - 卡片标红「注册不合格」→ 看 tooltip 里缺的是哪个语言的哪个字段
-- 想看后端到底扫到了什么：`GET /api/templates` 会回完整条目
-- 想知道有哪些接口：面板「API 文档」页，或直接读 `GET /api/openapi.json`
+- 想看后端到底扫到了什么：`GET <PANEL_PATH>/api/templates` 会回完整条目
+- 想知道有哪些接口：面板「API 文档」页，或直接读 `GET <PANEL_PATH>/api/openapi.json`
 
 容器部署时**只有面板会用到的三份文档**进镜像（`templates.md` / `panel.md` / `configuration.md`，落在 `/app/docs`），
 内部调研与风险笔记不跟着发布；「文件」页的 `docs` 根在容器里因此也是可用的；

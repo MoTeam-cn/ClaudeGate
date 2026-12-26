@@ -82,6 +82,11 @@ export interface Config {
   panelPath: string;
   /** 访问 / 是否 302 到面板路径。默认关：跳转等于把入口位置告诉扫描器 */
   panelRootRedirect: boolean;
+  /**
+   * 是否把 core 的 /admin/api（action 门面，x-admin-token / ?key= 直连）挂到 HTTP 面。
+   * 默认 false：公网暴露时它是绕开登录握手的一个入口，只给本地调试用 ADMIN_API=on 打开。
+   */
+  adminApiEnabled: boolean;
 
   /** 价目表候选地址（依次尝试）；空 = 用内置候选 */
   pricingUrls: string[];

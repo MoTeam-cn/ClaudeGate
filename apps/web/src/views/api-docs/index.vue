@@ -8,7 +8,7 @@ import { NAlert, NButton, NCard, NEmpty, NSkeleton, NTag } from "naive-ui";
 
 import CopyField from "@/components/CopyField.vue";
 import TryItOut from "./parts/TryItOut.vue";
-import { http } from "@/api/client";
+import { apiBasePath, http } from "@/api/client";
 
 /**
  * API 文档。
@@ -115,7 +115,7 @@ function curlOf(r: Row): string {
   return parts.join(" \\\n  ");
 }
 
-const rawUrl = computed(() => baseUrl() + "/api/openapi.json");
+const rawUrl = computed(() => baseUrl() + apiBasePath() + "/openapi.json");
 
 async function copy(text: string, key: string): Promise<void> {
   const ok = await copyText(text);

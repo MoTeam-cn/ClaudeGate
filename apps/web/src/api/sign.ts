@@ -1,8 +1,11 @@
+import { apiBasePath } from "./client";
+
 /**
  * 请求签名（前端侧）。
  *
- * 地址只有一个是固定的：/_web/pre.js。它内部去取清单、再加载带
+ * 地址只有一个是固定的：<面板路径>/_web/pre.js。它内部去取清单、再加载带
  * 「构建时间戳 + 内容 hash」的真实脚本地址 —— 换算法就换地址，旧地址 404。
+ * 面板路径改了，这些地址全部跟着走（api 与静态资源都在 <PANEL_PATH>/ 下）。
  *
  * 前端不关心算法长什么样：脚本编译成字节码交给虚拟机执行（见后端 vm/），
  * 这里只负责「确保它装好了，然后按约定调用」。
@@ -20,6 +23,12 @@ interface PreWindow extends Window {
 
 const w = (): PreWindow => window as unknown as PreWindow;
 
+/** 面板前缀（带尾斜杠）：当前页面 pathname 就是它 */
+function preBase(): string {
+  const p = window.location.pathname || "/";
+  return p.endsWith("/") ? p : p + "/";
+}
+
 let injecting: Promise<void> | null = null;
 
 /** 注入 /_web/pre.js（一次）。它自己会挂 __cgPreReady */
@@ -28,7 +37,7 @@ function injectPre(): Promise<void> {
   if (injecting) return injecting;
   injecting = new Promise<void>((resolve, reject) => {
     const el = document.createElement("script");
-    el.src = "/_web/pre.js";
+    el.src = preBase() + "_web/pre.js";
     el.async = true;
     el.onload = () => resolve();
     el.onerror = () => reject(new Error("pre.js 加载失败"));
@@ -80,7 +89,8 @@ export async function signHeaders(
    * 缺前缀会签出一个永远对不上的串。
    */
   let path = url.split("?")[0] ?? "/";
-  if (!path.startsWith("/api")) path = "/api" + (path.startsWith("/") ? "" : "/") + path;
+  const base = apiBasePath();
+  if (path !== base && !path.startsWith(base + "/")) path = base + (path.startsWith("/") ? "" : "/") + path;
 
   const ts = String(Math.floor(Date.now() / 1000));
   const n = nonce();

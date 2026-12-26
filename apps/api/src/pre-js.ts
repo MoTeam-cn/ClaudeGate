@@ -23,7 +23,7 @@ export const PRE_JS = String.raw`(function () {
     var t = ticket();
     if (!t) throw new Error("pre: 没有会话票据");
 
-    var r = await fetch("/api/preSign/manifest.json", {
+    var r = await fetch(location.pathname + "api/preSign/manifest.json", {
       headers: { Authorization: "Bearer " + t },
       cache: "no-store"
     });

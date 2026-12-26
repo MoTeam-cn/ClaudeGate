@@ -6,7 +6,7 @@
 
 ```text
  1. Fastify 收到请求，按注册好的路由表匹配（apps/api/src/app.ts）
-       · /api/*     → 控制台 REST（apps/api/src/routes/admin.ts）
+       · <PANEL_PATH>/api/*     → 控制台 REST（apps/api/src/routes/admin.ts）
        · /panel*    → 前端静态产物（@fastify/static）
        · 其余 18 条  → reply.hijack() 后交给 core 的 runtime.handler
  2. 建 RequestMeta + RequestTracker，用 WeakMap 挂在 res 上
@@ -41,7 +41,7 @@ apps/
   api/                  Fastify 服务：路由、控制台 REST、模板静态产物
     src/app.ts          createApp()：注册全部路由，hijack 后转给 core
     src/server.ts       入口：出口自检、监听、启动日志、优雅退出
-    src/routes/admin.ts 控制台 REST（/api/*），实现在 core/src/admin
+    src/routes/admin.ts 控制台 REST（<PANEL_PATH>/api/*），实现在 core/src/admin
     src/routes/templates.ts  模板注册表的 REST
     src/templates/registry.ts 模板发现与切换（内置 dist + DATA_DIR/templates）
     spike.ts            阶段 0 的验证脚本：hijack 流式 / 大 body / 并发
@@ -114,14 +114,14 @@ packages/core/src/
 ## 管理接口的两层
 
 ```text
-浏览器     ──►  /api/*                  REST 门面（apps/api/src/routes/admin.ts）
+浏览器     ──►  <PANEL_PATH>/api/*                  REST 门面（apps/api/src/routes/admin.ts）
                                         ↓ 路径 + 动词 → action 名
 内部/测试  ──►  /admin/api?action=xxx   action 门面（core/src/routes/admin-api.ts）
                                         ↓
                                     core/src/admin/**   ← 唯一实现
 ```
 
-控制台（`/api/*`）走会话票据：登录时密钥 POST 一次，之后每个请求带 `Authorization: Bearer`。
+控制台（`<PANEL_PATH>/api/*`）走会话票据：登录时密钥 POST 一次，之后每个请求带 `Authorization: Bearer`。
 响应统一是 `{ code, data, msg, time, rid }` —— 界面认 code 查自己的词条，msg 只做兜底，
 rid 用来对日志。
 core 的 `/admin/api` 动作门面仍认 `x-admin-token` 头或 `?key=`，那是 CLI 与测试的入口。

@@ -12,8 +12,8 @@ import { ok } from "#api/reply";
  *
  * 挂在 /api/ 下，所以受会话鉴权保护；它要出网，不该对匿名开放。
  */
-export function registerUpdateRoutes(app: FastifyInstance, runtime: GatewayRuntime): void {
-  app.get("/api/update", async (req: FastifyRequest) => {
+export function registerUpdateRoutes(app: FastifyInstance, runtime: GatewayRuntime, apiBase: string): void {
+  app.get(apiBase + "/update", async (req: FastifyRequest) => {
     const force = String((req.query as Record<string, unknown> | undefined)?.force ?? "") === "1";
     return ok(req, await checkUpdate(runtime.cfg, force));
   });

@@ -19,6 +19,7 @@ import { matchesScript, signManifest, signScript } from "./sign-script.ts";
 import { registerTemplateRoutes } from "./routes/templates.ts";
 import { createTemplateRegistry } from "./templates/registry.ts";
 import { createSessions, createSettingsSessionStore, tokenFrom } from "./session.ts";
+import { createLoginChallenges } from "./login-challenge.ts";
 import { body, fail, installErrorHandler, installRequestId, ok } from "./reply.ts";
 
 /**
@@ -48,6 +49,8 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   const panel = cfg.panelPath;
   /** 带尾斜杠的形式；hash 路由的 base 就是它 */
   const panelBase = panel + "/";
+  /** 控制台 API 跟着面板路径走：<PANEL_PATH>/api —— 面板藏起来时 API 也一起藏 */
+  const apiBase = panelBase + "api";
 
   const app = Fastify({
     logger: false,
@@ -73,32 +76,54 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   });
 
   /* 管理接口的 body 先缓存一份，签名要用（见 body-cache.ts） */
-  installBodyCache(app);
+  installBodyCache(app, apiBase);
 
   /* 每个请求一个 rid，响应头 x-request-id 与响应体里的 rid 一致 */
   installRequestId(app);
   installErrorHandler(app);
 
   const sessions = createSessions(cfg.secret, createSettingsSessionStore(runtime.ctx.settings));
+  /* 登录握手凭证（CSRF + 一次性 challenge）放内存：重启即清，最久 120 秒 */
+  const loginChallenges = createLoginChallenges();
   /* 签名模式来自 Config（SIGN_MODE）：off / warn / on */
   const signMode = runtime.ctx.cfg.signMode;
   const signGuard = createSignGuard(signMode);
 
   /*
    * ===== 控制台鉴权 =====
-   * 一条钩子覆盖整个 /api/*。票据从 Authorization: Bearer 读（兼容 x-cg-token），
+   * 一条钩子覆盖整个 <PANEL_PATH>/api/*。票据从 Authorization: Bearer 读（兼容 x-cg-token），
    * **不碰 Cookie** —— 面板大多跑在 http 上，Secure Cookie 发不出去，
    * 反代改写 Host/Path 也容易把作用域配错。
+   *
+   * 控制台 API 的路径跟着面板走：面板是 /x9k2m/，API 就是 /x9k2m/api/…。
+   * 根上的 /api/hello 与 /oauth/token 是 Claude Code 契约端点，不归这条钩子管。
    */
   app.addHook("onRequest", async (req: FastifyRequest, reply: FastifyReply) => {
     const url = (req.raw.url ?? "").split("?")[0] ?? "";
-    if (!url.startsWith("/api/")) return;
 
-    /* 这两个必须无鉴权：
-       · /api/hello 是 Claude Code 网关契约点名的端点，也是 Docker 健康检查打的地址
-       · /api/session 自己就是登录入口，不能要求先登录 */
-    /* 登录入口、健康检查、静默续期（access 已过期才来换，此时它自己就是唯一凭证） */
-    if (url === "/api/session" || url === "/api/hello" || url === "/api/session/refresh") return;
+    /* 面板静态页也带安全头：不许别的站 iframe 套面板，不向第三方泄露地址 */
+    if (url === panel || url.startsWith(panelBase)) harden(reply);
+    if (!url.startsWith(apiBase + "/")) return;
+    harden(reply);
+
+    /* 跨站请求直接拒：浏览器会带 Origin / Sec-Fetch-Site，对不上就是 CSRF 探针 */
+    if (!sameOrigin(req, cfg.publicUrl)) {
+      await fail(req, reply, "BAD_ORIGIN", 403);
+      return;
+    }
+
+    /*
+     * 三个免鉴权的登录入口（必须带 method）：
+     *   · POST <base>/session           登录（要 CSRF + 一次性 challenge，见 routes/session.ts）
+     *   · GET  <base>/session/challenge 拿登录握手凭证
+     *   · POST <base>/session/refresh   静默续期（access 已过期才来换，它自己就是唯一凭证）
+     * GET /session 与 DELETE /session 不再豁免 —— 登出必须带有效票据，
+     * 否则任何人一个 DELETE 就能把所有人的会话踢掉。
+     */
+    const isLogin = req.method === "POST" && url === apiBase + "/session";
+    const isChallenge = req.method === "GET" && url === apiBase + "/session/challenge";
+    const isRefresh = req.method === "POST" && url === apiBase + "/session/refresh";
+    if (isLogin || isChallenge || isRefresh) return;
 
     if (!sessions.verify(req)) {
       await fail(req, reply, "UNAUTHORIZED", 401);
@@ -107,7 +132,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
 
     /*
      * 第二道闸：请求签名。票据被偷走后无法直接重放 —— 每个请求都要当场算一个
-     * HMAC + 一次性 nonce（见 sign.ts）。签名脚本从 /api/sign.js 下发。
+     * HMAC + 一次性 nonce（见 sign.ts）。签名脚本从 <base>/preSign/… 下发。
      */
 
     /*
@@ -122,16 +147,19 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   });
 
   /*
-   * 签名校验放在 preValidation：preParsing 已经把 /api/* 的 body 缓存在 req.rawBody，
+   * 签名校验放在 preValidation：preParsing 已经把 <base>/* 的 body 缓存在 req.rawBody，
    * 这时才算得出 bodyHash。放在 onRequest 的话 body 还没到，签名永远对不上 ——
    * 这就是「带 body 的 POST 一律 BAD_SIGNATURE」的根因。
    */
   app.addHook("preValidation", async (req: FastifyRequest, reply: FastifyReply) => {
     const url = (req.raw.url ?? "").split("?")[0] ?? "";
-    if (!url.startsWith("/api/")) return;
-    if (url === "/api/session" || url === "/api/hello" || url === "/api/session/refresh") return;
+    if (!url.startsWith(apiBase + "/")) return;
+    const isLogin = req.method === "POST" && url === apiBase + "/session";
+    const isChallenge = req.method === "GET" && url === apiBase + "/session/challenge";
+    const isRefresh = req.method === "POST" && url === apiBase + "/session/refresh";
+    if (isLogin || isChallenge || isRefresh) return;
     /* preSign 是「签名的来源」，当然不能要求它先有签名 */
-    if (url.startsWith("/api/preSign/")) return;
+    if (url.startsWith(apiBase + "/preSign/")) return;
     const raw = (req as FastifyRequest & { rawBody?: Buffer }).rawBody ?? Buffer.alloc(0);
     /* 校验失败时 check 已经把 401 写进 reply，这里必须把 reply 返回去才不会继续跑处理器 */
     if (!signGuard.check(req, reply, tokenFrom(req), raw)) return reply;
@@ -158,6 +186,10 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   }
 
   for (const r of runtime.routes.public) {
+    /* /admin/api 是 core 的 action 门面（x-admin-token / ?key= 直连）。
+       公网暴露时它是个绕过登录握手的后门入口 —— 默认不挂到 HTTP 面上；
+       本地调试要临时开就设 ADMIN_API=on。 */
+    if (r.path === "/admin/api" && !cfg.adminApiEnabled) continue;
     app.route({ method: r.method as "GET", url: r.path, handler: bridge });
   }
   for (const r of runtime.routes.api) {
@@ -173,7 +205,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
    */
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
     const path = (req.raw.url ?? "").split("?")[0] ?? "";
-    const isApi = path.startsWith("/api/") || path === "/api";
+    const isApi = path.startsWith(apiBase + "/") || path === apiBase;
     const isV1 = path.startsWith("/v1/") || path === "/v1";
     if (!isApi && !isV1) return reply.code(404).send();
     void reply.code(404).send(body(req, "NOT_FOUND", null, isApi ? "接口不存在" : "路径不存在"));
@@ -181,16 +213,16 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
 
   /* ===== 控制台接口 ===== */
   /* pre.js：固定地址，前端只认它；它自己再去拿真正的签名脚本 */
-  app.get("/_web/pre.js", async (_req, reply) => {
+  app.get(panelBase + "_web/pre.js", async (_req, reply) => {
     reply.header("content-type", "application/javascript; charset=utf-8");
     reply.header("cache-control", "public, max-age=60");
     return PRE_JS;
   });
 
   /* 清单：告诉 pre.js 当前脚本在哪 */
-  app.get("/api/preSign/manifest.json", async (_req, reply) => {
+  app.get(apiBase + "/preSign/manifest.json", async (_req, reply) => {
     reply.header("cache-control", "no-store");
-    return signManifest();
+    return signManifest(apiBase);
   });
 
   /*
@@ -198,7 +230,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
    * hash 对不上就是过期产物（算法改过），直接 404 —— 旧地址不可能被悄悄复用。
    * 因为地址本身就标识内容，可以放心让中间层长期缓存。
    */
-  app.get("/api/preSign/:ts/:file", async (req: FastifyRequest<{ Params: { ts: string; file: string } }>, reply) => {
+  app.get(apiBase + "/preSign/:ts/:file", async (req: FastifyRequest<{ Params: { ts: string; file: string } }>, reply) => {
     const file = req.params.file;
     if (!file.endsWith(".js")) return reply.code(404).send({ code: "NOT_FOUND", data: null, msg: "没有这个文件", time: Date.now(), rid: "-" });
     const hash = file.slice(0, -3);
@@ -213,9 +245,9 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
     return signScript().code;
   });
 
-  registerSessionRoutes(app, runtime, sessions, VERSION);
-  registerAdminRoutes(app, runtime);
-  registerUpdateRoutes(app, runtime);
+  registerSessionRoutes(app, runtime, sessions, VERSION, apiBase, loginChallenges);
+  registerAdminRoutes(app, runtime, apiBase);
+  registerUpdateRoutes(app, runtime, apiBase);
 
   /* ===== 模板系统 ===== */
   const builtinDir = process.env.WEB_DIST
@@ -230,7 +262,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   });
   registry.userDir();
 
-  registerTemplateRoutes(app, runtime, registry);
+  registerTemplateRoutes(app, runtime, registry, apiBase);
 
   /*
    * 只为了拿到 reply.sendFile（它处理 content-type / etag / Range）。
@@ -295,7 +327,7 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   app.get("/favicon.ico", (_req: FastifyRequest, reply: FastifyReply) => reply.code(204).send());
 
   /* 控制台模板自述：前端启动时问一句「我该长什么样」用的就是这个 */
-  app.get("/api/panel/info", async (req: FastifyRequest) => {
+  app.get(apiBase + "/panel/info", async (req: FastifyRequest) => {
     const entry = registry.activeEntry();
     return ok(req, {
       base: panelBase,
@@ -321,6 +353,57 @@ export function createApp(runtime: GatewayRuntime, opts: AppOptions = {}): Fasti
   );
 
   return app;
+}
+
+/**
+ * 控制台响应统一带的安全头。
+ *   · nosniff —— 别把 JSON 当脚本猜类型
+ *   · X-Frame-Options / CSP frame-ancestors —— 面板不许被别的站 iframe（点击劫持）
+ *   · no-referrer —— 地址栏里的面板路径不外泄给第三方
+ */
+function harden(reply: FastifyReply): void {
+  reply.header("x-content-type-options", "nosniff");
+  reply.header("x-frame-options", "DENY");
+  reply.header("referrer-policy", "no-referrer");
+  reply.header("content-security-policy", "frame-ancestors 'none'");
+}
+
+/**
+ * 同源检查：跨站页面发来的浏览器请求一律拒。
+ *   · Origin 有值 → 必须与 Host 同主机（反代场景 Host 一般是原 Host）
+ *   · Sec-Fetch-Site → 只允许 same-origin / none（地址栏直接打开）
+ * curl / 脚本不发这两个头 → 放行（它们本来也过不了 CSRF 那一关）
+ */
+function sameOrigin(req: FastifyRequest, publicUrl = ""): boolean {
+  const origin = req.headers.origin;
+  if (typeof origin === "string" && origin) {
+    let host = "";
+    try {
+      host = new URL(origin).host;
+    } catch {
+      return false;
+    }
+    /* 允许的主机：Host、反代改写前的 X-Forwarded-Host、以及显式配的 PUBLIC_URL */
+    const allow = new Set<string>();
+    const add = (h: unknown): void => {
+      if (typeof h !== "string" || !h) return;
+      const first = h.split(",")[0]!.trim().toLowerCase();
+      if (first) allow.add(first);
+    };
+    add(req.headers.host);
+    add(req.headers["x-forwarded-host"]);
+    if (publicUrl) {
+      try {
+        add(new URL(publicUrl).host);
+      } catch {
+        /* PUBLIC_URL 写坏了不影响这里 */
+      }
+    }
+    if (!allow.has(host.toLowerCase())) return false;
+  }
+  const sfs = req.headers["sec-fetch-site"];
+  if (typeof sfs === "string" && sfs && sfs !== "same-origin" && sfs !== "none") return false;
+  return true;
 }
 
 /**

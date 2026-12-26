@@ -178,7 +178,7 @@ const ROUTES: Mapping[] = [
   { method: "POST", url: "/api/admin/key/reset", action: "admin.keyreset" }
 ];
 
-export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntime): void {
+export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntime, apiBase: string): void {
   const deps: AdminDeps = { ctx: runtime.ctx, refreshUsage: createRefreshUsage(runtime.ctx) };
 
   /*
@@ -194,7 +194,8 @@ export function registerAdminRoutes(app: FastifyInstance, runtime: GatewayRuntim
   for (const m of ROUTES) {
     app.route({
       method: m.method,
-      url: m.url,
+      /* ROUTES 里的 url 还是 /api/… 的相对写法；挂载点跟着面板路径走 */
+      url: apiBase + m.url.replace(/^\/api/, ""),
       handler: async (req: FastifyRequest, reply: FastifyReply) => {
         const { res, done } = capture();
         try {

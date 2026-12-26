@@ -4,6 +4,9 @@
 构建产物挂在 `<PANEL_PATH>/`（默认 `/panel/`）。**所有模板共用这一个地址**，
 用哪一个由后端设置决定，URL 里不出现模板 id。
 
+> 控制台 API 跟着面板路径走：面板是 `/x9k2m/`，API 就是 `/x9k2m/api/session`。
+> 下文写 `/api/…` 的地址都相对这个前缀（根上的 `/api/hello` 与 `/oauth/token` 是 Claude Code 契约端点，不在此列）。
+
 ## 为什么从手写面板换掉
 
 老面板是零依赖零构建的：源码里的字符串拼出 HTML/CSS/JS，浏览器直接执行。它的好处是
@@ -35,7 +38,7 @@
 =========================================================================
 ```
 
-密钥在登录时 POST 一次（`POST /api/session`），服务端回一张 **12 小时的派生票据**；
+密钥在登录时 POST 一次（`POST <PANEL_PATH>/api/session`），服务端回一张 **12 小时的派生票据**；
 之后每个请求带 `Authorization: Bearer <票据>`。票据不是密钥本身，登出会让它在服务端
 立刻失效。（**不放 URL** —— URL 会进浏览器历史、Referer 和服务端日志）。
 
@@ -52,7 +55,7 @@
 | 运行日志 | 网关自身的日志，按级别与关键字筛 |
 | 数据库 | 表/视图清单与行数、单条 SQL 执行、结果表；**默认脱敏**，写操作要显式开启 |
 | 文件 | `data/` 与 `docs/` 两个根的目录浏览与预览（纯只读）。支持深链 `#/files?root=docs&path=templates.md` —— 面板里别的页面指一份文档过来直接 push 这个地址即可 |
-| API 文档 | 面板所有 REST 接口的按组清单（数据来自 `GET /api/openapi.json`）。每条可展开看参数、**请求示例、响应示例（完整信封）与 curl**，示例就是规范里的 example —— Swagger UI 里看到的是同一份 |
+| API 文档 | 面板所有 REST 接口的按组清单（数据来自 `GET <PANEL_PATH>/api/openapi.json`）。每条可展开看参数、**请求示例、响应示例（完整信封）与 curl**，示例就是规范里的 example —— Swagger UI 里看到的是同一份 |
 | 设置 | 守卫、隐写、请求 ID、**设备指纹分配（按号 / 全池共用，热生效）**、日志保留、管理员密钥、模型目录、**模型映射（上下文限制）**、**隐藏模型**、**出口检测**、**更新检查** |
 
 ## 接口
@@ -61,50 +64,50 @@
 把路径与动词翻译成 core 内部的 action 名 —— 见 `docs/architecture.md` 的「管理接口的两层」。
 
 ```text
-GET    /api/overview                    概览
-GET    /api/accounts                    账号列表
-POST   /api/accounts                    建号（body: kind / secret / label）
-PATCH  /api/accounts/:id                改备注名
-DELETE /api/accounts/:id                删号
-POST   /api/accounts/:id/usage          查这一个号的额度
-POST   /api/accounts/:id/refresh        拉档案 + 查额度
-POST   /api/accounts/:id/token          用 refresh_token 换令牌
-POST   /api/accounts/:id/revive         清掉额度封印
-POST   /api/accounts/:id/reset          清冷却与错误计数
-POST   /api/accounts/usage              全部查额度（body: {all:true}）
-POST   /api/accounts/token              全部换令牌（body: {all:true}）
-GET    /api/keys                         Key 列表
-POST   /api/keys                         签发（响应里带一次性明文）
-PATCH  /api/keys/:id                     改配置
-POST   /api/keys/:id/reset               只换明文，配置不动
-DELETE /api/keys/:id                     删 Key
-GET    /api/logs/requests                请求日志（limit/offset/outcome/search）
-GET    /api/logs/runtime                 运行日志（limit/offset/level/search）
-POST   /api/logs/prune                   手动清理
-GET    /api/settings                     读设置
-POST   /api/settings                     写设置
-GET    /api/models                       模型目录状态
-POST   /api/models/refresh               从上游重拉目录
-POST   /api/models/limits                读模型上下文上限
-POST   /api/models/limits/read           同上（另一个入口）
-POST   /api/models/disable               隐藏模型
+GET    <PANEL_PATH>/api/overview                    概览
+GET    <PANEL_PATH>/api/accounts                    账号列表
+POST   <PANEL_PATH>/api/accounts                    建号（body: kind / secret / label）
+PATCH  <PANEL_PATH>/api/accounts/:id                改备注名
+DELETE <PANEL_PATH>/api/accounts/:id                删号
+POST   <PANEL_PATH>/api/accounts/:id/usage          查这一个号的额度
+POST   <PANEL_PATH>/api/accounts/:id/refresh        拉档案 + 查额度
+POST   <PANEL_PATH>/api/accounts/:id/token          用 refresh_token 换令牌
+POST   <PANEL_PATH>/api/accounts/:id/revive         清掉额度封印
+POST   <PANEL_PATH>/api/accounts/:id/reset          清冷却与错误计数
+POST   <PANEL_PATH>/api/accounts/usage              全部查额度（body: {all:true}）
+POST   <PANEL_PATH>/api/accounts/token              全部换令牌（body: {all:true}）
+GET    <PANEL_PATH>/api/keys                         Key 列表
+POST   <PANEL_PATH>/api/keys                         签发（响应里带一次性明文）
+PATCH  <PANEL_PATH>/api/keys/:id                     改配置
+POST   <PANEL_PATH>/api/keys/:id/reset               只换明文，配置不动
+DELETE <PANEL_PATH>/api/keys/:id                     删 Key
+GET    <PANEL_PATH>/api/logs/requests                请求日志（limit/offset/outcome/search）
+GET    <PANEL_PATH>/api/logs/runtime                 运行日志（limit/offset/level/search）
+POST   <PANEL_PATH>/api/logs/prune                   手动清理
+GET    <PANEL_PATH>/api/settings                     读设置
+POST   <PANEL_PATH>/api/settings                     写设置
+GET    <PANEL_PATH>/api/models                       模型目录状态
+POST   <PANEL_PATH>/api/models/refresh               从上游重拉目录
+POST   <PANEL_PATH>/api/models/limits                读模型上下文上限
+POST   <PANEL_PATH>/api/models/limits/read           同上（另一个入口）
+POST   <PANEL_PATH>/api/models/disable               隐藏模型
 GET    /api/admin/key                    登录密钥信息
 POST   /api/admin/key/reset              重置登录密钥
 POST   /api/oauth/start                  开始授权
 POST   /api/oauth/finish                 完成授权
 POST   /api/oauth/relogin/start          开始重新授权
 POST   /api/oauth/relogin/finish         完成重新授权
-GET    /api/accounts/token-state         令牌巡检状态
-GET    /api/accounts/export              导出号池（不含任何凭据原文）
-POST   /api/accounts/batch               批量导入（body: kind / lines，一行「备注|凭据」）
-POST   /api/net/ipcheck                  出口自检
-GET    /api/db/schema                    数据库页：表/视图、列、行数
-POST   /api/db/query                     数据库页：执行 SQL（读默认脱敏）
-GET    /api/files/roots                  文件页：可用根目录
+GET    <PANEL_PATH>/api/accounts/token-state         令牌巡检状态
+GET    <PANEL_PATH>/api/accounts/export              导出号池（不含任何凭据原文）
+POST   <PANEL_PATH>/api/accounts/batch               批量导入（body: kind / lines，一行「备注|凭据」）
+POST   <PANEL_PATH>/api/net/ipcheck                  出口自检
+GET    <PANEL_PATH>/api/db/schema                    数据库页：表/视图、列、行数
+POST   <PANEL_PATH>/api/db/query                     数据库页：执行 SQL（读默认脱敏）
+GET    <PANEL_PATH>/api/files/roots                  文件页：可用根目录
 GET    /api/files                        文件页：列目录（?root=&path=）
-GET    /api/files/read                   文件页：预览（?root=&path=，只读）
-GET    /api/update                       更新检查（?force=1 强制重查）
-GET    /api/panel/info                   面板挂载路径、当前模板、版本
+GET    <PANEL_PATH>/api/files/read                   文件页：预览（?root=&path=，只读）
+GET    <PANEL_PATH>/api/update                       更新检查（?force=1 强制重查）
+GET    <PANEL_PATH>/api/panel/info                   面板挂载路径、当前模板、版本
 ```
 
 所有接口返回同一个信封 `{ code, data, msg, time, rid }`，
@@ -147,7 +150,7 @@ GET    /api/panel/info                   面板挂载路径、当前模板、版
 （`marked` + `DOMPurify`，动态 import，不进首屏包）；底部另有一个「在 GitHub 打开」的次要按钮。
 点开时会强制重查一次，避免读到 6 小时的本地缓存。
 
-- 服务端 `GET /api/update` 走网关自己的出口（会沿 `UPSTREAM_PROXY` 出去），
+- 服务端 `GET <PANEL_PATH>/api/update` 走网关自己的出口（会沿 `UPSTREAM_PROXY` 出去），
   国内比浏览器直连成功率高；`/releases/latest` 404 时退一步问 `/tags`
 - 结果进程内缓存 6 小时（GitHub 匿名接口 60 次/小时），`?force=1` 绕过
 - 前端再缓存一份到 localStorage，6 小时有效
@@ -202,10 +205,10 @@ Fastify 只在下发时读那个目录。
 接口：
 
 ```text
-GET    /api/templates                有哪些模板、来源、版本、当前激活哪个
-POST   /api/templates/:id/activate   切过去（写进 settings 的 activeTemplate）
-DELETE /api/templates/:id            注销（删目录；内置的、正在用的都不许删）
-GET    /api/templates/:id/manifest   模板自述文件
+GET    <PANEL_PATH>/api/templates                有哪些模板、来源、版本、当前激活哪个
+POST   <PANEL_PATH>/api/templates/:id/activate   切过去（写进 settings 的 activeTemplate）
+DELETE <PANEL_PATH>/api/templates/:id            注销（删目录；内置的、正在用的都不许删）
+GET    <PANEL_PATH>/api/templates/:id/manifest   模板自述文件
 ```
 
 控制台的「模板」页就是这三个接口的界面。

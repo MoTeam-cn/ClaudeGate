@@ -26,10 +26,10 @@ export function signScript(): { code: string; hash: string; ts: number } {
 }
 
 /** 清单：pre.js 靠它拿到当前脚本地址 */
-export function signManifest(): { url: string; ts: number; hash: string; size: number } {
+export function signManifest(apiBase: string): { url: string; ts: number; hash: string; size: number } {
   const s = signScript();
   return {
-    url: "/api/preSign/" + s.ts + "/" + s.hash + ".js",
+    url: apiBase + "/preSign/" + s.ts + "/" + s.hash + ".js",
     ts: s.ts,
     hash: s.hash,
     size: s.code.length

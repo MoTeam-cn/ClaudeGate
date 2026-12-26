@@ -328,7 +328,7 @@ session_id: K(),
 第 2 步很关键：如果切换时造一个新的，所有号会**同时换设备**，上游看到的是
 「这批号集体换了机器」，比一开始就统一更可疑。
 
-想指定用某个特定号的指纹：号池里点该行的「共用此指纹」（`POST /api/accounts/:id/device-share`），
+想指定用某个特定号的指纹：号池里点该行的「共用此指纹」（`POST <PANEL_PATH>/api/accounts/:id/device-share`），
 顺手把模式切成 `shared`。这个号自己的 device_id 必须是已有的（转发过一次才有）。
 
 ### OAuth 授权流程不带 device_id

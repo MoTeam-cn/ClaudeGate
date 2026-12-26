@@ -18,6 +18,7 @@ import type { AddressInfo } from "node:net";
 
 import { createRuntime } from "@claudegate/core/src/server.ts";
 import { createApp } from "../src/app.ts";
+import { createLoginChallenges } from "../src/login-challenge.ts";
 
 let pass = 0;
 let fail = 0;
@@ -51,13 +52,21 @@ const app = createApp(runtime);
 await app.listen({ port: 0, host: "127.0.0.1" });
 const base = "http://127.0.0.1:" + (app.server.address() as AddressInfo).port;
 
+/** 登录握手：GET challenge → 带 X-CSRF-Token 头 + Cookie + body.challenge 的 POST session */
+async function loginWith(key: string): Promise<Response> {
+  const ch = await fetch(base + "/panel/api/session/challenge");
+  const c = ((await ch.json()) as { data: { csrf: string; challenge: string } }).data;
+  const cookie = (ch.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  return fetch(base + "/panel/api/session", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-csrf-token": c.csrf, cookie },
+    body: JSON.stringify({ key, challenge: c.challenge })
+  });
+}
+
 console.log("=== 双令牌 ===");
 
-const login = await fetch(base + "/api/session", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ key: "session-test-admin" })
-});
+const login = await loginWith("session-test-admin");
 const payload = (await login.json()) as {
   data: { token: string; expiresAt: number; refreshToken: string; refreshExpiresAt: number; ttl: number };
 };
@@ -70,9 +79,9 @@ ok("access TTL 是 2 小时", payload.data.ttl === 7200, String(payload.data.ttl
 const access = payload.data.token;
 const refresh = payload.data.refreshToken;
 
-eq("access 能访问受保护接口", (await fetch(base + "/api/overview", { headers: { authorization: "Bearer " + access } })).status, 200);
+eq("access 能访问受保护接口", (await fetch(base + "/panel/api/overview", { headers: { authorization: "Bearer " + access } })).status, 200);
 
-const refreshed = await fetch(base + "/api/session/refresh", {
+const refreshed = await fetch(base + "/panel/api/session/refresh", {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ refreshToken: refresh })
@@ -83,7 +92,7 @@ ok("换出新的 access", next.data.token !== access);
 ok("换出新的 refresh（滚动）", next.data.refreshToken !== refresh);
 eq(
   "新 access 可用",
-  (await fetch(base + "/api/overview", { headers: { authorization: "Bearer " + next.data.token } })).status,
+  (await fetch(base + "/panel/api/overview", { headers: { authorization: "Bearer " + next.data.token } })).status,
   200
 );
 
@@ -92,7 +101,7 @@ eq(
  * 这条是「无限刷新」漏洞的回归测试 —— 之前在宽限期里重放会每次再发一张
  * 30 天票，等于旧票永久有效。
  */
-const replay = await fetch(base + "/api/session/refresh", {
+const replay = await fetch(base + "/panel/api/session/refresh", {
   method: "POST",
   headers: { "content-type": "application/json", authorization: "Bearer " + access },
   body: JSON.stringify({ refreshToken: refresh })
@@ -105,7 +114,7 @@ eq("重放不返回票据", replayBody.data, null);
 eq(
   "旧 refresh + 有效 access 仍然 401",
   (
-    await fetch(base + "/api/session/refresh", {
+    await fetch(base + "/panel/api/session/refresh", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer " + access },
       body: JSON.stringify({ refreshToken: refresh })
@@ -116,17 +125,13 @@ eq(
 
 /* 多设备：再登录一次，两张票都能各自换 —— 以前这里会把前一个踢死 */
 console.log("=== 多设备 ===");
-const login2 = await fetch(base + "/api/session", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ key: "session-test-admin" })
-});
+const login2 = await loginWith("session-test-admin");
 const dev2 = (await login2.json()) as { data: { token: string; refreshToken: string } };
 eq("第二次登录 200", login2.status, 200);
 eq(
   "第一个会话的票仍然能用（不再互相踢）",
   (
-    await fetch(base + "/api/session/refresh", {
+    await fetch(base + "/panel/api/session/refresh", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ refreshToken: next.data.refreshToken })
@@ -137,7 +142,7 @@ eq(
 eq(
   "第二个会话的票也能用",
   (
-    await fetch(base + "/api/session/refresh", {
+    await fetch(base + "/panel/api/session/refresh", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ refreshToken: dev2.data.refreshToken })
@@ -148,10 +153,10 @@ eq(
 
 eq(
   "refresh 不能当 access 用",
-  (await fetch(base + "/api/overview", { headers: { authorization: "Bearer " + refresh } })).status,
+  (await fetch(base + "/panel/api/overview", { headers: { authorization: "Bearer " + refresh } })).status,
   401
 );
-const notRefresh = await fetch(base + "/api/session/refresh", {
+const notRefresh = await fetch(base + "/panel/api/session/refresh", {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ refreshToken: access })
@@ -160,11 +165,11 @@ eq("access 不能当 refresh 用", notRefresh.status, 401);
 eq("拒绝时给出区分得开的 code", ((await notRefresh.json()) as { code: string }).code, "REFRESH_INVALID");
 
 console.log("=== 登出 ===");
-await fetch(base + "/api/session", { method: "DELETE", headers: { authorization: "Bearer " + next.data.token } });
+await fetch(base + "/panel/api/session", { method: "DELETE", headers: { authorization: "Bearer " + next.data.token } });
 eq(
   "登出后所有 refresh 立刻失效（代次 +1）",
   (
-    await fetch(base + "/api/session/refresh", {
+    await fetch(base + "/panel/api/session/refresh", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ refreshToken: next.data.refreshToken })
@@ -211,6 +216,23 @@ console.log("=== 根路径 ===");
 const root = await fetch(base + "/");
 eq("GET / 404", root.status, 404);
 eq("GET / 不带 body", (await root.text()).length, 0);
+
+console.log("=== 登录挑战（单元） ===");
+{
+  let now = 1_000_000;
+  const lc = createLoginChallenges(() => now);
+  const a = lc.issue();
+  eq("issue 后可消费", lc.consume(a.challenge, a.csrf), "ok");
+  eq("同一 challenge 第二次 → missing（一次性）", lc.consume(a.challenge, a.csrf), "missing");
+  const b = lc.issue();
+  eq("csrf 不对 → csrf", lc.consume(b.challenge, "nope"), "csrf");
+  eq("csrf 错也照样消费掉", lc.consume(b.challenge, b.csrf), "missing");
+  const c = lc.issue();
+  now += 121_000;
+  eq("120 秒后 → expired", lc.consume(c.challenge, c.csrf), "expired");
+  const d = lc.issue();
+  eq("空 challenge → missing", lc.consume("", d.csrf), "missing");
+}
 
 console.log("\nPASS " + pass + "   FAIL " + fail);
 await app.close();

@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 
-import { del, get, getTicket, post, saveSession, setTicket, clearTokens } from "./client";
+import { ApiError, del, get, getTicket, post, saveSession, setTicket, clearTokens } from "./client";
 import { getRefresh } from "./client";
 import { refreshSession } from "./refresh";
 /** 登录成功后的清理钩子（入口注入：重置签名脚本缓存） */
@@ -92,15 +92,35 @@ export async function ensureSession(force = false): Promise<boolean> {
   return authed.value;
 }
 
-/** 唯一一次传管理员密钥的地方 */
+/**
+ * 唯一一次传管理员密钥的地方。
+ *
+ * 登录前必须先 GET /session/challenge 拿两样握手凭证：
+ *   · csrf      → X-CSRF-Token 请求头
+ *   · challenge → body.challenge（服务端同时把它写进 HttpOnly Cookie，双提交）
+ * 缺凭证直接 403 LOGIN_CHALLENGE。挑战 120 秒过期、用一次即废；
+ * 页面开久了才点登录导致过期的话，自动换一张重试一次。
+ */
 export async function login(key: string): Promise<void> {
-  const r = await post<{
+  type Issued = {
     token: string;
     expiresAt: number;
     refreshToken?: string;
     refreshExpiresAt?: number;
     version?: string;
-  }>("/session", { key });
+  };
+  let r: Issued | null = null;
+  for (let attempt = 0; attempt < 2 && !r; attempt++) {
+    const ch = await get<{ csrf: string; challenge: string }>("/session/challenge");
+    try {
+      r = await post<Issued>("/session", { key, challenge: ch.challenge }, { "X-CSRF-Token": ch.csrf });
+    } catch (e) {
+      /* challenge 过期 / 已被用过：换一张再试一次，第二次仍失败就原样抛 */
+      if (attempt === 0 && e instanceof ApiError && e.code === "LOGIN_CHALLENGE") continue;
+      throw e;
+    }
+  }
+  if (!r) throw new Error("login: no response");
   saveSession(r);
   authed.value = true;
   expiresAt.value = r.expiresAt;

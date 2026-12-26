@@ -399,14 +399,17 @@ export function groupName(group: string, locale: LogLocale): string {
  * 每条都带 example：requestBody 用 request，200 响应用 response（完整信封）。
  * 这样 Swagger UI / Postman 里点开就有示例可抄，不用猜字段。
  */
-export function openApiDocument(serverUrl?: string): Record<string, unknown> {
+export function openApiDocument(serverUrl?: string, apiBase = "/api"): Record<string, unknown> {
   const locale = logLocale();
   const paths: Record<string, Record<string, unknown>> = {};
 
   for (const d of API_DOCS) {
-    const item = (paths[d.path] ??= {});
+    /* API_DOCS 里的 path 还是 /api/… 的写法；对外展示时换成控制台 API 的真实前缀
+       （<PANEL_PATH>/api）—— 面板路径改了，文档里的地址也跟着变 */
+    const p = apiBase + d.path.replace(/^\/api/, "");
+    const item = (paths[p] ??= {});
     const params: unknown[] = [];
-    for (const m of d.path.matchAll(/:([A-Za-z0-9_]+)/g)) {
+    for (const m of p.matchAll(/:([A-Za-z0-9_]+)/g)) {
       params.push({ name: m[1], in: "path", required: true, schema: { type: "string" } });
     }
     if (d.query) {
@@ -441,7 +444,8 @@ export function openApiDocument(serverUrl?: string): Record<string, unknown> {
       title: "ClaudeGate 面板接口",
       version: "1.0.0",
       description:
-        "面板 REST。除 /api/hello 与 /api/session 外，全部要求 Authorization: Bearer <票据>（12 小时，可续期）。" +
+        "面板 REST，挂在 <PANEL_PATH>/api/ 下（面板是 /x9k2m/，API 就是 /x9k2m/api/…）。" +
+        " 除 /api/hello 与登录握手（<PANEL_PATH>/api/session/challenge）外，全部要求 Authorization: Bearer <票据>（access 2 小时，可静默续期）。" +
         " 响应统一为 { code, data, msg, time, rid }。"
     },
     ...(serverUrl ? { servers: [{ url: serverUrl }] } : {}),

@@ -12,10 +12,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
  * 只对 /api/* 做：那是管理接口，body 都是小 JSON。转发面 /v1/* 一个字节都不碰
  * （那边可能有几十 MB 的 prompt，缓冲会毁掉流式与内存）。
  */
-export function installBodyCache(app: FastifyInstance): void {
+export function installBodyCache(app: FastifyInstance, apiBase: string): void {
   app.addHook("preParsing", async (req: FastifyRequest, _reply: FastifyReply, payload) => {
     const path = (req.raw.url ?? "").split("?")[0] ?? "";
-    if (!path.startsWith("/api/")) return payload;
+    if (!path.startsWith(apiBase + "/")) return payload;
     const chunks: Buffer[] = [];
     try {
       for await (const chunk of payload) {

@@ -1,6 +1,6 @@
 # 请求签名
 
-面板每个管理接口请求都要带三个头：`X-Sign` / `X-Timestamp` / `X-Nonce`。
+面板每个管理接口请求（登录握手那三个免签入口除外）都要带三个头：`X-Sign` / `X-Timestamp` / `X-Nonce`。
 
 ## 为什么
 
@@ -22,10 +22,12 @@ sign     = HMAC-SHA256(key = 会话票据, payload)
 ## 脚本下发链路
 
 ```
-前端  →  /_web/pre.js               固定入口，浏览器只需要认这一个地址
-        →  /api/preSign/manifest.json  取清单：当前脚本在哪
-        →  /api/preSign/<ts>/<hash>.js 带票据取回脚本并执行
+前端  →  <PANEL_PATH>/_web/pre.js               固定入口，浏览器只需要认这一个地址
+        →  <PANEL_PATH><PANEL_PATH>/api/preSign/manifest.json  取清单：当前脚本在哪
+        →  <PANEL_PATH><PANEL_PATH>/api/preSign/<ts>/<hash>.js 带票据取回脚本并执行
         →  window.__cgSign             挂上签名函数
+
+路径跟着面板走：面板是 /x9k2m/，这些地址就是 /x9k2m/_web/pre.js、/x9k2m/api/preSign/…
 ```
 
 地址里带构建时间戳与内容 hash，**换算法就换地址**，旧地址直接 404 —— 缓存和
@@ -51,7 +53,7 @@ sign     = HMAC-SHA256(key = 会话票据, payload)
 签名覆盖 **METHOD/PATH/TS/NONCE/bodyHash** —— 请求体也在里面：改一个字节，
 签名立刻失效（实测篡改 body 返回 401）。
 
-实现上要在 `preParsing` 阶段把 `/api/*` 的 body 读成 Buffer 缓存一份，再把内容
+实现上要在 `preParsing` 阶段把 `<PANEL_PATH>/api/*` 的 body 读成 Buffer 缓存一份，再把内容
 包成新流传给下游（管理接口 body 都是小 JSON）。转发面 `/v1/*` 一个字节都不碰 ——
 那边可能是几十 MB 的 prompt，缓冲会毁掉流式与内存。
 

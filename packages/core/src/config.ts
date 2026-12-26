@@ -154,6 +154,8 @@ const guardMode: GuardMode = (GUARD_MODES as readonly string[]).includes(rawMode
 
     panelPath: normalizePanelPath(env.PANEL_PATH),
     panelRootRedirect: bool(env.PANEL_ROOT_REDIRECT, false),
+    /* core 的 /admin/api action 门面默认不挂到 HTTP 面：公网暴露时它绕开登录握手 */
+    adminApiEnabled: bool(env.ADMIN_API, false),
 
     /* 价目表：默认 6 小时拉一次；给了 PRICING_URLS 就只用给的那些 */
     pricingUrls: splitList(env.PRICING_URLS),

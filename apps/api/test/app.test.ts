@@ -127,7 +127,9 @@ let SESSION = "";
 function plain(
   pathname: string,
   opts: { method?: string; body?: unknown; headers?: Record<string, string>; withAuth?: boolean } = {}
-): Promise<{ status: number; text: string; location: string }> {
+): Promise<{ status: number; text: string; location: string; setCookie: string }> {
+  /* 控制台 API 跟着面板路径走：/api/… → /panel/api/…（/api/hello 是契约端点，不动） */
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/hello")) pathname = "/panel" + pathname;
   return new Promise((resolve, reject) => {
     const payload = opts.body === undefined ? null : Buffer.from(JSON.stringify(opts.body));
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
@@ -138,7 +140,7 @@ function plain(
     /* 和浏览器里 axios 的做法一致：Authorization: Bearer <票据> */
     /* 只给控制台接口加票据 —— 数据面用的是 x-api-key 里的网关令牌，
        多塞一个 Authorization 会让 core 挑错凭证 */
-    if (SESSION && pathname.startsWith("/api/") && headers.authorization === undefined) {
+    if (SESSION && pathname.startsWith("/panel/api/") && headers.authorization === undefined) {
       headers.authorization = "Bearer " + SESSION;
     }
     const req = http.request(
@@ -149,12 +151,36 @@ function plain(
         res.on("end", () => resolve({
           status: res.statusCode ?? 0,
           text: Buffer.concat(c).toString("utf8"),
-          location: String(res.headers.location ?? "")
+          location: String(res.headers.location ?? ""),
+          setCookie: String(res.headers["set-cookie"] ?? "")
         }));
       }
     );
     req.on("error", reject);
     req.end(payload ?? undefined);
+  });
+}
+
+/**
+ * 走完整登录握手：GET challenge → 带 X-CSRF-Token 头 + Cookie + body.challenge 的 POST session。
+ * 返回和 plain 一样的形状。
+ */
+async function handshake(): Promise<{ csrf: string; challenge: string; cookie: string }> {
+  const ch = await plain("/api/session/challenge");
+  const c = (JSON.parse(ch.text) as { data: { csrf: string; challenge: string } }).data;
+  return {
+    csrf: c.csrf,
+    challenge: c.challenge,
+    cookie: "cg_login=" + (/cg_login=([^;]+)/.exec(ch.setCookie)?.[1] ?? "")
+  };
+}
+
+async function loginFlow(key: string): Promise<{ status: number; text: string; location: string; setCookie: string }> {
+  const h = await handshake();
+  return plain("/api/session", {
+    method: "POST",
+    body: { key, challenge: h.challenge },
+    headers: { "x-csrf-token": h.csrf, cookie: h.cookie }
   });
 }
 
@@ -168,14 +194,25 @@ eq("没有票据 /api/overview 401", (await plain("/api/overview")).status, 401)
 const oldHeader = await plain("/api/overview", { headers: { "x-admin-token": ADMIN_KEY } });
 eq("旧式 x-admin-token 已不作数", oldHeader.status, 401);
 
-/* 密钥错 */
-eq("错密钥登录 401",
-  (await plain("/api/session", { method: "POST", body: { key: "wrong" } })).status, 401);
-eq("空密钥登录 400",
-  (await plain("/api/session", { method: "POST", body: { key: "" } })).status, 400);
+/* 登录握手：直接 POST 不带凭证 → 403 LOGIN_CHALLENGE（连密钥都不验） */
+const noHandshake = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
+eq("没握手直接 POST 登录 403", noHandshake.status, 403);
+eq("403 给 LOGIN_CHALLENGE", (JSON.parse(noHandshake.text) as { code: string }).code, "LOGIN_CHALLENGE");
+
+/* 旧地址（根上的 /api/session）已经不存在了：API 跟着面板路径走 */
+const oldPath = await fetch("http://127.0.0.1:" + port + "/api/session", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ key: ADMIN_KEY })
+});
+eq("根上的 /api/session 已 404", oldPath.status, 404);
+
+/* 密钥错（握手要做对） */
+eq("错密钥登录 401", (await loginFlow("wrong")).status, 401);
+eq("空密钥登录 400", (await loginFlow("")).status, 400);
 
 /* 密钥对 */
-const logged = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
+const logged = await loginFlow(ADMIN_KEY);
 eq("正确密钥登录 200", logged.status, 200);
 const loginBody = JSON.parse(logged.text) as {
   code: string; data: { token: string; expiresAt: number; ttl: number }; msg: string; time: number; rid: string;
@@ -189,9 +226,71 @@ ok("票据形如 p1.<payload>.<sig>", /^p1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.tes
 /* access 缩短到 2 小时，长命的是 refresh（见 session.test.ts） */
 ok("access 有效期 2 小时", loginBody.data.ttl === 2 * 3600, String(loginBody.data.ttl));
 ok("同时发了 refresh", typeof loginBody.data.refreshToken === "string" && loginBody.data.refreshToken.startsWith("r1."));
-ok("没有发 Cookie（改用独立请求头）", !/set-cookie/i.test(logged.text));
+ok("登录响应不发 Cookie（票据走 Authorization 头）", !logged.setCookie);
 
 SESSION = loginBody.data.token;
+
+/* ================= A0c. 登录握手：CSRF + 一次性 challenge ================= */
+console.log("\n=== A0c. 登录握手（CSRF + 一次性 challenge） ===");
+{
+  const ch = await plain("/api/session/challenge");
+  eq("GET challenge 200", ch.status, 200);
+  const c = JSON.parse(ch.text) as { data: { csrf: string; challenge: string; expiresIn: number } };
+  ok("下发了 csrf 与 challenge",
+    typeof c.data.csrf === "string" && c.data.csrf.length >= 32 &&
+    typeof c.data.challenge === "string" && c.data.challenge.length >= 20);
+  ok("challenge 带 HttpOnly + SameSite=Strict Cookie",
+    /cg_login=/.test(ch.setCookie) && /HttpOnly/i.test(ch.setCookie) && /SameSite=Strict/i.test(ch.setCookie));
+  ok("Cookie 的 Path 限定在登录接口下", ch.setCookie.includes("Path=/panel/api/session"), ch.setCookie);
+
+  const h1 = await handshake();
+  const r1 = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h1.challenge }, headers: { cookie: h1.cookie } });
+  eq("有 challenge 没 csrf 头 → 403", r1.status, 403);
+
+  const h2 = await handshake();
+  const r2 = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h2.challenge }, headers: { "x-csrf-token": h2.csrf } });
+  eq("有 csrf 没 Cookie → 403", r2.status, 403);
+
+  const h3 = await handshake();
+  const r3 = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h3.challenge }, headers: { "x-csrf-token": "deadbeef", cookie: h3.cookie } });
+  eq("csrf 错 → 403", r3.status, 403);
+
+  const h4 = await handshake();
+  const ok1 = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h4.challenge }, headers: { "x-csrf-token": h4.csrf, cookie: h4.cookie } });
+  eq("完整握手 → 200", ok1.status, 200);
+  const replay = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h4.challenge }, headers: { "x-csrf-token": h4.csrf, cookie: h4.cookie } });
+  eq("同一套 challenge 重放 → 403（一次性）", replay.status, 403);
+
+  const h5 = await handshake();
+  const cross = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h5.challenge }, headers: { "x-csrf-token": h5.csrf, cookie: h5.cookie, origin: "https://evil.example" } });
+  eq("Origin 跨站 → 403", cross.status, 403);
+  eq("跨站给 BAD_ORIGIN", (JSON.parse(cross.text) as { code: string }).code, "BAD_ORIGIN");
+
+  const h6 = await handshake();
+  const cross2 = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h6.challenge }, headers: { "x-csrf-token": h6.csrf, cookie: h6.cookie, "sec-fetch-site": "cross-site" } });
+  eq("Sec-Fetch-Site: cross-site → 403", cross2.status, 403);
+
+  const h7 = await handshake();
+  const same = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY, challenge: h7.challenge }, headers: { "x-csrf-token": h7.csrf, cookie: h7.cookie, origin: "http://127.0.0.1:" + port, "sec-fetch-site": "same-origin" } });
+  eq("同源 Origin + Sec-Fetch-Site → 200", same.status, 200);
+
+  /* 登出要带票据：没票据的 DELETE 不能把所有人的会话踢掉 */
+  const delAnon = await fetch("http://127.0.0.1:" + port + "/panel/api/session", { method: "DELETE" });
+  eq("没票据 DELETE /session → 401", delAnon.status, 401);
+  eq("没票据 DELETE 后原票据仍可用", (await plain("/api/overview")).status, 200);
+
+  /* 安全响应头 */
+  const html = await fetch("http://127.0.0.1:" + port + "/panel/");
+  ok("面板带 X-Frame-Options: DENY", html.headers.get("x-frame-options") === "DENY");
+  ok("面板带 X-Content-Type-Options: nosniff", html.headers.get("x-content-type-options") === "nosniff");
+  ok("面板带 CSP frame-ancestors 'none'", (html.headers.get("content-security-policy") ?? "").includes("frame-ancestors 'none'"));
+  const apiHdr = await fetch("http://127.0.0.1:" + port + "/panel/api/overview", { headers: { authorization: "Bearer " + SESSION } });
+  ok("API 也带 nosniff", apiHdr.headers.get("x-content-type-options") === "nosniff");
+
+  /* core 的 /admin/api action 门面默认不挂到 HTTP 面（公网暴露时它是绕开登录握手的入口） */
+  const adminApi = await fetch("http://127.0.0.1:" + port + "/admin/api?action=overview&key=" + encodeURIComponent(ADMIN_KEY));
+  eq("默认不暴露 /admin/api → 404", adminApi.status, 404);
+}
 
 /* ================= A0b. 静默续期：消费即吊销 =================
    refresh 是**一次性**的：换一次就作废，重放一律 401，没有宽限窗口。
@@ -379,7 +478,7 @@ SESSION = tokenBefore;
 eq("登出后旧票据立刻失效", (await plain("/api/overview")).status, 401);
 
 /* 重新登录还能用（代次变了，新票据对得上） */
-const relogin = await plain("/api/session", { method: "POST", body: { key: ADMIN_KEY } });
+const relogin = await loginFlow(ADMIN_KEY);
 eq("重新登录 200", relogin.status, 200);
 SESSION = (JSON.parse(relogin.text) as { data: { token: string } }).data.token;
 eq("新票据可用", (await plain("/api/overview")).status, 200);

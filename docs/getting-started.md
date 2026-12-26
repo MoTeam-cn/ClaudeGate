@@ -54,7 +54,7 @@ http://127.0.0.1:8080/panel
 | 契约 | `GET /api/hello` | 无（Claude Code 网关模式要求，也当健康检查用） |
 | 契约 | `POST /oauth/token` | 无 |
 | 控制台 | `/panel` | 不要令牌（会跳到当前激活的模板） |
-| 控制台接口 | `/api/*` | `Authorization: Bearer` 会话票据（`POST /api/session` 换）|
+| 控制台接口 | `/api/*` | `Authorization: Bearer` 会话票据（`POST <PANEL_PATH>/api/session` 换）|
 | 控制台静态 | `/panel/` | 不要令牌（公开产物，内容本身不含密钥） |
 
 ## 三种令牌

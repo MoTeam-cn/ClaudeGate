@@ -245,7 +245,7 @@ Vite dev server 默认 5173，需要 proxy 到 Fastify 的 8800。生产由 Fast
 - `apps/api/src/app.ts` 建实例 + 5 个插件（db / adminAuth / errorHandler / requestLog / static）
 - 数据面 4 条：catch-all + hijack，转发现有处理器
 - 公开面 14 条 + 面板资源：逐条搬
-- 面板 34 个 action → 约 25 条 REST 路由（同资源合并：`GET/POST /api/accounts`、`POST /api/accounts/:id/relogin`、`DELETE /api/accounts/:id` …）
+- 面板 34 个 action → 约 25 条 REST 路由（同资源合并：`GET/POST <PANEL_PATH>/api/accounts`、`POST <PANEL_PATH>/api/accounts/:id/relogin`、`DELETE <PANEL_PATH>/api/accounts/:id` …）
 - 契约快照比对
 
 **退出条件**：契约快照 100% 一致；163 项断言全绿；Bun job 全绿；CI docker job 健康检查通过。
@@ -343,7 +343,7 @@ naive-ui 对应关系：
 |---|---|---|
 | 内置 JSON 解析器抢 body | 只注册 `*` 解析器不够，`application/json` 更具体会先吃掉 body 并做校验，非 JSON 直接 400 | 先 `removeAllContentTypeParsers()` 再注册 `*` |
 | HEAD 路由撞车 | core 路由表里 GET 与 HEAD `/api/hello` 是两条独立路由，Fastify 默认会给 GET 补一条 HEAD | `exposeHeadRoutes: false` |
-| 同一路径同动词冲突 | `models.limits` 与 `models.limits.save` 在 core 里都是 POST | 路径拆成 `/api/models/limits/read` 与 `/api/models/limits` |
+| 同一路径同动词冲突 | `models.limits` 与 `models.limits.save` 在 core 里都是 POST | 路径拆成 `<PANEL_PATH>/api/models/limits/read` 与 `<PANEL_PATH>/api/models/limits` |
 | 处理器自己会读 body | REST 适配层先把流读了，再交给 core 就只剩空串 | 读完重新包一条 `Readable` 当 req 传进去 |
 
 ### 代价（方案里说过的，确实付了）
@@ -356,12 +356,12 @@ naive-ui 对应关系：
 
 方案里没写、后来陆续补上的东西：
 
-- 管理接口 `admin.ts` 一张表 **37 条**（`/api/accounts|keys|logs|models|settings|oauth|admin|net`），
-  另有会话 3 条、模板 5 条、更新检查 1 条、`/api/panel/info`
+- 管理接口 `admin.ts` 一张表 **37 条**（`<PANEL_PATH>/api/accounts|keys|logs|models|settings|oauth|admin|net`），
+  另有会话 3 条、模板 5 条、更新检查 1 条、`<PANEL_PATH>/api/panel/info`
 - 页面 **8 个**：登录、概览、号池、请求日志、运行日志、Key、模板、设置
 - 断言：core **1206**、api **60**、web **17**、spike **16**，三处 `tsc --noEmit` 全 0
 - 表现层最后整体对齐 codex-gateway 的设计系统（`styles/base.css` 与 `scrollbar.css` 原样搬过来）
-- 新增 `GET /api/update`：查 GitHub Releases 提示新版；配 `.github/workflows/release.yml`，
+- 新增 `GET <PANEL_PATH>/api/update`：查 GitHub Releases 提示新版；配 `.github/workflows/release.yml`，
   推 `v*` tag 自动建 Release
 
 **红线依旧成立**：`packages/core` 在 `abef7e1` 之后一个字节没动，

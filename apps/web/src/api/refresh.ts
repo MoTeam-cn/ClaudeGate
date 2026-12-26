@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { getRefresh, getTicket, reloadTokens, saveSession, type Envelope } from "./client";
+import { apiBasePath, getRefresh, getTicket, reloadTokens, saveSession, type Envelope } from "./client";
 
 /**
  * 静默刷新。
@@ -17,7 +17,7 @@ let inflight: Promise<boolean> | null = null;
 async function exchange(rt: string): Promise<boolean> {
   try {
     const res = await axios.post<Envelope<{ token: string; expiresAt: number; refreshToken?: string }>>(
-      "/api/session/refresh",
+      apiBasePath() + "/session/refresh",
       { refreshToken: rt },
       {
         timeout: 15000,

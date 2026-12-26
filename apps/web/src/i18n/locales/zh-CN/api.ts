@@ -6,6 +6,8 @@ export default {
     "FORBIDDEN": "没有权限",
     "INVALID_INPUT": "参数不合法",
     "BAD_KEY": "登录密钥无效",
+    "LOGIN_CHALLENGE": "登录凭证无效或已过期，请刷新页面重试",
+    "BAD_ORIGIN": "请求来源与面板不同源，已拒绝",
     "BAD_JSON": "请求体格式不对",
     "NOT_FOUND": "资源不存在",
     "INTERNAL_ERROR": "服务器内部错误",

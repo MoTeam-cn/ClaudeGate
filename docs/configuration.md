@@ -29,8 +29,9 @@
 | `ADMIN_SECRET` | 空 | 主密钥。留空则首次启动生成，写进 `data/admin.json` 并镜像到 `.env`。改它会让登录密钥重新派生并再打印一次 |
 | `CG_ENV_FILE` | 工作目录的 `.env` | 读哪个 .env。设成空字符串表示既不读也不写（测试用） |
 | `TOKEN_TTL_DAYS` | `365` | 自签网关令牌有效期 |
-| `PANEL_PATH` | `/panel` | 控制台挂载路径。改成一个猜不到的名字（`/x9k2m`）能挡掉扫路径的脚本，但真正的防线仍是登录密钥。开不开头斜杠都行，会自动补 |
+| `PANEL_PATH` | `/panel` | 控制台挂载路径。改成一个猜不到的名字（`/x9k2m`）能挡掉扫路径的脚本，但真正的防线仍是登录密钥。**控制台 API 跟着它走**：`<PANEL_PATH>/api/…`（如 `/x9k2m/api/session`）。开不开头斜杠都行，会自动补 |
 | `PANEL_ROOT_REDIRECT` | `false` | 访问 `/` 是否 302 到面板路径。默认关 —— 跳转等于把入口位置告诉扫描器 |
+| `ADMIN_API` | `false` | 是否把 core 的 `/admin/api` action 门面（`x-admin-token` / `?key=` 直连）挂到 HTTP 面。默认关：公网暴露时它是绕开登录握手的入口，只给本地调试用 |
 
 > Windows 的 Git Bash / MSYS 会把 `PANEL_PATH=/x9k2m` 里的值当成路径自动转换，
 > 结果变成 `C:/Program Files/Git/x9k2m` 这种。写成 `PANEL_PATH=x9k2m`（不带前导斜杠）即可，
@@ -38,25 +39,50 @@
 
 ## 控制台登录
 
-管理员密钥**不再逐请求回传**。登录时 `POST /api/session` 带一次密钥，
-服务端校验后发一张短期票据，之后每个请求带 `Authorization: Bearer <票据>`
-（兼容 `x-cg-token` 头）：
+**路径跟着面板走**：`PANEL_PATH=/x9k2m` 时面板是 `/x9k2m/#/…`，控制台 API 就是
+`/x9k2m/api/…`（`/x9k2m/api/session` 等）。下文写 `/api/…` 的地方都相对这个前缀；
+根上的 `/api/hello` 与 `/oauth/token` 是 Claude Code 契约端点，不受影响。
+
+### 登录握手（CSRF + 一次性 challenge）
+
+`POST <PANEL_PATH>/api/session` 不能直接调，先 `GET <PANEL_PATH>/api/session/challenge` 拿两样凭证：
+
+- **CSRF token** → 放进 `X-CSRF-Token` 请求头
+- **一次性 challenge** → 放进 body 的 `challenge` 字段，同时服务端已把它写进
+  `HttpOnly; SameSite=Strict` 的 `cg_login` Cookie（双提交）
+
+两者都对才去验管理员密钥；缺一样 → `403 LOGIN_CHALLENGE`。challenge 120 秒过期、
+用一次即废（成功失败都废）。跨站 `Origin` / `Sec-Fetch-Site` → `403 BAD_ORIGIN`。
+错密钥 → `401 BAD_KEY`，并先等 `AUTH_FAIL_DELAY_MS`（默认 2s）。详见
+[authentication.md](./authentication.md)。
+
+### 票据
 
 | 项目 | 值 |
 |---|---|
 | 票据形态 | `p1.<b64url(payload)>.<b64url(hmac-sha256)>`，签名密钥是 `data/secret` |
-| 有效期 | 12 小时，剩不到 2 小时自动续期（新票据放在响应头 `x-cg-renew-token`） |
-| 登出 | 会话代次 +1 —— **所有**已发出的票据立刻作废，不只是客户端手里那份 |
+| 有效期 | access 2 小时（剩不到 20 分钟自动续期）；refresh 30 天，**一次性** |
+| 登出 | `DELETE <PANEL_PATH>/api/session`（要带票据）→ 会话代次 +1，**所有**已发出的票据立刻作废 |
 
 **为什么不用 Cookie**：面板常挂在 http 上（127.0.0.1 或内网 IP），带 `Secure` 的 Cookie
 发不出去；反代改写 Host/Path 又很容易把 Cookie 作用域配错，表现出来是「登录成功但一刷新
-又回登录页」。独立请求头没有这些约束。
+又回登录页」。独立请求头没有这些约束。唯一的 Cookie 是登录握手那 120 秒的 `cg_login`
+（HttpOnly + SameSite=Strict），不承载登录态，用完即废。
 
-代价要说清楚：票据在浏览器 localStorage 里，理论上 XSS 能读走。但它只有 12 小时、
+代价要说清楚：票据在浏览器 localStorage 里，理论上 XSS 能读走。但它只有 2 小时、
 只代表「这个浏览器登录过」，不是能重置别人密钥的主密钥；真出事在面板点一次退出登录，
 服务端立刻让它失效。
 
 删掉 `data/secret` 或 `data/` 里的设置，重启后全部会话失效。
+
+### 公网暴露时的其他闸
+
+- 面板与 API 响应带 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、
+  `Referrer-Policy: no-referrer`、`Content-Security-Policy: frame-ancestors 'none'`
+- 跨站请求（`Origin` / `Sec-Fetch-Site` 对不上）一律 403
+- `/admin/api`（core 的 action 门面，`x-admin-token` / `?key=` 直连）默认不挂到 HTTP 面；
+  本地调试要临时开就设 `ADMIN_API=on`
+- 面板路径 `PANEL_PATH` 改成猜不到的名字，页面 + API 一起藏
 
 ## 鉴权失败：统一延迟 + 404
 
@@ -166,7 +192,7 @@ OAuth 账号的 `access_token` 由网关**后台自动维护**：每隔 `TOKEN_R
 | `TOKEN_REFRESH_LEAD_SEC` | `600` | 提前量，最小 60 |
 | `USAGE_AUTO_REFRESH` | `on` | 额度后台轮询开关（`off` 关闭）。开启后面板里的额度永远是最近的，不用手动点刷新 |
 | `USAGE_REFRESH_INTERVAL_SEC` | `900` | 额度轮询间隔（秒），最小 60。查额度是真实上游请求，调太快会自己吃自己的额度 |
-| `SIGN_MODE` | `on` | 面板 API 请求签名：`off` 关闭 / `warn` 只记日志（灰度用）/ `on` 强制。签名脚本由 `/api/sign.js` 下发 |
+| `SIGN_MODE` | `on` | 面板 API 请求签名：`off` 关闭 / `warn` 只记日志（灰度用）/ `on` 强制。签名脚本由 `<PANEL_PATH>/api/sign.js` 下发 |
 
 **为什么不再「请求来了才刷」**：原来的 `credentials.ensure()` 是请求路径上的检查 ——
 请求到了发现快过期才去换。问题是换的过程中那个请求已经压在路上了，上游一旦在
@@ -203,7 +229,7 @@ curl "$BASE/api/accounts/token-state" -H "authorization: Bearer $TICKET"
 ```
 
 它**不看剩余时间强制换一次**，用于「怀疑令牌坏了」或「巡检报错」这些情况。
-`$BASE` 是面板地址（含 `PANEL_PATH` 之前那段），`$TICKET` 见[控制台登录](#控制台登录)。
+`$BASE` 是面板地址 `http://<host>:<port><PANEL_PATH>`（例如 `http://192.168.1.11:27666/panel`），控制台 API 就在 `$BASE/api/…`；`$TICKET` 见[控制台登录](#控制台登录)。
 
 ## 模型与其他
 

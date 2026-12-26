@@ -92,7 +92,18 @@ export function clearTokens(): void {
  * 快过期时拦截器拿 refresh 静默换新，401 时也先换再重放原请求 —— 用户永远不用重登。
  * 不用 Cookie：面板常跑在 http 上，Secure Cookie 发不出去。
  */
-export const http = axios.create({ baseURL: "/api", timeout: 30000 });
+/**
+ * 控制台 API 的基址：跟着面板路径走。
+ * 面板挂在 /x9k2m/ 时 API 就在 /x9k2m/api（hash 路由不参与 pathname，
+ * 所以 location.pathname 就是面板前缀 —— 与 routerBase() 同一个来源）。
+ */
+export function apiBasePath(): string {
+  if (typeof window === "undefined") return "/api";
+  const p = window.location.pathname || "/";
+  return (p.endsWith("/") ? p : p + "/") + "api";
+}
+
+export const http = axios.create({ baseURL: apiBasePath(), timeout: 30000 });
 
 /* 统一信封 { code, data, msg, time, rid }：code 查词条，msg 兜底，rid 用于定位 */
 export interface Envelope<T> {
@@ -168,7 +179,7 @@ http.interceptors.request.use(async (cfg) => {
 
   /* 签名头 X-Sign / X-Timestamp / X-Nonce；没有票据（登录请求）时跳过。
      失败不阻断：SIGN_MODE=warn 时服务端照样放行，硬拦会把面板锁死。 */
-  if (ticket && cfg.url && signProvider) {
+  if (!skip && ticket && cfg.url && signProvider) {
     try {
       const body =
         cfg.data === undefined || cfg.data === null
@@ -217,7 +228,7 @@ function isSessionProbe(rawUrl: string): boolean {
       p = rawUrl;
     }
   }
-  return p === "/session" || p === "/api/session";
+  return p === "/session" || p === "/api/session" || p.endsWith("/api/session") || p.endsWith("/api/session/challenge");
 }
 
 http.interceptors.response.use(
@@ -279,8 +290,8 @@ export async function get<T>(url: string, params?: Record<string, unknown>): Pro
   return send<T>(() => http.get(url, { params }) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
-export async function post<T>(url: string, body?: unknown): Promise<T> {
-  return send<T>(() => http.post(url, body ?? {}) as Promise<{ data: Envelope<T>; status: number }>);
+export async function post<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  return send<T>(() => http.post(url, body ?? {}, { headers }) as Promise<{ data: Envelope<T>; status: number }>);
 }
 
 export async function patch<T>(url: string, body?: unknown): Promise<T> {

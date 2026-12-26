@@ -6,6 +6,8 @@ export default {
     "FORBIDDEN": "Forbidden",
     "INVALID_INPUT": "Invalid input",
     "BAD_KEY": "Invalid sign-in key",
+    "LOGIN_CHALLENGE": "Sign-in credential is missing or expired — reload the page and try again",
+    "BAD_ORIGIN": "Cross-origin request rejected",
     "BAD_JSON": "Malformed request body",
     "NOT_FOUND": "Not found",
     "INTERNAL_ERROR": "Internal server error",
