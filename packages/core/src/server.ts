@@ -30,6 +30,7 @@ import { createModelCatalog } from "#core/model-catalog";
 import { applyModelDisabled, applyModelLimits } from "#core/models";
 import type { ModelCatalogHandle } from "#core/model-catalog";
 import { createQuotaGuard } from "#core/middleware/quota";
+import { createAuthGuard } from "#core/security/auth-guard";
 import { createAgent, createHttpAgent } from "#core/upstream";
 import { createDispatcher } from "#core/server/dispatch";
 import { hello, isOpenaiPath } from "#core/server/helpers";
@@ -200,6 +201,20 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const credentials = createCredentialManager(cfg, log, accounts);
   const tokenRefresh = createTokenRefreshLoop(cfg, log, accounts, credentials);
   const quota = createQuotaGuard(keys);
+  /*
+   * 认证风控：读的是 cfg 的 getter，面板里改阈值立刻生效。
+   * 在 dispatch 之前建好 —— 请求热路径第一件事就是问它。
+   */
+  const authGuard = createAuthGuard(() => ({
+    enabled: cfg.authGuard,
+    maxFails: cfg.authGuardMaxFails,
+    windowSec: cfg.authGuardWindowSec,
+    blockSec: cfg.authGuardBlockSec,
+    maxBlockSec: cfg.authGuardMaxBlockSec,
+    globalFails: cfg.authGuardGlobalFails,
+    globalWindowSec: cfg.authGuardGlobalWindowSec,
+    globalBlockSec: cfg.authGuardGlobalBlockSec
+  }));
 
   try {
     cfg.proxy = parseProxySpec(cfg.upstreamProxy);
@@ -233,7 +248,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
   const alertStore = createAlertStore(db);
   const ctx: GatewayContext = {
     cfg, adminKey, log, store, db, accounts, keys, logs, settings, scheduler, credentials, tokenRefresh,
-    usageLoop: null as unknown as UsageLoop, metrics, quota, modelCatalog, pricing,
+    usageLoop: null as unknown as UsageLoop, metrics, authGuard, quota, modelCatalog, pricing,
     alerts: null as unknown as AlertEngine,
     backup: createBackupLoop(cfg, db, settings, log),
     egress
@@ -328,7 +343,7 @@ function buildRuntime(env: Record<string, string | undefined> = process.env): Ga
 
 
 
-  const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics });
+  const dispatch = createDispatcher({ cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics, authGuard });
 
   /* 价目表：读缓存 + 起轮询。拉不到不阻塞启动，面板上会显示原因 */
   pricing.start();

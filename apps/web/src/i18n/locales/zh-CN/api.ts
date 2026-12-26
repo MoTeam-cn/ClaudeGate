@@ -6,6 +6,7 @@ export default {
     "FORBIDDEN": "没有权限",
     "INVALID_INPUT": "参数不合法",
     "BAD_KEY": "登录密钥无效",
+    "TOO_MANY_ATTEMPTS": "登录失败次数过多，请稍后再试",
     "BAD_JSON": "请求体格式不对",
     "NOT_FOUND": "资源不存在",
     "INTERNAL_ERROR": "服务器内部错误",

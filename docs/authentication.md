@@ -55,3 +55,9 @@ access 故意做得短：它是每个请求都要带的东西，被截获的概�
 签名（`X-Sign` / `X-Timestamp` / `X-Nonce`）用 **access** 当 HMAC 密钥，见
 [signature.md](./signature.md)。两者是叠加的：票据证明「你是谁」，签名证明
 「这个请求是你此刻亲手发的」。
+
+## 登录口防爆破
+
+同一来源 IP 5 分钟内错 10 次 → 锁 15 分钟（再犯翻倍，上限 24 小时），返回
+429 + `retry-after`，code `TOO_MANY_ATTEMPTS`。按连接地址判定（不信
+`x-forwarded-for`），伪造请求头绕不过去。重启容器清零。

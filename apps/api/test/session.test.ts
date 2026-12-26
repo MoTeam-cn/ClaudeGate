@@ -212,6 +212,30 @@ const root = await fetch(base + "/");
 eq("GET / 404", root.status, 404);
 eq("GET / 不带 body", (await root.text()).length, 0);
 
+console.log("=== 登录口防爆破 ===");
+{
+  const st: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const r = await fetch(base + "/api/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: "wrong-" + i })
+    });
+    st.push(r.status);
+  }
+  eq("前 9 次错密钥 → 401", st.slice(0, 9).join(","), new Array(9).fill(401).join(","));
+  eq("第 10 次 → 429", st[9], 429);
+  const blocked = await fetch(base + "/api/session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: "session-test-admin" })
+  });
+  eq("锁定期内正确密钥也 429", blocked.status, 429);
+  ok("带 retry-after", Number(blocked.headers.get("retry-after")) > 0);
+  const bj = (await blocked.json()) as { code: string };
+  eq("code TOO_MANY_ATTEMPTS", bj.code, "TOO_MANY_ATTEMPTS");
+}
+
 console.log("\nPASS " + pass + "   FAIL " + fail);
 await app.close();
 /* 只设 exitCode：process.exit() 在 Windows 上会和 libuv 的 handle 关闭撞车，

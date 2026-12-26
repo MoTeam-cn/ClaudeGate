@@ -8,8 +8,9 @@
 面板里改的设置（写进 SQLite）  >  .env / 环境变量  >  代码内默认值
 ```
 
-面板可改的六项：`guardMode`、`stegoMode`、`reqIdInResponse`、`injectMissing`、
-`logRetentionDays`、`runtimeLogMax`。改完立即生效，重启也保留。
+面板可改的项：`guardMode`、`stegoMode`、`reqIdInResponse`、`injectMissing`、`deviceIdMode`、
+`poolStrategy`、`logRetentionDays`、`runtimeLogMax`，以及认证风控的 `authGuard`、
+`authGuardMaxFails`、`authGuardWindowSec`、`authGuardBlockSec`。改完立即生效，重启也保留。
 
 ## 监听
 
@@ -58,6 +59,48 @@
 
 删掉 `data/secret` 或 `data/` 里的设置，重启后全部会话失效。
 
+登录口也做了防爆破：同一来源 IP 5 分钟内错 10 次 → 锁 15 分钟（再犯翻倍，上限 24 小时），
+返回 429 + `retry-after`，错误码 `TOO_MANY_ATTEMPTS`。按连接地址判定（不信
+`x-forwarded-for`），所以伪造请求头绕不过去；代价是反代后面所有客户端共用一个 IP ——
+面板通常只有自己用，可以接受。重启容器也会清零。
+
+
+## 认证风控（防 API Key 被爆破）
+
+改之前：`/v1/*` 鉴权失败只是回 401，**没有任何次数限制**。扫描器拿一堆错 key 打过来，
+日志和「请求链路」里全是「未认证」，而且它可以一直试下去。
+
+默认开启的规则（都可在面板「设置 → 认证风控」里热改）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `AUTH_GUARD` | `on` | 总开关；`off` 退回「永远 401」的旧行为 |
+| `AUTH_GUARD_MAX_FAILS` | `10` | 同一 IP 在窗口内允许的认证失败次数，达到即封 |
+| `AUTH_GUARD_WINDOW_SEC` | `300` | 失败计数的滑动窗口（秒） |
+| `AUTH_GUARD_BLOCK_SEC` | `900` | 首次封禁时长（秒）；同一 IP 24 小时内再犯翻倍 |
+| `AUTH_GUARD_MAX_BLOCK_SEC` | `86400` | 封禁时长上限（秒） |
+| `AUTH_GUARD_GLOBAL_FAILS` | `300` | 全站窗口内失败总数阈值；`0` 关闭全站熔断 |
+| `AUTH_GUARD_GLOBAL_WINDOW_SEC` | `60` | 全站窗口（秒） |
+| `AUTH_GUARD_GLOBAL_BLOCK_SEC` | `60` | 全站熔断时长（秒） |
+
+行为要点：
+
+- **封禁期间直接 429，连 key 都不验**。如果先验 key 再判封禁，「错 key 429、对 key 200」
+  本身就是一个能逐个试出 key 的 oracle。
+- 429 带 `retry-after` 头，错误码 `auth_guard_limited`（`rate_limit_error`）。
+- 同一 IP 再犯时封禁时长翻倍（15 分钟 → 30 分钟 → … → 24 小时），安静 24 小时后重新从第一档算。
+- 认证成功会清空该 IP 的失败窗口。
+- 全站熔断（默认 60 秒内全站 300 次认证失败 → 全站 429 60 秒）用于挡「换 IP 轮着试」的分布式爆破。
+  它会连正常请求一起拦一小会儿，受不了就调大 `AUTH_GUARD_GLOBAL_FAILS` 或设 0 关掉。
+- **共享出口 IP 要注意**：同 NAT / 同办公室的人一起走一个 IP，一个人猜 key 会把大家连带封掉。
+  被封的 IP 可在「风控信号 → 认证风控」里一键解封；面板里也看得到 24 小时内认证失败最多的 IP。
+- 封禁期内的后续请求**不逐条写请求日志**（否则一次爆破能刷满 request_logs），只在风控里计数；
+  踩线那一条（触发封禁的 429）会照常落库，`block_reason = auth_guard`。
+- 认证失败 / 被风控拦下的请求**不进「请求链路」与 RPM 桶**（它们没有 key、没出网，不是一条链路）。
+  网关令牌（`gw1.*`）的请求现在标成「网关令牌」、透传 Key 标成「透传 Key」，不再算作「未认证」。
+- 状态只在内存里，重启清零（重启后攻击者也得重新烧一个窗口的失败额度）。
+- `TRUST_PROXY=true`（默认）时来源 IP 取自 `x-forwarded-for` / `x-real-ip`，**直连暴露时
+  请设 `TRUST_PROXY=false`**，否则攻击者换个 XFF 就能绕过单 IP 封禁（还剩全站熔断兜底）。
 
 ## 上游
 

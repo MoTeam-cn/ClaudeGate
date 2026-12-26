@@ -160,6 +160,10 @@ const ROUTES: Mapping[] = [
   { method: "GET", url: "/api/usage/insight/one", action: "usage.insight.one" },
   { method: "GET", url: "/api/probe/egress", action: "probe.egress" },
 
+  /* 认证风控：封禁名单 / 解封 / 失败 Top IP */
+  { method: "GET", url: "/api/security/auth", action: "security.auth" },
+  { method: "POST", url: "/api/security/auth/unblock", action: "security.auth.unblock" },
+
   /* 备份 */
   { method: "GET", url: "/api/backup", action: "backup" },
   { method: "POST", url: "/api/backup/run", action: "backup.run" },

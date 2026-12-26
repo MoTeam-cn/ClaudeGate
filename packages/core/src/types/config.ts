@@ -166,6 +166,21 @@ export interface Config {
   /** 面板 API 请求签名：off 关闭 / warn 只记日志 / on 强制 */
   signMode: "off" | "warn" | "on";
 
+  /** 认证失败风控：同 IP 窗口内失败达阈值就封禁；关掉退回「永远 401」的旧行为 */
+  authGuard: boolean;
+  /** 窗口内允许的认证失败次数 */
+  authGuardMaxFails: number;
+  /** 认证失败计数的滑动窗口（秒） */
+  authGuardWindowSec: number;
+  /** 首次封禁时长（秒）；同一 IP 再犯翻倍 */
+  authGuardBlockSec: number;
+  /** 封禁时长上限（秒） */
+  authGuardMaxBlockSec: number;
+  /** 全站窗口内失败总数阈值；<=0 关闭全站熔断 */
+  authGuardGlobalFails: number;
+  authGuardGlobalWindowSec: number;
+  authGuardGlobalBlockSec: number;
+
   trustProxy: boolean;
   adminToken: string;
   /** 主密钥；首次启动自动生成并镜像进 .env */

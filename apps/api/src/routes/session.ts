@@ -5,6 +5,7 @@ import type { Sessions } from "#api/session";
 import { SESSION_REFRESH_TTL_SEC, SESSION_TTL_SEC } from "#api/session";
 import { readJsonBody } from "#api/http";
 import { fail, ok } from "#api/reply";
+import { createAuthGuard } from "@claudegate/core/src/security/auth-guard.ts";
 
 /**
  * 登录态的三个接口。
@@ -16,6 +17,22 @@ import { fail, ok } from "#api/reply";
  *
  * 票据走 Authorization: Bearer <token>，不用 Cookie。
  */
+/*
+ * 控制台登录口的风控：和数据面 /v1 的认证风控同一套状态机，但状态独立。
+ * 同一 IP 5 分钟内错 10 次 → 锁 15 分钟，再犯翻倍（上限 24 小时）。
+ * 这里用 req.ip（socket 地址，不信 x-forwarded-for）—— 登录口不能被伪造头绕过。
+ */
+const loginGuard = createAuthGuard(() => ({
+  enabled: true,
+  maxFails: 10,
+  windowSec: 300,
+  blockSec: 900,
+  maxBlockSec: 86400,
+  globalFails: 0,
+  globalWindowSec: 60,
+  globalBlockSec: 60
+}));
+
 export function registerSessionRoutes(
   app: FastifyInstance,
   runtime: GatewayRuntime,
@@ -27,12 +44,26 @@ export function registerSessionRoutes(
     const key = typeof body.key === "string" ? body.key.trim() : "";
     if (!key) return fail(req, reply, "INVALID_INPUT", 400);
 
+    const ip = String(req.ip ?? "unknown");
+    const gate = loginGuard.check(ip);
+    if (gate.blocked) {
+      reply.header("retry-after", String(gate.retryAfterSec));
+      return fail(req, reply, "TOO_MANY_ATTEMPTS", 429, "登录失败次数过多，请 " + gate.retryAfterSec + " 秒后再试");
+    }
+
     /* 校验走的还是 adminKey —— 密钥本身没变，只是不再逐请求外传 */
     if (!runtime.ctx.adminKey.verify(key)) {
       runtime.log.warn("control panel login failed from " + String(req.ip ?? "?"));
+      const failed = loginGuard.fail(ip);
+      if (failed.blocked) {
+        reply.header("retry-after", String(failed.retryAfterSec));
+        runtime.log.warn("control panel login throttled: " + ip + " for " + failed.retryAfterSec + "s");
+        return fail(req, reply, "TOO_MANY_ATTEMPTS", 429, "登录失败次数过多，请 " + failed.retryAfterSec + " 秒后再试");
+      }
       /* 不区分「密钥错」和「格式错」，少给爆破一点信息 */
       return fail(req, reply, "BAD_KEY", 401);
     }
+    loginGuard.succeed(ip);
 
     const issued = sessions.issue();
     runtime.log.info("control panel login ok from " + String(req.ip ?? "?"));

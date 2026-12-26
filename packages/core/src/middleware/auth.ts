@@ -104,6 +104,20 @@ export function rejectGuard(res: ServerResponse, isOpenai: boolean, missing: str
   else anthropicError(res, 403, msg, "permission_error");
 }
 
+/**
+ * 认证风控拦截（429 + retry-after）。
+ *
+ * 和配额限流的 429 分两个 code：日志里一眼能看出是「在猜 key」还是「Key 超额」。
+ * retry-after 按 HTTP 规范写秒数，Claude Code 自己会照着退避。
+ */
+export function rejectAuthThrottled(res: ServerResponse, isOpenai: boolean, retryAfterSec: number): void {
+  const wait = Math.max(1, Math.ceil(retryAfterSec));
+  const msg = "认证失败次数过多，已暂时限制访问，请 " + wait + " 秒后再试。";
+  res.setHeader("retry-after", String(wait));
+  if (isOpenai) openaiError(res, 429, msg, "rate_limit_error", "auth_guard_limited");
+  else anthropicError(res, 429, msg, "rate_limit_error", "auth_guard_limited");
+}
+
 export function rejectQuota(res: ServerResponse, isOpenai: boolean, reason: string, code: string): void {
   const msg = "配额限制：" + reason;
   if (isOpenai) openaiError(res, 429, msg, "rate_limit_error", code);

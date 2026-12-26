@@ -2,7 +2,8 @@ import { sendJson } from "#core/http/respond";
 import { setRequestMeta, setTracker } from "#core/http/context";
 import { newRequestId } from "#core/ids";
 import { applyGuard } from "#core/guard";
-import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota } from "#core/middleware/auth";
+import { authenticate, rejectUnauthorized, rejectGuard, rejectQuota, rejectAuthThrottled } from "#core/middleware/auth";
+import type { AuthGuard } from "#core/security/auth-guard";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   ApiKeyStore, ApiRoute, AuthState, Config, LogStore, Logger,
@@ -27,6 +28,7 @@ export interface DispatcherDeps {
   publicIndex: Map<string, PublicRoute>;
   apiIndex: Map<string, ApiRoute>;
   metrics: Metrics;
+  authGuard: AuthGuard;
 }
 
 /** 取一个响应头（node 的 getHeader 可能返回字符串数组） */
@@ -58,7 +60,7 @@ function rateHeaders(res: ServerResponse): string | null {
 }
 
 export function createDispatcher(deps: DispatcherDeps) {
-  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics } = deps;
+  const { cfg, log, keys, logs, quota, scheduler, publicIndex, apiIndex, metrics, authGuard } = deps;
 
 async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://" + (req.headers.host ?? "localhost"));
@@ -100,6 +102,11 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
   setTracker(res, tracker);
 
   let authState: AuthState | null = null;
+  /**
+   * 封禁期内的后续请求：**不逐条写请求日志**（不然一次爆破就能刷爆 request_logs），
+   * 只在风控计数里累加；触发封禁的那一条照常落库，能看到「为什么封」。
+   */
+  let authBlockedSilent = false;
   let finalized = false;
 
   function finalize(): void {
@@ -122,11 +129,28 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       log.warn("quota commit failed: " + (e instanceof Error ? e.message : String(e)));
     }
 
-    /* 桶聚合 + 链路：面板概览的 RPM/TPM 曲线与「key → 账号 → 上游」可视化数据源 */
-    metrics.record({
-      /* 空值别写 "-"：那是占位符，面板上会真的长出一个叫「-」的节点。
-         没名字就落成人话 —— 「未认证」说明请求没带 Key，「未分配」说明没走到号。 */
-      key: authState?.apiKey?.name || authState?.apiKey?.id || "未认证",
+    /*
+     * 桶聚合 + 链路：面板概览的 RPM/TPM 曲线与「key → 账号 → 上游」可视化数据源。
+     *
+     * 只统计**通过鉴权**的请求：
+     *   · 没带 key / 错 key / 被认证风控拦下 —— 没有 key、没有出网，不是一条链路；
+     *   · /api/hello 健康检查、/admin/api、/oauth/token 这类公共端点也一样 ——
+     *     它们以前会被记成「未认证」，Docker 每 30 秒一次健康检查就能把最近 60 条
+     *     采样占掉一大半。
+     * 鉴权失败的风控信息在「风控信号 → 认证风控」里看，不进这张图。
+     */
+    if (authState?.ok) metrics.record({
+      /*
+       * 空值别写 "-"：那是占位符，面板上会真的长出一个叫「-」的节点。
+       * 以前只认 apiKey，网关令牌（gw1.*）和透传 Key（sk-ant-*）的请求全被记成
+       * 「未认证」—— 那是正常流量，不是「无 key 访问」。
+       */
+      key:
+        authState.apiKey?.name ||
+        authState.apiKey?.id ||
+        (authState.payload ? "网关令牌" : "") ||
+        (authState.passthroughKey ? "透传 Key" : "") ||
+        "未认证",
       account: tracker.accountLabel || tracker.accountId || "未分配",
       /*
        * 有没有真的发到上游：
@@ -167,6 +191,8 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
     }
 
     if (!shouldLogRequest(meta.path)) return;
+    /* 封禁期内的后续请求只计数不落库 —— 否则爆破流量能把请求日志刷满 */
+    if (authBlockedSilent) return;
 
     try {
       logs.writeRequest({
@@ -174,7 +200,9 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
         ts: meta.startedAt,
         clientIp: meta.clientIp,
         apiKeyId: authState?.apiKey?.id ?? null,
-        apiKeyName: authState?.apiKey?.name ?? (authState?.payload ? "gateway-token" : null),
+        apiKeyName:
+          authState?.apiKey?.name ??
+          (authState?.payload ? "gateway-token" : authState?.passthroughKey ? "透传 Key" : null),
         protocol: meta.protocol,
         method: meta.method,
         path: meta.path,
@@ -243,14 +271,45 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
     const isOpenai = isOpenaiPath(pathname);
 
+    /*
+     * 认证风控闸：被封的 IP 在这里就结束，**连 key 都不验**。
+     * 先验 key 再判封禁的话，「错 key 429 / 对 key 200」照样是个能试出 key 的 oracle。
+     */
+    const gate = authGuard.check(meta.clientIp);
+    if (gate.blocked) {
+      authBlockedSilent = true;
+      tracker.outcome = "blocked";
+      tracker.blockReason = gate.scope === "global" ? "auth_guard_global" : "auth_guard";
+      tracker.blockDetail = "认证失败过多，已暂时限流（还需 " + gate.retryAfterSec + " 秒）";
+      tracker.status = 429;
+      rejectAuthThrottled(res, isOpenai, gate.retryAfterSec);
+      return;
+    }
+
     authState = authenticate(cfg, req, keys);
     if (!authState.ok) {
+      const failed = authGuard.fail(meta.clientIp);
+      if (failed.blocked) {
+        /* 这一条就是踩线的那一次：落库（outcome=blocked）让面板能看到「为什么封」 */
+        tracker.outcome = "blocked";
+        tracker.blockReason = failed.scope === "global" ? "auth_guard_global" : "auth_guard";
+        tracker.blockDetail = "认证失败 " + failed.failures + " 次，已限流 " + failed.retryAfterSec + " 秒";
+        tracker.status = 429;
+        log.warn(
+          "auth guard: " + meta.clientIp + " blocked for " + failed.retryAfterSec +
+            "s after " + failed.failures + " failed auth attempts"
+        );
+        rejectAuthThrottled(res, isOpenai, failed.retryAfterSec);
+        return;
+      }
       tracker.outcome = "error";
       tracker.errorMessage = authState.reason ?? "unauthorized";
       tracker.status = 401;
       rejectUnauthorized(res, isOpenai, authState.reason ?? "unauthorized");
       return;
     }
+    /* 认证成功：清掉这个 IP 的失败窗口（已生效的封禁不受影响，被封的请求走不到这里） */
+    authGuard.succeed(meta.clientIp);
 
     if (authState.apiKey) {
       const decision = quota.check(authState.apiKey);

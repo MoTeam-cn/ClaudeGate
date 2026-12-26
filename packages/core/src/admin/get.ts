@@ -215,7 +215,11 @@ export async function handleGet(
           /* 已固定的共用指纹；没有就是 null（第一次用到时才落库） */
           sharedDeviceId: settings.get("sharedDeviceId", "") || null,
           logRetentionDays: Number(settings.get("logRetentionDays", "14")),
-          runtimeLogMax: Number(settings.get("runtimeLogMax", "20000"))
+          runtimeLogMax: Number(settings.get("runtimeLogMax", "20000")),
+          authGuard: cfg.authGuard,
+          authGuardMaxFails: cfg.authGuardMaxFails,
+          authGuardWindowSec: cfg.authGuardWindowSec,
+          authGuardBlockSec: cfg.authGuardBlockSec
         }
       });
       return;

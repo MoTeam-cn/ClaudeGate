@@ -34,6 +34,11 @@ interface Settings {
   poolStickySec: number;
   logRetentionDays: number;
   runtimeLogMax: number;
+  /** 认证风控：同 IP 窗口内失败达阈值就封禁 */
+  authGuard: boolean;
+  authGuardMaxFails: number;
+  authGuardWindowSec: number;
+  authGuardBlockSec: number;
 }
 
 interface KeyInfo { keyFile: string; envFile: string; envMirrored: boolean; masterFingerprint: string }
@@ -58,7 +63,8 @@ const EMPTY: Settings = {
   guardMode: "strict", stegoMode: "block", reqIdInResponse: "error",
   injectMissing: false, deviceIdMode: "per-account", sharedDeviceId: null,
   poolStrategy: "sticky", poolStickySec: 1800,
-  logRetentionDays: 14, runtimeLogMax: 20000
+  logRetentionDays: 14, runtimeLogMax: 20000,
+  authGuard: true, authGuardMaxFails: 10, authGuardWindowSec: 300, authGuardBlockSec: 900
 };
 
 const poolOptions = computed(() => [
@@ -204,6 +210,40 @@ onMounted(() => {
               {{ t("settings.sharedNow") }}：
               <span class="mono">{{ form.sharedDeviceId ? form.sharedDeviceId.slice(0, 16) + "…" : t("accounts.devicePending") }}</span>
             </template>
+          </div>
+        </n-collapse-item>
+
+        <!-- 认证风控 -->
+        <n-collapse-item :title="t('settings.authGuardTitle')" name="authGuard">
+          <template #header-extra>
+            <n-tag size="tiny" :bordered="false" :type="form.authGuard ? 'success' : 'default'">
+              {{ form.authGuard ? t("common.enabled") : t("common.disabled") }}
+            </n-tag>
+          </template>
+          <div class="row" style="gap: 14px; flex-wrap: wrap; align-items: flex-end">
+            <div>
+              <div class="field-label">{{ t("settings.authGuard") }}</div>
+              <n-switch v-model:value="form.authGuard" size="small" />
+            </div>
+            <div style="width: 160px">
+              <div class="field-label">{{ t("settings.authGuardMaxFails") }}</div>
+              <n-input-number v-model:value="form.authGuardMaxFails" size="small" :min="1" :max="10000" style="width: 100%" />
+            </div>
+            <div style="width: 160px">
+              <div class="field-label">{{ t("settings.authGuardWindowSec") }}</div>
+              <n-input-number v-model:value="form.authGuardWindowSec" size="small" :min="1" :max="86400" style="width: 100%" />
+            </div>
+            <div style="width: 160px">
+              <div class="field-label">{{ t("settings.authGuardBlockSec") }}</div>
+              <n-input-number v-model:value="form.authGuardBlockSec" size="small" :min="1" :max="604800" style="width: 100%" />
+            </div>
+          </div>
+          <div class="dim" style="font-size: 12px; margin-top: 8px">
+            {{ t("settings.authGuardHint", {
+              n: form.authGuardMaxFails,
+              w: Math.round((form.authGuardWindowSec || 300) / 60),
+              b: Math.round((form.authGuardBlockSec || 900) / 60)
+            }) }}
           </div>
         </n-collapse-item>
 
